@@ -1,0 +1,5 @@
+# Keep LF line endings in the repository and working tree (shell scripts run inside Linux containers)
+* text=auto eol=lf
+*.pbix binary
+*.png binary
+*.ico binary

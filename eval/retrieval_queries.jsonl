@@ -1,0 +1,58 @@
+{"id": "r01", "query": "Where is a new owner saved?", "relevant": ["org.springframework.samples.petclinic.owner.OwnerController.processCreationForm"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r02", "query": "How are owners searched by last name?", "relevant": ["org.springframework.samples.petclinic.owner.OwnerRepository.findByLastNameStartingWith", "org.springframework.samples.petclinic.owner.OwnerController.processFindForm"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r03", "query": "Which table stores pet visits?", "relevant": ["visits"], "system": "petclinic", "tags": ["data"]}
+{"id": "r04", "query": "What columns does the owners table have?", "relevant": ["owners"], "system": "petclinic", "tags": ["data"]}
+{"id": "r05", "query": "How is a new pet validated before it is saved?", "relevant": ["org.springframework.samples.petclinic.owner.PetValidator.validate"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r06", "query": "Which endpoint returns the list of vets as JSON?", "relevant": ["org.springframework.samples.petclinic.vet.VetController.showResourcesVetList"], "system": "petclinic", "tags": ["code", "api"]}
+{"id": "r07", "query": "How is a pet type converted from the text in a form?", "relevant": ["org.springframework.samples.petclinic.owner.PetTypeFormatter.parse"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r08", "query": "Where is caching configured?", "relevant": ["org.springframework.samples.petclinic.system.CacheConfiguration"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r09", "query": "Which Java entity maps to the visits table?", "relevant": ["org.springframework.samples.petclinic.owner.Visit"], "system": "petclinic", "tags": ["code", "data", "cross-layer"]}
+{"id": "r10", "query": "What happens when someone opens the crash page?", "relevant": ["org.springframework.samples.petclinic.system.CrashController.triggerException"], "system": "petclinic", "tags": ["code"]}
+{"id": "r11", "query": "How many visits does the clinic have per month for each pet type?", "relevant": ["analytics.v_visits_by_month"], "system": "petclinic", "tags": ["data", "analytics"]}
+{"id": "r12", "query": "Which view gives the front desk the owners' phone numbers?", "relevant": ["analytics.v_owner_contacts"], "system": "petclinic", "tags": ["data", "analytics"]}
+{"id": "r13", "query": "What does pet type mean at the clinic?", "relevant": ["Clinic glossary > Pet type"], "system": "petclinic", "tags": ["doc"]}
+{"id": "r14", "query": "How is a visit added to a pet?", "relevant": ["org.springframework.samples.petclinic.owner.Pet.addVisit"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r15", "query": "How does the app stop one owner from having two pets with the same name?", "relevant": ["org.springframework.samples.petclinic.owner.PetController.isDuplicatePetNameViolation"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r16", "query": "Which endpoint shows an owner's details page?", "relevant": ["org.springframework.samples.petclinic.owner.OwnerController.showOwner"], "system": "petclinic", "tags": ["code", "api"]}
+{"id": "r17", "query": "How are owner search results split into pages?", "relevant": ["org.springframework.samples.petclinic.owner.OwnerController.findPaginatedForOwnersLastName"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r18", "query": "Where are pet types loaded for the drop-down on the pet form?", "relevant": ["org.springframework.samples.petclinic.owner.PetController.populatePetTypes"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r19", "query": "How does a vet record its specialties?", "relevant": ["org.springframework.samples.petclinic.vet.Vet"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r20", "query": "Which table links vets to their specialties?", "relevant": ["vet_specialties"], "system": "petclinic", "tags": ["data"]}
+{"id": "r21", "query": "How does the user switch the language of the web pages?", "relevant": ["org.springframework.samples.petclinic.system.WebConfiguration.localeChangeInterceptor"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r22", "query": "What is the earliest date allowed for a new visit?", "relevant": ["org.springframework.samples.petclinic.owner.VisitController.minVisitDate"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r23", "query": "How do I run PetClinic against a PostgreSQL database?", "relevant": ["Spring PetClinic Sample Application > Database configuration"], "system": "petclinic", "tags": ["doc"]}
+{"id": "r24", "query": "Which fields does a person have?", "relevant": ["org.springframework.samples.petclinic.model.Person"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r25", "query": "How is an existing owner's information updated?", "relevant": ["org.springframework.samples.petclinic.owner.OwnerController.processUpdateOwnerForm"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r26", "query": "Which base class gives every entity its id?", "relevant": ["org.springframework.samples.petclinic.model.BaseEntity"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r27", "query": "Which repository loads all the vets?", "relevant": ["org.springframework.samples.petclinic.vet.VetRepository"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r28", "query": "Which table has a foreign key to the owners table?", "relevant": ["pets"], "system": "petclinic", "tags": ["data"]}
+{"id": "r29", "query": "How many specialties does each vet have?", "relevant": ["analytics.v_vet_specialty_counts"], "system": "petclinic", "tags": ["data", "analytics"]}
+{"id": "r30", "query": "Where does the application start?", "relevant": ["org.springframework.samples.petclinic.PetClinicApplication.main"], "system": "petclinic", "tags": ["code", "java"]}
+{"id": "r31", "query": "How is a pet's birth date stored?", "relevant": ["org.springframework.samples.petclinic.owner.Pet", "pets"], "system": "petclinic", "tags": ["code", "data", "cross-layer"]}
+{"id": "r32", "query": "Which page is shown at the root URL?", "relevant": ["org.springframework.samples.petclinic.system.WelcomeController.welcome"], "system": "petclinic", "tags": ["code", "api"]}
+{"id": "r33", "query": "Which report page shows the owner call list?", "relevant": ["ClinicOperations > Front Desk"], "system": "petclinic", "tags": ["bi"]}
+{"id": "r34", "query": "How is Pets per Owner calculated?", "relevant": ["ClinicOperations/Owner Contacts[Pets per Owner]"], "system": "petclinic", "tags": ["bi", "dax"]}
+{"id": "r35", "query": "Which measure counts the owners the front desk cannot phone?", "relevant": ["ClinicOperations/Owner Contacts[Owners Without Phone]"], "system": "petclinic", "tags": ["bi", "dax"]}
+{"id": "r36", "query": "Which Power BI table loads the monthly visit counts?", "relevant": ["ClinicOperations/Visits by Month"], "system": "petclinic", "tags": ["bi"]}
+{"id": "r37", "query": "How is the share of vets with a specialty calculated?", "relevant": ["ClinicOperations/Vet Specialties[Specialist Share]"], "system": "petclinic", "tags": ["bi", "dax"]}
+{"id": "r38", "query": "Which page charts visits per month by pet type?", "relevant": ["ClinicOperations > Visit Trends"], "system": "petclinic", "tags": ["bi"]}
+{"id": "r39", "query": "What does the Average Visits per Month measure compute?", "relevant": ["ClinicOperations/Visits by Month[Average Visits per Month]"], "system": "petclinic", "tags": ["bi", "dax"]}
+{"id": "r40", "query": "Which database view does the Owner Contacts table in Power BI read?", "relevant": ["ClinicOperations/Owner Contacts"], "system": "petclinic", "tags": ["bi", "cross-layer"]}
+{"id": "r41", "query": "Which SSIS step copies changed city data into the staging table?", "relevant": ["DailyETLMain > Load City Dimension > Extract Updated City Data to Staging"], "system": "wideworldimporters", "tags": ["etl"]}
+{"id": "r42", "query": "How does the nightly ETL load the City dimension, step by step?", "relevant": ["DailyETLMain > Load City Dimension"], "system": "wideworldimporters", "tags": ["etl"]}
+{"id": "r43", "query": "Which stored procedure moves staged city rows into the City dimension?", "relevant": ["wideworldimportersdw.integration.migratestagedcitydata"], "system": "wideworldimporters", "tags": ["data", "etl"]}
+{"id": "r44", "query": "Which procedure returns the cities that changed since the last ETL cutoff?", "relevant": ["wideworldimporters.integration.getcityupdates"], "system": "wideworldimporters", "tags": ["data", "etl"]}
+{"id": "r45", "query": "Which warehouse table holds the city dimension?", "relevant": ["wideworldimportersdw.dimension.city"], "system": "wideworldimporters", "tags": ["data", "warehouse"]}
+{"id": "r46", "query": "Which fact table records sales with profit and tax amounts?", "relevant": ["wideworldimportersdw.fact.sale"], "system": "wideworldimporters", "tags": ["data", "warehouse"]}
+{"id": "r47", "query": "What does the daily ETL package do overall?", "relevant": ["DailyETLMain"], "system": "wideworldimporters", "tags": ["etl"]}
+{"id": "r48", "query": "Which Power BI report shows profit by customer, salesperson and location from the warehouse?", "relevant": ["WWIDW-Sales/Query1", "WWIDW-Sales > Page 1"], "system": "wideworldimporters", "tags": ["bi", "warehouse"]}
+{"id": "r49", "query": "Which Power BI table lists recent sales orders with their order price?", "relevant": ["WWI-SalesOrders/Sales", "WWI-SalesOrders/LastDaySales"], "system": "wideworldimporters", "tags": ["bi"]}
+{"id": "r50", "query": "Where is the latest recorded population of a city stored?", "relevant": ["wideworldimporters.application.cities"], "system": "wideworldimporters", "tags": ["data"]}
+{"id": "r51", "query": "Which table stores the invoices sent to customers?", "relevant": ["wideworldimporters.sales.invoices"], "system": "wideworldimporters", "tags": ["data"]}
+{"id": "r52", "query": "How does the website search for people by name?", "relevant": ["wideworldimporters.website.searchforpeople"], "system": "wideworldimporters", "tags": ["data"]}
+{"id": "r53", "query": "Where are cold room temperature readings recorded?", "relevant": ["wideworldimporters.warehouse.coldroomtemperatures", "wideworldimporters.website.recordcoldroomtemperatures"], "system": "wideworldimporters", "tags": ["data"]}
+{"id": "r54", "query": "Which step empties the purchase staging table before the purchase load?", "relevant": ["DailyETLMain > Load Purchase Fact > Truncate Purchase_Staging"], "system": "wideworldimporters", "tags": ["etl"]}
+{"id": "r55", "query": "Which procedure adds the date dimension rows for a year?", "relevant": ["wideworldimportersdw.integration.populatedatedimensionforyear"], "system": "wideworldimporters", "tags": ["data", "warehouse"]}
+{"id": "r56", "query": "Which view gives the website its customer list with the delivery city?", "relevant": ["wideworldimporters.website.customers"], "system": "wideworldimporters", "tags": ["data"]}
+{"id": "r57", "query": "How does a table load get its lineage key?", "relevant": ["wideworldimportersdw.integration.getlineagekey"], "system": "wideworldimporters", "tags": ["data", "etl"]}
+{"id": "r58", "query": "Which table holds the quantity on hand for each stock item?", "relevant": ["wideworldimporters.warehouse.stockitemholdings"], "system": "wideworldimporters", "tags": ["data"]}

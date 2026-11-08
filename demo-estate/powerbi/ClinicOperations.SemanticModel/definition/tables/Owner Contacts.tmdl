@@ -1,0 +1,78 @@
+table 'Owner Contacts'
+	lineageTag: c10047f7-fdd4-50b6-868b-8ee40f74baf3
+
+	/// Number of distinct owners.
+	measure Owners = DISTINCTCOUNT('Owner Contacts'[owner_id])
+		formatString: #,0
+		lineageTag: 54a62c70-c2c8-5438-8cc1-0d6b4175d492
+
+	/// Average number of pets each owner has registered.
+	measure 'Pets per Owner' =
+			DIVIDE(
+				SUM('Owner Contacts'[pet_count]),
+				[Owners]
+			)
+		formatString: 0.00
+		lineageTag: 9f69fcb2-f6e2-5beb-bbd3-3abbf472ef32
+
+	/// Owners the front desk cannot call because no telephone number is stored.
+	measure 'Owners Without Phone' =
+			CALCULATE(
+				[Owners],
+				ISBLANK('Owner Contacts'[telephone]) || 'Owner Contacts'[telephone] = ""
+			)
+		formatString: #,0
+		lineageTag: 2ad0f892-6d49-508d-8f21-030a3ec19ede
+
+	column owner_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 2e619dbe-9cf6-5c0c-9d5e-58b51b9b761e
+		summarizeBy: none
+		sourceColumn: owner_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column owner_name
+		dataType: string
+		lineageTag: 0fe01730-7566-5928-9d00-dca851de2db7
+		summarizeBy: none
+		sourceColumn: owner_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column city
+		dataType: string
+		lineageTag: 54162da9-526b-5b1b-aa61-cc8028c2f15f
+		summarizeBy: none
+		sourceColumn: city
+
+		annotation SummarizationSetBy = Automatic
+
+	column telephone
+		dataType: string
+		lineageTag: fec2e396-c066-54b1-bd1d-294f806171d2
+		summarizeBy: none
+		sourceColumn: telephone
+
+		annotation SummarizationSetBy = Automatic
+
+	column pet_count
+		dataType: int64
+		formatString: 0
+		lineageTag: 64d4d283-7204-5b97-950a-3a642b4cc04d
+		summarizeBy: sum
+		sourceColumn: pet_count
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Owner Contacts' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database(Server, Database),
+				    analytics_v_owner_contacts = Source{[Schema="analytics",Item="v_owner_contacts"]}[Data]
+				in
+				    analytics_v_owner_contacts
+
+	annotation PBI_ResultType = Table

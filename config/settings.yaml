@@ -1,0 +1,94 @@
+# Enterprise AI Assistant: the single versioned config.
+# Prompts, model IDs, sampling and retrieval settings live here. Secrets come only from the environment.
+version: 1
+
+paths:
+  data_dir: data
+  index_dir: data/index
+  graph_db: sqlite:///data/graph.db   # overridden by DATABASE_URL (PostgreSQL in Docker)
+
+# Public demo estate. Every source records its licence in demo-estate/LICENSES.md.
+sources:
+  # system: the application a source belongs to. A question can be scoped to one system.
+  - name: petclinic                   # Spring PetClinic (Apache 2.0), cloned by scripts/fetch_demo_estate.py
+    system: petclinic
+    path: data/repos/spring-petclinic
+    include:
+      - README.md
+      - src/main/java/**/*.java
+      - src/main/resources/db/postgres/schema.sql
+    exclude:
+      - "**/package-info.java"
+    sql_dialect: postgres
+  - name: analytics                   # team-authored analytics views over the PetClinic schema
+    system: petclinic
+    path: demo-estate/analytics
+    include: ["**/*.sql"]
+    sql_dialect: postgres
+  - name: context                     # team-authored project context: glossary and notes
+    system: petclinic
+    path: demo-estate/docs
+    include: ["**/*.md"]
+  - name: bi                          # team-authored Power BI project (PBIP: TMDL model + PBIR report)
+    system: petclinic
+    path: demo-estate/powerbi
+    include: ["**/*.tmdl", "**/definition.pbir", "**/*.pbix"]
+
+  # Microsoft's WideWorldImporters sample (MIT licence), sparse-cloned by scripts/fetch_demo_estate.py.
+  # An OLTP database, its data warehouse, the SSIS package that loads one into the other, and two reports.
+  - name: wwi-oltp                    # SQL Server Data Tools project: one .sql file per object
+    system: wideworldimporters
+    path: data/repos/sql-server-samples/samples/databases/wide-world-importers/wwi-ssdt/wwi-ssdt
+    include: ["**/*.sql"]
+    exclude: ["PostDeploymentScripts/**", "Security/**", "Storage/**"]  # sample-data loaders, roles, filegroups
+    sql_dialect: tsql
+    database: WideWorldImporters
+  - name: wwi-dw                      # the data warehouse project (dimensions, facts, staging, load procedures)
+    system: wideworldimporters
+    path: data/repos/sql-server-samples/samples/databases/wide-world-importers/wwi-dw-ssdt/wwi-dw-ssdt
+    include: ["**/*.sql"]
+    exclude: ["PostDeploymentScripts/**", "Security/**", "Storage/**"]
+    sql_dialect: tsql
+    database: WideWorldImportersDW
+  - name: wwi-etl                     # SSIS project: the daily ETL from WideWorldImporters into the warehouse
+    system: wideworldimporters
+    path: data/repos/sql-server-samples/samples/databases/wide-world-importers/wwi-ssis/wwi-ssis
+    include: ["**/*.dtsx"]
+  - name: wwi-bi                      # two Power BI reports (.pbix), one on each database
+    system: wideworldimporters
+    path: data/repos/sql-server-samples/samples/databases/wide-world-importers/power-bi-dashboards
+    include: ["**/*.pbix"]
+
+retrieval:
+  top_k: 8
+  candidates: 30
+  rrf_k: 60
+  embedder: fastembed                 # fastembed (ONNX on CPU) | hash (offline, tests)
+  embed_model: BAAI/bge-small-en-v1.5
+  reranker: fastembed                 # fastembed | none
+  # Measured on eval/retrieval_queries.jsonl (32 dev queries, Recall@5): hybrid 0.875;
+  # + this reranker voting in RRF over the top 20: 0.906. Replacing the order instead: 0.797.
+  rerank_model: jinaai/jina-reranker-v1-turbo-en
+  rerank_top: 20
+  rerank_strategy: fuse               # fuse (reranker votes in RRF) | replace (reranker order wins)
+  vector_store: local                 # local (embedded Qdrant) | url (Qdrant server, see EAI_QDRANT_URL)
+  qdrant_url: http://localhost:6333
+  collection: passages
+  query_rewrite: true
+  default_mode: hybrid_rerank         # bm25 | vector | hybrid | hybrid_rerank
+
+llm:
+  provider: none                      # openrouter | ollama | openai | none (extractive fallback, no model)
+  model: openai/gpt-4.1-mini          # OpenRouter model ID; for Ollama use e.g. qwen3:8b
+  base_url: null
+  temperature: 0.1
+  max_tokens: 900
+  context_window: 16000
+
+prompts:
+  answer: prompts/answer_c0.yaml
+
+api:
+  cors_origins:
+    - http://localhost:5173
+    - http://127.0.0.1:5173

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "calllist",
+  "position": {
+    "x": 20,
+    "y": 120,
+    "z": 0,
+    "width": 900,
+    "height": 560
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Owner Contacts"
+                    }
+                  },
+                  "Property": "owner_name"
+                }
+              },
+              "queryRef": "Owner Contacts.owner_name",
+              "nativeQueryRef": "owner_name"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Owner Contacts"
+                    }
+                  },
+                  "Property": "city"
+                }
+              },
+              "queryRef": "Owner Contacts.city",
+              "nativeQueryRef": "city"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Owner Contacts"
+                    }
+                  },
+                  "Property": "telephone"
+                }
+              },
+              "queryRef": "Owner Contacts.telephone",
+              "nativeQueryRef": "telephone"
+            },
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "Owner Contacts"
+                        }
+                      },
+                      "Property": "pet_count"
+                    }
+                  },
+                  "Function": 0
+                }
+              },
+              "queryRef": "Sum(Owner Contacts.pet_count)",
+              "nativeQueryRef": "Sum of pet_count"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Owner call list'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

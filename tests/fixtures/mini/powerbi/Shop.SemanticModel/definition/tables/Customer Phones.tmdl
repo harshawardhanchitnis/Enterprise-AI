@@ -1,0 +1,27 @@
+table 'Customer Phones'
+
+	/// How many customers are in view.
+	measure Customers = COUNTROWS('Customer Phones')
+		formatString: #,0
+
+	measure 'Missing Phones' =
+			// a comment mentioning [Ignored]
+			CALCULATE([Customers], ISBLANK('Customer Phones'[phone]) || 'Customer Phones'[phone] = "[NotARef]")
+		formatString: #,0
+
+	column full_name
+		dataType: string
+		sourceColumn: full_name
+
+	column phone
+		dataType: string
+		sourceColumn: phone
+
+	partition 'Customer Phones' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("localhost", "shop"),
+				    v = Source{[Schema="reporting",Item="v_customer_phones"]}[Data]
+				in
+				    v

@@ -1,0 +1,1 @@
+{"name": "v1", "visual": {"visualType": "card", "query": {"queryState": {"Values": {"projections": [{"field": {"Measure": {"Expression": {"SourceRef": {"Entity": "Customer Phones"}}, "Property": "Missing Phones"}}}]}}}, "visualContainerObjects": {"title": [{"properties": {"text": {"expr": {"Literal": {"Value": "'Customers without a phone'"}}}}}]}}}

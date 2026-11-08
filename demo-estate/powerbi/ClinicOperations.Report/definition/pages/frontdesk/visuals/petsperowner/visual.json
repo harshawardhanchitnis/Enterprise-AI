@@ -1,0 +1,51 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "petsperowner",
+  "position": {
+    "x": 940,
+    "y": 300,
+    "z": 0,
+    "width": 320,
+    "height": 160
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Owner Contacts"
+                    }
+                  },
+                  "Property": "Pets per Owner"
+                }
+              },
+              "queryRef": "Owner Contacts.Pets per Owner",
+              "nativeQueryRef": "Pets per Owner"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Pets per owner'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

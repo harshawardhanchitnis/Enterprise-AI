@@ -1,0 +1,5 @@
+expression Server = "localhost" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 78d6f719-ac75-596e-8bc2-cc0c3b9f767d
+
+expression Database = "petclinic" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 381d9b12-d981-519e-88b7-2466a5e8fc6f

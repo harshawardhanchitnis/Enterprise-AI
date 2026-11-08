@@ -1,0 +1,51 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "avgcard",
+  "position": {
+    "x": 940,
+    "y": 120,
+    "z": 0,
+    "width": 320,
+    "height": 160
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Visits by Month"
+                    }
+                  },
+                  "Property": "Average Visits per Month"
+                }
+              },
+              "queryRef": "Visits by Month.Average Visits per Month",
+              "nativeQueryRef": "Average Visits per Month"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Average visits per month'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

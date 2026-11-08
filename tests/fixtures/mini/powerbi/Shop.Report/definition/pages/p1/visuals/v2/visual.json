@@ -1,0 +1,1 @@
+{"name": "v2", "visual": {"visualType": "tableEx", "query": {"queryState": {"Values": {"projections": [{"field": {"Aggregation": {"Expression": {"Column": {"Expression": {"SourceRef": {"Entity": "Customer Phones"}}, "Property": "phone"}}, "Function": 3}}}]}}}}}

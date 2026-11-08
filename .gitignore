@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data: cloned demo repositories, indexes, model files, logs
+data/
+
+# Evaluation reports are regenerated; keep the labelled queries
+eval/reports/
+
+# Web
+apps/web/node_modules/
+apps/web/dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+
+# Capstone deck and proposal, kept out of version control
+Enterprise_AI_Assistant_Capstone_Presentation.pptx
+*_Capstone_Proposal.pdf

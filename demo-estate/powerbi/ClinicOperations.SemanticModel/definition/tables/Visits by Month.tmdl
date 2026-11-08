@@ -1,0 +1,53 @@
+table 'Visits by Month'
+	lineageTag: a1b43e68-ae62-5734-8123-63458969f2ed
+
+	/// Number of visits in the current filter context.
+	measure 'Total Visits' = SUM('Visits by Month'[visit_count])
+		formatString: #,0
+		lineageTag: a0723c3f-1028-5088-93ea-2ef94d67c01b
+
+	/// Mean monthly visit volume across the months in view.
+	measure 'Average Visits per Month' =
+			AVERAGEX(
+				VALUES('Visits by Month'[visit_month]),
+				[Total Visits]
+			)
+		formatString: #,0.0
+		lineageTag: 565818b9-c41a-5165-8362-124389196bb7
+
+	column visit_month
+		dataType: dateTime
+		formatString: mmm yyyy
+		lineageTag: 0fbea981-4f89-55c4-93c9-2a076c062fa1
+		summarizeBy: none
+		sourceColumn: visit_month
+
+		annotation SummarizationSetBy = Automatic
+
+	column pet_type
+		dataType: string
+		lineageTag: 8d35cd59-9cc6-5d91-aefc-49d55627b2f3
+		summarizeBy: none
+		sourceColumn: pet_type
+
+		annotation SummarizationSetBy = Automatic
+
+	column visit_count
+		dataType: int64
+		formatString: 0
+		lineageTag: a8effd47-8135-55bd-aa1c-ae4b1b52acee
+		summarizeBy: sum
+		sourceColumn: visit_count
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Visits by Month' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database(Server, Database),
+				    analytics_v_visits_by_month = Source{[Schema="analytics",Item="v_visits_by_month"]}[Data]
+				in
+				    analytics_v_visits_by_month
+
+	annotation PBI_ResultType = Table

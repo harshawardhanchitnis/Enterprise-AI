@@ -1,0 +1,11 @@
+table 'City Sales'
+
+	measure 'Cities Sold To' = DISTINCTCOUNT('City Sales'[City])
+
+	column City
+		dataType: string
+		sourceColumn: City
+
+	partition 'City Sales' = m
+		mode: import
+		source = Sql.Database("srv", "WideWorldImportersDW", [Query="SELECT Ci.City FROM Fact.Sale S#(lf)JOIN Dimension.City Ci ON S.[City Key] = Ci.[City Key]"])

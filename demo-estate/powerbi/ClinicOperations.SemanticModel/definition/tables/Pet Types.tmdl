@@ -1,0 +1,30 @@
+table 'Pet Types'
+	lineageTag: d4be2505-5955-5754-8d1c-e5249de4ab30
+
+	column id
+		dataType: int64
+		formatString: 0
+		lineageTag: 58bfceb2-2f15-575e-9e99-32f56aad6a4f
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column name
+		dataType: string
+		lineageTag: b6bf5cda-ef17-5cc4-8c72-07df454a6956
+		summarizeBy: none
+		sourceColumn: name
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Pet Types' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database(Server, Database),
+				    public_types = Source{[Schema="public",Item="types"]}[Data]
+				in
+				    public_types
+
+	annotation PBI_ResultType = Table

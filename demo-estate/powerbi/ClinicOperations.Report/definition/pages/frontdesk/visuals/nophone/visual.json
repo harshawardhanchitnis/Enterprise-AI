@@ -1,0 +1,51 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "nophone",
+  "position": {
+    "x": 940,
+    "y": 120,
+    "z": 0,
+    "width": 320,
+    "height": 160
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Owner Contacts"
+                    }
+                  },
+                  "Property": "Owners Without Phone"
+                }
+              },
+              "queryRef": "Owner Contacts.Owners Without Phone",
+              "nativeQueryRef": "Owners Without Phone"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Owners without a phone number'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

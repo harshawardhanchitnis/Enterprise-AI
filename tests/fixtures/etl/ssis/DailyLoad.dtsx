@@ -1,0 +1,115 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
+  DTS:refId="Package"
+  DTS:ExecutableType="Microsoft.Package"
+  DTS:ObjectName="DailyLoad">
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager
+      DTS:refId="Package.ConnectionManagers[DW_DB]"
+      DTS:DTSID="{22222222-2222-2222-2222-222222222222}"
+      DTS:ObjectName="DW_DB">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager
+          DTS:ConnectionString="Data Source=.;Initial Catalog=WideWorldImportersDW;Provider=SQLNCLI11.1;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Variables>
+    <DTS:Variable DTS:ObjectName="LastCutoff" />
+  </DTS:Variables>
+  <DTS:Executables>
+    <DTS:Executable
+      DTS:refId="Package\Load City Dimension"
+      DTS:ExecutableType="STOCK:SEQUENCE"
+      DTS:ObjectName="Load City Dimension">
+      <DTS:Executables>
+        <DTS:Executable
+          DTS:refId="Package\Load City Dimension\Migrate Staged City Data"
+          DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+          DTS:ObjectName="Migrate Staged City Data">
+          <DTS:ObjectData>
+            <SQLTask:SqlTaskData xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask"
+              SQLTask:Connection="{22222222-2222-2222-2222-222222222222}"
+              SQLTask:SqlStatementSource="EXEC Integration.MigrateStagedCityData;" />
+          </DTS:ObjectData>
+        </DTS:Executable>
+        <DTS:Executable
+          DTS:refId="Package\Load City Dimension\Extract City Data to Staging"
+          DTS:ExecutableType="Microsoft.Pipeline"
+          DTS:ObjectName="Extract City Data to Staging">
+          <DTS:ObjectData>
+            <pipeline version="1">
+              <components>
+                <component
+                  refId="Package\Load City Dimension\Extract City Data to Staging\City_Staging"
+                  componentClassID="Microsoft.OLEDBDestination"
+                  description="OLE DB Destination"
+                  name="City_Staging">
+                  <properties>
+                    <property name="OpenRowset">[Integration].[City_Staging]</property>
+                    <property name="SqlCommand"></property>
+                    <property name="AccessMode">3</property>
+                  </properties>
+                  <connections>
+                    <connection
+                      connectionManagerID="Package.ConnectionManagers[DW_DB]"
+                      connectionManagerRefId="Package.ConnectionManagers[DW_DB]" />
+                  </connections>
+                  <inputs>
+                    <input name="OLE DB Destination Input">
+                      <inputColumns>
+                        <inputColumn cachedName="WWI City ID" externalMetadataColumnId="ext1" />
+                        <inputColumn cachedName="CityName" externalMetadataColumnId="ext2" />
+                      </inputColumns>
+                      <externalMetadataColumns>
+                        <externalMetadataColumn refId="ext1" name="WWI City ID" />
+                        <externalMetadataColumn refId="ext2" name="City">
+                          <properties><property name="SqlCommand">SELECT 1 FROM Not.ThisOne</property></properties>
+                        </externalMetadataColumn>
+                      </externalMetadataColumns>
+                    </input>
+                  </inputs>
+                </component>
+                <component
+                  refId="Package\Load City Dimension\Extract City Data to Staging\GetCityUpdates"
+                  componentClassID="Microsoft.OLEDBSource"
+                  description="OLE DB Source"
+                  name="GetCityUpdates">
+                  <properties>
+                    <property name="OpenRowset"></property>
+                    <property name="SqlCommand">EXEC Integration.GetCityUpdates ?
+WITH RESULT SETS (([WWI City ID] int, CityName nvarchar(50)));</property>
+                    <property name="AccessMode">2</property>
+                  </properties>
+                  <connections>
+                    <connection
+                      connectionManagerID="{11111111-1111-1111-1111-111111111111}:external"
+                      connectionManagerRefId="Project.ConnectionManagers[Source_DB]" />
+                  </connections>
+                </component>
+              </components>
+            </pipeline>
+          </DTS:ObjectData>
+        </DTS:Executable>
+        <DTS:Executable
+          DTS:refId="Package\Load City Dimension\Truncate City_Staging"
+          DTS:ExecutableType="Microsoft.ExecuteSQLTask"
+          DTS:ObjectName="Truncate City_Staging">
+          <DTS:ObjectData>
+            <SQLTask:SqlTaskData xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask"
+              SQLTask:Connection="{22222222-2222-2222-2222-222222222222}"
+              SQLTask:SqlStatementSource="DELETE FROM Integration.City_Staging;" />
+          </DTS:ObjectData>
+        </DTS:Executable>
+      </DTS:Executables>
+      <DTS:PrecedenceConstraints>
+        <DTS:PrecedenceConstraint
+          DTS:From="Package\Load City Dimension\Truncate City_Staging"
+          DTS:To="Package\Load City Dimension\Extract City Data to Staging" />
+        <DTS:PrecedenceConstraint
+          DTS:From="Package\Load City Dimension\Extract City Data to Staging"
+          DTS:To="Package\Load City Dimension\Migrate Staged City Data" />
+      </DTS:PrecedenceConstraints>
+    </DTS:Executable>
+  </DTS:Executables>
+</DTS:Executable>

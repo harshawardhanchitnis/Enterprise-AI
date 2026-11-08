@@ -1,0 +1,18 @@
+table 'Order Totals'
+
+	measure Revenue = SUM('Order Totals'[lifetime_total])
+
+	column full_name
+		dataType: string
+		sourceColumn: full_name
+
+	column lifetime_total
+		dataType: double
+		sourceColumn: lifetime_total
+
+	column 'Big Spender' = IF('Order Totals'[lifetime_total] > 1000, "yes", "no")
+		dataType: string
+
+	partition 'Order Totals' = m
+		mode: import
+		source = Value.NativeQuery(PostgreSQL.Database("localhost", "shop"), "SELECT full_name, lifetime_total FROM reporting.v_order_totals")

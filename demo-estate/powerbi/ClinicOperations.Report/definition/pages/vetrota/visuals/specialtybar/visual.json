@@ -1,0 +1,74 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "specialtybar",
+  "position": {
+    "x": 20,
+    "y": 120,
+    "z": 0,
+    "width": 900,
+    "height": 560
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Vet Specialties"
+                    }
+                  },
+                  "Property": "vet_name"
+                }
+              },
+              "queryRef": "Vet Specialties.vet_name",
+              "nativeQueryRef": "vet_name"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "Vet Specialties"
+                        }
+                      },
+                      "Property": "specialty_count"
+                    }
+                  },
+                  "Function": 0
+                }
+              },
+              "queryRef": "Sum(Vet Specialties.specialty_count)",
+              "nativeQueryRef": "Sum of specialty_count"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Specialties per vet'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

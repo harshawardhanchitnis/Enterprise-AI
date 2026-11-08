@@ -1,0 +1,87 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "visitsline",
+  "position": {
+    "x": 20,
+    "y": 120,
+    "z": 0,
+    "width": 900,
+    "height": 560
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Visits by Month"
+                    }
+                  },
+                  "Property": "visit_month"
+                }
+              },
+              "queryRef": "Visits by Month.visit_month",
+              "nativeQueryRef": "visit_month"
+            }
+          ]
+        },
+        "Series": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Visits by Month"
+                    }
+                  },
+                  "Property": "pet_type"
+                }
+              },
+              "queryRef": "Visits by Month.pet_type",
+              "nativeQueryRef": "pet_type"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Visits by Month"
+                    }
+                  },
+                  "Property": "Total Visits"
+                }
+              },
+              "queryRef": "Visits by Month.Total Visits",
+              "nativeQueryRef": "Total Visits"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Visits per month by pet type'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

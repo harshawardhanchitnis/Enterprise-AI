@@ -1,0 +1,167 @@
+"""Command line: `eai ingest | search | impact | eval-retrieval | serve`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from eai.config import PROJECT_ROOT, load_settings
+
+
+def _print_table(rows: list[list[str]]) -> None:
+    widths = [max(len(str(r[i])) for r in rows) for i in range(len(rows[0]))]
+    for r in rows:
+        print("  ".join(str(c).ljust(w) for c, w in zip(r, widths, strict=True)))
+
+
+def cmd_ingest(args) -> int:
+    from eai.ingest import run_ingest
+
+    settings = load_settings(args.config)
+    report = run_ingest(settings)
+    print(f"Indexed {report.passages} passages, {report.nodes} graph nodes and {report.edges} edges "
+          f"in {report.seconds}s with {report.embedder}.")
+    print("By layer:", report.by_layer)
+    for name, s in report.sources.items():
+        print(f"  {name}: {s['files']} files {s['by_connector']}")
+    for where, err in report.errors:
+        print(f"  ERROR {where}: {err}", file=sys.stderr)
+    return 1 if report.errors else 0
+
+
+def cmd_search(args) -> int:
+    from eai.runtime import build_runtime
+
+    rt = build_runtime(load_settings(args.config), llm=None,
+                       reranker=None if args.mode in ("bm25", "vector", "hybrid") else "config")
+    try:
+        sources, how = rt.scope(args.query, [args.system] if args.system else None, args.auto_scope or None,
+                                args.after)
+        res = rt.retriever.search(args.query, args.k, args.mode, None if args.rewrite is None else args.rewrite,
+                                  sources)
+        where = ", ".join(how["systems"]) if how["systems"] else "all systems"
+        print(f"mode={res.mode} rewritten={res.rewritten!r} scope={where} ({how['how']}"
+              + (f": {how['reason']}" if how.get("reason") else "") + ")")
+        rows = [["#", "score", "layer", "symbol", "location"]]
+        for i, h in enumerate(res.hits, 1):
+            rows.append([str(i), f"{h.score:.4f}", h.passage.layer, h.passage.symbol[-60:], h.passage.location()])
+        _print_table(rows)
+    finally:
+        rt.close()
+    return 0
+
+
+def cmd_impact(args) -> int:
+    from eai.graph import GraphStore
+
+    g = GraphStore(load_settings(args.config).graph_db_url)
+    matches = g.search_nodes(args.node, limit=5)
+    if not matches:
+        print(f"No graph node matches {args.node!r}")
+        return 1
+    target = matches[0]
+    print(f"Impact of changing {target['id']} ({target['kind']}):")
+    items = g.impact(target["id"], args.depth)
+    if args.schema_only:
+        items = [it for it in items if it["effect"] == "schema"]
+    if not items:
+        print("  nothing depends on it")
+    for it in items:
+        via = " <- ".join(step["type"] for step in it["via"])
+        print(f"  [{it['depth']}] {it['effect']:<6} {it['kind']:<10} {it['name']:<60} {it['confidence']:<9} via {via}")
+    schema = sum(it["effect"] == "schema" for it in items)
+    print(f"{len(items)} affected: {schema} may break (schema), {len(items) - schema} see changed rows (data lineage)")
+    return 0
+
+
+def cmd_eval(args) -> int:
+    from eai.eval.retrieval import evaluate, load_queries
+    from eai.runtime import build_runtime
+
+    rt = build_runtime(load_settings(args.config), llm=None)
+    try:
+        queries = load_queries(Path(args.queries))
+        configs = [("bm25", False), ("bm25", True), ("vector", False), ("hybrid", False), ("hybrid", True)]
+        if rt.retriever.reranker is not None:
+            configs += [("hybrid_rerank", False), ("hybrid_rerank", True)]
+        report = evaluate(rt.retriever, queries, configs, k=args.k,
+                          systems=rt.settings.systems() if args.scope != "all" else None,
+                          router=rt.router if args.scope == "routed" else None,
+                          use_history=not args.ignore_history)
+        report["scope"] = args.scope
+        report["history"] = not args.ignore_history
+    finally:
+        rt.close()
+    rows = [["config", f"recall@{args.k}", f"hit@{args.k}", "MRR"]]
+    for r in report["results"]:
+        rows.append([r["config"], str(r[f"recall@{args.k}"]), str(r[f"hit@{args.k}"]), str(r["mrr"])])
+    described = {"all": "all systems", "labelled": "scoped to their labelled system",
+                 "routed": "scoped to the system the router guesses (all when it abstains)"}
+    print(f"{report['n_queries']} labelled queries, {described[args.scope]}")
+    _print_table(rows)
+    stem = Path(args.queries).stem.replace("_queries", "")
+    name = f"{stem}-latest.json" if args.scope == "all" else f"{stem}-{args.scope}-latest.json"
+    if args.scope == "routed" and args.ignore_history:
+        name = name.replace("-latest", "-no-history-latest")
+    out = Path(args.out) if args.out else PROJECT_ROOT / "eval" / "reports" / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"Report written to {out}")
+    return 0
+
+
+def cmd_serve(args) -> int:
+    import uvicorn
+
+    uvicorn.run("eai.api.main:app", host=args.host, port=args.port, reload=False)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="eai", description="Enterprise AI Assistant")
+    parser.add_argument("--config", default=None, help="path to settings.yaml")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("ingest", help="index every configured source").set_defaults(func=cmd_ingest)
+
+    s = sub.add_parser("search", help="search the index")
+    s.add_argument("query")
+    s.add_argument("--k", type=int, default=8)
+    s.add_argument("--mode", default=None, choices=["bm25", "vector", "hybrid", "hybrid_rerank"])
+    s.add_argument("--rewrite", dest="rewrite", action="store_true", default=None)
+    s.add_argument("--no-rewrite", dest="rewrite", action="store_false")
+    s.add_argument("--system", default=None, help="search only this system (see config/settings.yaml)")
+    s.add_argument("--auto-scope", action="store_true", help="let the router guess the system")
+    s.add_argument("--after", action="append", default=[], metavar="QUESTION",
+                   help="an earlier question in the conversation (repeat, oldest first); used with --auto-scope")
+    s.set_defaults(func=cmd_search)
+
+    i = sub.add_parser("impact", help="what depends on a code or data object")
+    i.add_argument("node", help="node name or ID, for example owners.telephone")
+    i.add_argument("--depth", type=int, default=8)
+    i.add_argument("--schema-only", action="store_true", help="only what may break, not data lineage")
+    i.set_defaults(func=cmd_impact)
+
+    e = sub.add_parser("eval-retrieval", help="Recall@k on the labelled queries")
+    e.add_argument("--queries", default=str(PROJECT_ROOT / "eval" / "retrieval_queries.jsonl"))
+    e.add_argument("--k", type=int, default=5)
+    e.add_argument("--out", default=None)
+    e.add_argument("--scope", default="all", choices=["all", "labelled", "routed"],
+                   help="all systems; each query's labelled system; or the system the router guesses")
+    e.add_argument("--ignore-history", action="store_true",
+                   help="route each question alone, ignoring the earlier questions a query file gives")
+    e.set_defaults(func=cmd_eval)
+
+    v = sub.add_parser("serve", help="run the API")
+    v.add_argument("--host", default="127.0.0.1")
+    v.add_argument("--port", type=int, default=8000)
+    v.set_defaults(func=cmd_serve)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

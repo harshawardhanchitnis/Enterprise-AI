@@ -1,0 +1,222 @@
+"""Turns raw connector output into one consistent graph across code, data and docs.
+
+Steps:
+  1. merge duplicate nodes (overloaded methods share one method node);
+  2. resolve edges whose targets were guessed by a connector (same-package guesses, unqualified
+     table names, methods inherited from a supertype), downgrading to ``possible`` when the
+     target can only be resolved to its class;
+  3. drop edges into third-party libraries that carry no project knowledge (keeping extends and
+     implements, whose targets become ``external`` nodes);
+  4. link JPA entities and fields to SQL tables and columns, including fields inherited from
+     @MappedSuperclass classes and Spring Boot's default camelCase -> snake_case column names.
+The model never decides any of this: it is plain, tested code, as the capstone's first rule asks.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from eai.connectors.base import node_id, snake_case
+from eai.models import Edge, Node
+
+KEEP_EXTERNAL = {"extends", "implements", "manages"}
+SINGULAR_TO_MANY = {"OneToMany", "ManyToMany"}
+
+
+def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tuple[list[Node], list[Edge]]:
+    by_id: dict[str, Node] = {}
+    for n in nodes:
+        if n.id not in by_id:
+            by_id[n.id] = n
+
+    classes_by_simple: dict[str, list[str]] = defaultdict(list)
+    # name suffixes ("city", "dimension.city", "dw.dimension.city") -> table/view or routine ids
+    relations_by_suffix: dict[str, list[str]] = defaultdict(list)
+    routines_by_suffix: dict[str, list[str]] = defaultdict(list)
+    bi_measures: dict[tuple[str, str], list[str]] = defaultdict(list)  # (model, measure name) -> ids
+    for n in by_id.values():
+        if n.layer == "code" and n.kind in ("class", "interface", "enum", "record"):
+            classes_by_simple[n.name].append(n.id)
+        if n.layer == "data" and n.kind in ("table", "view", "procedure", "function"):
+            index = relations_by_suffix if n.kind in ("table", "view") else routines_by_suffix
+            parts = n.name.split(".")
+            for i in range(len(parts)):
+                index[".".join(parts[i:])].append(n.id)
+        if n.layer == "bi" and n.kind == "measure":
+            bi_measures[(n.props.get("model"), n.props.get("measure"))].append(n.id)
+
+    def resolve_bi_ref(rest: str) -> str | None:
+        """model/Table|Name -> the measure or column it names; a bare [Name] is a measure anywhere in the model."""
+        model, _, tail = rest.partition("/")
+        table, _, name = tail.partition("|")
+        if table:
+            for kind in ("measure", "column"):
+                cand = node_id("bi", kind, f"{model}/{table}.{name}")
+                if cand in by_id:
+                    return cand
+        cands = bi_measures.get((model, name), [])
+        return cands[0] if len(cands) == 1 else None
+
+    def resolve_class(qualified: str) -> str | None:
+        cid = node_id("code", "class", qualified)
+        if cid in by_id:
+            return cid
+        cands = classes_by_simple.get(qualified.rsplit(".", 1)[-1], [])
+        return cands[0] if len(cands) == 1 else None
+
+    def _resolve_data(name: str, kinds: tuple[str, ...], index: dict[str, list[str]]) -> str | None:
+        """Exact name; else the one object whose qualified name ends with it (schema.name matches
+        db.schema.name); a qualified name that matches nothing is not guessed further."""
+        for kind in kinds:
+            rid = node_id("data", kind, name)
+            if rid in by_id:
+                return rid
+        cands = index.get(name, [])
+        if not cands and name.count(".") == 2:  # db.schema.name from another database's point of view
+            cands = index.get(name.split(".", 1)[1], [])
+        return cands[0] if len(cands) == 1 else None
+
+    def resolve_relation(name: str) -> str | None:
+        return _resolve_data(name, ("table", "view"), relations_by_suffix)
+
+    def resolve_routine(name: str) -> str | None:
+        return _resolve_data(name, ("procedure", "function"), routines_by_suffix)
+
+    resolved: dict[tuple[str, str, str], Edge] = {}
+
+    def keep(e: Edge, dst: str, confidence: str | None = None) -> None:
+        if e.src not in by_id or dst == e.src:
+            return
+        key = (e.src, dst, e.type)
+        conf = confidence or e.confidence
+        if key in resolved:
+            if resolved[key].confidence == "possible" and conf == "verified":
+                resolved[key].confidence = "verified"
+            return
+        resolved[key] = Edge(src=e.src, dst=dst, type=e.type, evidence=e.evidence, confidence=conf, props=e.props)
+
+    # Pass 1: type hierarchy, so inherited methods can be found in pass 2.
+    supertypes: dict[str, list[str]] = defaultdict(list)
+    rest: list[Edge] = []
+    for e in edges:
+        if e.type not in KEEP_EXTERNAL:
+            rest.append(e)
+            continue
+        qualified = e.dst.split(":", 2)[2]
+        target = resolve_class(qualified)
+        if target is None:
+            target = node_id("code", "external", qualified)
+            if target not in by_id:
+                by_id[target] = Node(id=target, kind="external", layer="code", name=qualified.rsplit(".", 1)[-1],
+                                     source="external", props={"qualified": qualified})
+        keep(e, target)
+        if e.type in ("extends", "implements"):
+            supertypes[e.src].append(target)
+
+    def find_method(class_id: str, name: str, seen: set[str] | None = None) -> str | None:
+        seen = seen or set()
+        if class_id in seen:
+            return None
+        seen.add(class_id)
+        qualified = class_id.split(":", 2)[2]
+        mid = node_id("code", "method", f"{qualified}.{name}")
+        if mid in by_id:
+            return mid
+        for sup in supertypes.get(class_id, []):
+            found = find_method(sup, name, seen)
+            if found:
+                return found
+        return None
+
+    # Pass 2: everything else.
+    for e in rest:
+        if e.dst in by_id:
+            keep(e, e.dst)
+            continue
+        _, kind, rest_id = e.dst.split(":", 2)
+        if kind == "class":
+            target = resolve_class(rest_id)
+            if target:
+                keep(e, target)
+        elif kind == "method":
+            type_q, _, mname = rest_id.rpartition(".")
+            cls = resolve_class(type_q)
+            if cls:
+                method = find_method(cls, mname)
+                if method:
+                    keep(e, method)
+                else:  # inherited from a library type (for example Spring Data's findById)
+                    keep(e, cls, "possible")
+        elif kind in ("table", "view"):
+            target = resolve_relation(rest_id)
+            if target:
+                keep(e, target)
+        elif kind in ("procedure", "function") and e.dst.startswith("data:"):
+            target = resolve_routine(rest_id)
+            if target:
+                keep(e, target)
+        elif kind == "column" and e.dst.startswith("data:"):
+            table, _, col = rest_id.rpartition(".")
+            rel = resolve_relation(table)
+            if rel:
+                cid = node_id("data", "column", f"{by_id[rel].name}.{col}")
+                if cid in by_id:
+                    keep(e, cid)
+        elif kind == "ref":
+            target = resolve_bi_ref(rest_id)
+            if target:
+                keep(e, target)
+        # unresolved fields or methods on library types carry no project knowledge: dropped
+
+    _link_jpa(facts, by_id, resolve_relation, keep)
+    return list(by_id.values()), list(resolved.values())
+
+
+def _link_jpa(facts, by_id, resolve_relation, keep) -> None:
+    jpa = {f["class"]: f for f in facts if f.get("type") == "jpa_class"}
+
+    def table_of(cls: str) -> str | None:
+        f = jpa.get(cls)
+        if not f or not f["entity"]:
+            return None
+        return resolve_relation((f["table"] or snake_case(f["name"])).lower())
+
+    for cls, fact in jpa.items():
+        if not fact["entity"]:
+            continue
+        table_id = table_of(cls)
+        if table_id is None:
+            continue
+        class_id = node_id("code", "class", cls)
+        explicit = bool(fact["table"])
+        keep(Edge(src=class_id, dst=table_id, type="maps_to", evidence=fact["evidence"]), table_id,
+             "verified" if explicit else "possible")
+        table_name = by_id[table_id].name
+
+        # Own fields plus those inherited from @MappedSuperclass ancestors.
+        chain, sup = [fact], fact.get("superclass")
+        while sup and sup in jpa and jpa[sup]["mapped_superclass"]:
+            chain.append(jpa[sup])
+            sup = jpa[sup].get("superclass")
+
+        for owner in chain:
+            for f in owner["fields"]:
+                rel = f["relation"]
+                if rel in SINGULAR_TO_MANY:
+                    if rel == "OneToMany" and f["join_column"] and f["targets"]:
+                        target_table = table_of(f["targets"][0])
+                        if target_table:
+                            col = node_id("data", "column", f"{by_id[target_table].name}.{f['join_column'].lower()}")
+                            if col in by_id:
+                                keep(Edge(src=f["field_node"], dst=col, type="maps_to", evidence=owner["evidence"],
+                                          props={"entity": cls}), col, "verified")
+                    continue
+                if rel in ("ManyToOne", "OneToOne"):
+                    col_name, explicit_col = (f["join_column"] or snake_case(f["name"]) + "_id"), bool(f["join_column"])
+                else:
+                    col_name, explicit_col = (f["column"] or snake_case(f["name"])), bool(f["column"])
+                col = node_id("data", "column", f"{table_name}.{col_name.lower()}")
+                if col in by_id:
+                    keep(Edge(src=f["field_node"], dst=col, type="maps_to", evidence=owner["evidence"],
+                              props={"entity": cls, "naming": "explicit" if explicit_col else "default"}),
+                         col, "verified")

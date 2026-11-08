@@ -1,0 +1,51 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "specialists",
+  "position": {
+    "x": 940,
+    "y": 120,
+    "z": 0,
+    "width": 320,
+    "height": 160
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Vet Specialties"
+                    }
+                  },
+                  "Property": "Specialists"
+                }
+              },
+              "queryRef": "Vet Specialties.Specialists",
+              "nativeQueryRef": "Specialists"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Vets with a specialty'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,171 @@
+"""Loads the single versioned config file (config/settings.yaml) plus a few environment overrides.
+
+Prompts, model IDs, sampling settings and retrieval parameters all live in that one file, as the
+capstone's deployment requirement asks. Secrets (API keys) only ever come from the environment.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = PROJECT_ROOT / "config" / "settings.yaml"
+
+
+@dataclass
+class SourceConfig:
+    name: str
+    path: Path
+    include: list[str] = field(default_factory=lambda: ["**/*"])
+    exclude: list[str] = field(default_factory=list)
+    sql_dialect: str = "postgres"
+    database: str | None = None  # qualifies SQL names as database.schema.name (SQL Server projects)
+    system: str = ""  # the application or estate this source belongs to; questions can be scoped to one
+
+
+@dataclass
+class RetrievalConfig:
+    top_k: int = 8
+    candidates: int = 30
+    rrf_k: int = 60
+    embedder: str = "fastembed"
+    embed_model: str = "BAAI/bge-small-en-v1.5"
+    reranker: str = "fastembed"
+    rerank_model: str = "jinaai/jina-reranker-v1-turbo-en"
+    rerank_top: int = 20
+    rerank_strategy: str = "fuse"  # fuse: reranker votes in RRF with the hybrid ranking | replace: reranker order wins
+    vector_store: str = "local"
+    qdrant_url: str = "http://localhost:6333"
+    collection: str = "passages"
+    query_rewrite: bool = True
+    auto_scope: bool = False  # guess a question's system when none is chosen (see retrieval/router.py)
+    default_mode: str = "hybrid_rerank"
+
+
+@dataclass
+class LLMConfig:
+    provider: str = "none"
+    model: str = "openai/gpt-4.1-mini"
+    base_url: str | None = None
+    temperature: float = 0.1
+    max_tokens: int = 900
+    context_window: int = 16000
+
+
+@dataclass
+class Settings:
+    config_path: Path
+    version: int
+    data_dir: Path
+    index_dir: Path
+    graph_db_url: str
+    sources: list[SourceConfig]
+    retrieval: RetrievalConfig
+    llm: LLMConfig
+    prompts: dict[str, Path]
+    cors_origins: list[str]
+
+    def systems(self) -> dict[str, list[str]]:
+        """System name -> its source names, in config order."""
+        out: dict[str, list[str]] = {}
+        for s in self.sources:
+            out.setdefault(s.system, []).append(s.name)
+        return out
+
+    def sources_for(self, systems: list[str] | None) -> set[str] | None:
+        """Source names of the given systems; None (no filter) when no system is given."""
+        if not systems:
+            return None
+        known = self.systems()
+        unknown = [s for s in systems if s not in known]
+        if unknown:
+            raise KeyError(f"Unknown system(s) {unknown}. Known: {list(known)}")
+        return {src for s in systems for src in known[s]}
+
+    def source(self, name: str) -> SourceConfig:
+        for s in self.sources:
+            if s.name == name:
+                return s
+        raise KeyError(f"Unknown source '{name}'. Known: {[s.name for s in self.sources]}")
+
+
+def _resolve(path: str | Path) -> Path:
+    p = Path(path)
+    return p if p.is_absolute() else (PROJECT_ROOT / p)
+
+
+def load_dotenv(path: Path = PROJECT_ROOT / ".env") -> None:
+    """Minimal .env loader: KEY=VALUE lines; never overrides variables already set."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def load_settings(path: str | Path | None = None) -> Settings:
+    load_dotenv()
+    config_path = Path(path or os.environ.get("EAI_CONFIG", DEFAULT_CONFIG))
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+
+    paths = raw.get("paths", {})
+    data_dir = _resolve(os.environ.get("EAI_DATA_DIR", paths.get("data_dir", "data")))
+    index_dir = _resolve(os.environ.get("EAI_INDEX_DIR", paths.get("index_dir", "data/index")))
+    graph_db_url = os.environ.get("DATABASE_URL") or paths.get("graph_db", "")
+    if not graph_db_url:
+        graph_db_url = f"sqlite:///{(data_dir / 'graph.db').as_posix()}"
+    elif graph_db_url.startswith("sqlite:///") and not graph_db_url.startswith("sqlite:////"):
+        rel = graph_db_url.removeprefix("sqlite:///")
+        if not Path(rel).is_absolute():
+            graph_db_url = f"sqlite:///{_resolve(rel).as_posix()}"
+
+    sources = [
+        SourceConfig(
+            name=s["name"],
+            path=_resolve(s["path"]),
+            include=s.get("include", ["**/*"]),
+            exclude=s.get("exclude", []),
+            sql_dialect=s.get("sql_dialect", "postgres"),
+            database=s.get("database"),
+            system=s.get("system") or s["name"],
+        )
+        for s in raw.get("sources", [])
+    ]
+
+    retrieval = RetrievalConfig(**raw.get("retrieval", {}))
+    if os.environ.get("EAI_QDRANT_URL"):
+        retrieval.vector_store = "url"
+        retrieval.qdrant_url = os.environ["EAI_QDRANT_URL"]
+    if os.environ.get("EAI_EMBEDDER"):
+        retrieval.embedder = os.environ["EAI_EMBEDDER"]
+    if os.environ.get("EAI_RERANKER"):
+        retrieval.reranker = os.environ["EAI_RERANKER"]
+
+    llm = LLMConfig(**raw.get("llm", {}))
+    if os.environ.get("EAI_LLM_PROVIDER"):
+        llm.provider = os.environ["EAI_LLM_PROVIDER"]
+    if os.environ.get("EAI_LLM_MODEL"):
+        llm.model = os.environ["EAI_LLM_MODEL"]
+
+    prompts = {k: _resolve(v) for k, v in raw.get("prompts", {}).items()}
+    cors = raw.get("api", {}).get("cors_origins", ["http://localhost:5173"])
+
+    return Settings(
+        config_path=config_path,
+        version=int(raw.get("version", 1)),
+        data_dir=data_dir,
+        index_dir=index_dir,
+        graph_db_url=graph_db_url,
+        sources=sources,
+        retrieval=retrieval,
+        llm=llm,
+        prompts=prompts,
+        cors_origins=cors,
+    )
