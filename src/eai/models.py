@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Layer = Literal["code", "data", "etl", "bi", "doc", "ai"]
+Layer = Literal["code", "api", "data", "etl", "bi", "doc", "ai"]
 Confidence = Literal["verified", "possible"]
 
 STRUCTURAL_EDGES = frozenset({"contains", "precedes"})

@@ -56,3 +56,8 @@
 {"id": "r56", "query": "Which view gives the website its customer list with the delivery city?", "relevant": ["wideworldimporters.website.customers"], "system": "wideworldimporters", "tags": ["data"]}
 {"id": "r57", "query": "How does a table load get its lineage key?", "relevant": ["wideworldimportersdw.integration.getlineagekey"], "system": "wideworldimporters", "tags": ["data", "etl"]}
 {"id": "r58", "query": "Which table holds the quantity on hand for each stock item?", "relevant": ["wideworldimporters.warehouse.stockitemholdings"], "system": "wideworldimporters", "tags": ["data"]}
+{"id": "r59", "query": "Which REST API operation adds a pet to an owner?", "relevant": ["Spring PetClinic POST /owners/{ownerId}/pets"], "system": "petclinic", "tags": ["api"]}
+{"id": "r60", "query": "What fields does the Owner schema in the REST API have?", "relevant": ["Spring PetClinic schema Owner", "Spring PetClinic schema OwnerFields"], "system": "petclinic", "tags": ["api"]}
+{"id": "r61", "query": "Which API endpoint lists all the vets?", "relevant": ["Spring PetClinic GET /vets"], "system": "petclinic", "tags": ["api"]}
+{"id": "r62", "query": "How do I delete a visit through the REST API?", "relevant": ["Spring PetClinic DELETE /visits/{visitId}"], "system": "petclinic", "tags": ["api"]}
+{"id": "r63", "query": "Which API endpoint returns pet owners one page at a time?", "relevant": ["Spring PetClinic GET /v2/owners"], "system": "petclinic", "tags": ["api"]}

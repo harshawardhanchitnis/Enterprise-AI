@@ -13,6 +13,7 @@
   --doc: #6b4fa0;
   --bi: #a85a16;
   --etl: #5f6b12;
+  --api: #8a3b62;
   --badge-ink: #ffffff;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--ink);
@@ -32,6 +33,7 @@
     --doc: #b79ce6;
     --bi: #e0a060;
     --etl: #c2d06a;
+    --api: #e39abf;
     --badge-ink: #0f1722;
   }
 }
@@ -98,6 +100,7 @@ code, pre { font-family: Consolas, "Cascadia Mono", monospace; }
 .layer.doc { background: var(--doc); }
 .layer.bi { background: var(--bi); }
 .layer.etl { background: var(--etl); }
+.layer.api { background: var(--api); }
 .kind { color: var(--muted); }
 .score { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .symbol { font-family: Consolas, monospace; font-size: 12.5px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,24 +1,45 @@
-"""Chat model clients behind one interface. OpenRouter, Ollama and OpenAI all speak the OpenAI
-chat-completions protocol, so one client covers them; the model ID comes from the config.
-Provider "none" (or a missing key) returns None, and the answer service falls back to an
-extractive answer built only from the retrieved passages."""
+"""Chat model clients behind one interface, free models only.
+
+* ``free`` (recommended): a chain of free models across providers, tried in order (``llm.models``,
+  entries such as ``openrouter:vendor/model:free`` or ``gemini:gemini-3.5-flash-lite``). When one is
+  rate-limited or unavailable after its bounded retries, the next one answers; a member that fails
+  rests for a minute so later calls go straight to the next. Any sign of a charge stops the chain.
+* ``openrouter``: OpenRouter ``:free`` models only (``free_only.py`` has the four checks).
+* ``gemini``: Google's Gemini API, free-tier models only, for a key whose project has no billing.
+* ``ollama``: a local model server (free, nothing leaves the machine).
+* ``none`` (or no key for any member): no model; the answer service answers extractively.
+
+Paid providers are not available in this project: ``openai`` is refused with a clear error.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from typing import Protocol
 
 from eai.config import LLMConfig
+from eai.llm.free_only import (
+    FREE_ROUTER,
+    GEMINI_CONFIRM_VAR,
+    GEMINI_URL,
+    OPENROUTER_URL,
+    ZERO_MAX_PRICE,
+    Catalogue,
+    FreeModelError,
+    check_gemini_model,
+    check_model_id,
+    gemini_free_tier_confirmed,
+)
 
 log = logging.getLogger("eai")
 
-PROVIDERS = {
-    "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
-    "ollama": ("http://localhost:11434/v1", None),
-    "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
-}
+OLLAMA_URL = "http://localhost:11434/v1"
+REQUEST_TIMEOUT = 120.0  # seconds per request
+PROVIDERS_WITH_KEYS = {"openrouter": "OPENROUTER_API_KEY", "gemini": "GEMINI_API_KEY"}
 
 
 class ChatLLM(Protocol):
@@ -27,32 +48,406 @@ class ChatLLM(Protocol):
     def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]: ...
 
 
-class OpenAICompatibleLLM:
-    def __init__(self, model: str, base_url: str, api_key: str):
+class LLMUnavailable(RuntimeError):
+    """No verified free model could answer (rate limits, outages, a guardrail, an invalid key)."""
+
+
+# ----------------------------------------------------------------------------------------------- shared
+
+def _status(exc: Exception) -> int | None:
+    return getattr(exc, "status_code", None)
+
+
+def _classify(exc: Exception) -> str:
+    """What to do after an error: retry the same model, move to the next verified model, or stop."""
+    import openai
+
+    if isinstance(exc, (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError,
+                        openai.InternalServerError)):
+        return "retry"
+    status = _status(exc)
+    if status == 404:  # model removed, or no endpoint within the zero price ceiling
+        return "next"
+    if status == 403:  # a guardrail does not permit this model; another permitted free model may
+        return "next"
+    return "stop"  # 400 (e.g. price controls rejected: never resend without them), 401, 402 and the rest
+
+
+def _describe(exc: Exception) -> str:
+    status = _status(exc)
+    hint = {401: "the API key was rejected", 402: "payment was requested; this project never pays",
+            403: "not permitted (guardrail, budget or region)", 404: "model unavailable or no free endpoint",
+            429: "rate limited"}.get(status or 0, "")
+    text = f"{type(exc).__name__}{f' {status}' if status else ''}"
+    if hint:
+        return f"{text} ({hint})"
+    detail = " ".join(str(exc).split())[:160]  # API error text and client errors; the key is never in them
+    return f"{text}: {detail}" if detail else text
+
+
+def _usage_dict(usage) -> dict | None:
+    if usage is None:
+        return None
+    raw = usage.model_dump() if hasattr(usage, "model_dump") else dict(usage)
+    keep = ("prompt_tokens", "completion_tokens", "total_tokens", "cost")
+    return {k: raw.get(k) for k in keep if k in raw}
+
+
+class _GuardedLLM:
+    """The bounded retry loop shared by the free-only clients; subclasses build requests and check responses."""
+
+    provider = ""
+
+    def __init__(self, models: list[str], api_key: str, base_url: str, attempts: int, backoff: float,
+                 http_client=None):
+        from openai import AsyncOpenAI
+
+        self.models = models
+        self.name = models[0]
+        self.attempts = max(1, min(int(attempts), 3))
+        self.backoff = backoff
+        self.last_call: dict = {}
+        # max_retries=0: the SDK's own retries are replaced by the bounded, verified loop below.
+        # timeout: the library's default is 600 s, so one stalled request could block for ten minutes; a
+        # timeout counts as a retryable failure and, after the bounded retries, moves the chain on.
+        self._client = AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0, http_client=http_client,
+                                   timeout=REQUEST_TIMEOUT)
+
+    def _request(self, model, messages, temperature, max_tokens, stream) -> dict:
+        raise NotImplementedError
+
+    def _settle(self, model: str, served: str | None, usage, attempts: list[str], finish: str | None = None) -> None:
+        raise NotImplementedError
+
+    @staticmethod
+    def _ending(finish: str | None) -> dict:
+        """finish_reason 'length' means the answer was cut off by max_tokens (hidden reasoning counts too)."""
+        return {"finish_reason": finish, "truncated": finish == "length"}
+
+    def _plan(self):
+        for model in self.models:
+            for attempt in range(1, self.attempts + 1):
+                yield model, attempt
+
+    async def _after_error(self, exc, model, attempt, notes, skip, started=False) -> None:
+        notes.append(f"{model} attempt {attempt}: {_describe(exc)}")
+        if started:
+            raise LLMUnavailable(f"The model stopped mid-answer: {_describe(exc)}.") from exc
+        action = _classify(exc)
+        if action == "stop":
+            raise LLMUnavailable("Model call refused: " + "; ".join(notes)) from exc
+        if action == "next":
+            skip.add(model)
+        elif attempt < self.attempts:
+            await asyncio.sleep(self.backoff * attempt)
+
+    async def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]:
+        notes: list[str] = []
+        skip: set[str] = set()
+        for model, attempt in self._plan():
+            if model in skip:
+                continue
+            started = False
+            try:
+                response = await self._client.chat.completions.create(
+                    **self._request(model, messages, temperature, max_tokens, stream=True))
+                served, usage, finish = None, None, None
+                async for chunk in response:
+                    served = getattr(chunk, "model", None) or served
+                    if getattr(chunk, "usage", None) is not None:
+                        usage = chunk.usage
+                    if chunk.choices:
+                        finish = chunk.choices[0].finish_reason or finish
+                        if chunk.choices[0].delta and chunk.choices[0].delta.content:
+                            started = True
+                            yield chunk.choices[0].delta.content
+                self._settle(model, served, usage, [*notes, f"{model} attempt {attempt}: ok"], finish)
+                return
+            except FreeModelError:
+                raise
+            except Exception as exc:
+                await self._after_error(exc, model, attempt, notes, skip, started)
+        raise LLMUnavailable("No verified free model could answer: " + "; ".join(notes))
+
+    async def complete(self, messages: list[dict], temperature: float, max_tokens: int) -> str:
+        notes: list[str] = []
+        skip: set[str] = set()
+        for model, attempt in self._plan():
+            if model in skip:
+                continue
+            try:
+                response = await self._client.chat.completions.create(
+                    **self._request(model, messages, temperature, max_tokens, stream=False))
+                finish = response.choices[0].finish_reason if response.choices else None
+                self._settle(model, getattr(response, "model", None), getattr(response, "usage", None),
+                             [*notes, f"{model} attempt {attempt}: ok"], finish)
+                return (response.choices[0].message.content or "") if response.choices else ""
+            except FreeModelError:
+                raise
+            except Exception as exc:
+                await self._after_error(exc, model, attempt, notes, skip)
+        raise LLMUnavailable("No verified free model could answer: " + "; ".join(notes))
+
+
+# ----------------------------------------------------------------------------------------------- OpenRouter
+
+class OpenRouterFreeLLM(_GuardedLLM):
+    """OpenRouter chat with free models only; see ``free_only.py`` for the four checks."""
+
+    provider = "openrouter"
+
+    def __init__(self, models: list[str], api_key: str, catalogue: Catalogue | None = None,
+                 attempts: int = 2, backoff: float = 2.0, http_client=None, as_fallback: bool = False):
+        """as_fallback: this client is a later member of a chain, so openrouter/free may be its only model."""
+        if not models:
+            raise FreeModelError("No model configured. Pin an exact ':free' model in OPENROUTER_MODEL.")
+        checked = [check_model_id(models[0], allow_router=as_fallback)] + [
+            check_model_id(m, allow_router=True) for m in models[1:]]
+        self.catalogue = catalogue or Catalogue()
+        for model in checked:  # fail at start-up, not mid-conversation
+            self.catalogue.verify(model)
+        super().__init__(checked, api_key, OPENROUTER_URL, attempts, backoff, http_client)
+
+    def _request(self, model, messages, temperature, max_tokens, stream) -> dict:
+        self.catalogue.verify(model)  # re-checked before every request (cached; refreshed every few minutes)
+        return {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens,
+                "stream": stream, "extra_body": {"provider": {"max_price": dict(ZERO_MAX_PRICE)}}}
+
+    def _settle(self, model: str, served: str | None, usage, attempts: list[str], finish: str | None = None) -> None:
+        """Check the response's reported cost and serving model; record what happened."""
+        used = _usage_dict(usage)
+        cost = used.get("cost") if used else None
+        if cost is not None:
+            try:
+                charged = float(cost) != 0
+            except (TypeError, ValueError):
+                charged = True
+            if charged:
+                raise FreeModelError(f"OpenRouter reports a cost of {cost} credits for '{served or model}'. "
+                                     "Stopping: this project may not spend anything.")
+        verified = None
+        if served:
+            verified = served in (model, model.removesuffix(":free")) or self.catalogue.is_free(served)
+            if not verified and served in self.catalogue._current():
+                raise FreeModelError(f"OpenRouter served the request with '{served}', which the catalogue lists "
+                                     "with a price above zero. Stopping.")
+        self.last_call = {"provider": self.provider, "requested": model, "served_by": served,
+                          "served_by_verified_free": verified, "usage": used, "cost_reported": cost is not None,
+                          **self._ending(finish), "attempts": attempts}
+
+
+# ----------------------------------------------------------------------------------------------- Gemini
+
+class GeminiFreeLLM(_GuardedLLM):
+    """Google's Gemini API through its OpenAI-compatible endpoint, free-tier models only.
+
+    No tools and no search grounding are ever sent (both can be paid add-ons). Gemini reports token
+    counts but no cost, so ``cost_reported`` is always False: the zero bill rests on the key's Google
+    project having no billing account, which the README asks for and the threat model records.
+    """
+
+    provider = "gemini"
+
+    def __init__(self, models: list[str], api_key: str, attempts: int = 2, backoff: float = 2.0,
+                 http_client=None):
+        if not models:
+            raise FreeModelError("No Gemini model configured.")
+        if not gemini_free_tier_confirmed():
+            raise FreeModelError(f"Gemini is not used until {GEMINI_CONFIRM_VAR}=yes is set in .env, after checking in "
+                                 "Google AI Studio that the key's project is on the Free tier (no billing account).")
+        super().__init__([check_gemini_model(m) for m in models], api_key, GEMINI_URL, attempts, backoff,
+                         http_client)
+
+    def _request(self, model, messages, temperature, max_tokens, stream) -> dict:
+        body = {"model": check_gemini_model(model), "messages": messages, "temperature": temperature,
+                "max_tokens": max_tokens, "stream": stream}
+        if stream:
+            body["stream_options"] = {"include_usage": True}
+        return body
+
+    def _settle(self, model: str, served: str | None, usage, attempts: list[str], finish: str | None = None) -> None:
+        used = _usage_dict(usage)
+        if used and used.get("cost"):
+            raise FreeModelError(f"Gemini reported a cost of {used['cost']} for '{served or model}'. Stopping.")
+        served_id = (served or "").removeprefix("models/") or None
+        self.last_call = {"provider": self.provider, "requested": model, "served_by": served_id,
+                          "served_by_verified_free": (served_id in (None, model)) or None, "usage": used,
+                          "cost_reported": False, "billing": "Google free tier (no billing account on the project)",
+                          **self._ending(finish), "attempts": attempts}
+
+
+# ----------------------------------------------------------------------------------------------- chain
+
+class FreeModelChain:
+    """Free models across providers, tried in order. Each member keeps its own checks and bounded retries;
+    when one cannot answer, the next does, and the one that failed rests for ``cooldown`` seconds so the
+    following calls go straight to the next. A free-only violation from any member stops the chain."""
+
+    provider = "chain"
+
+    def __init__(self, members: list, cooldown: float = 60.0):
+        if not members:
+            raise FreeModelError("The free model chain is empty.")
+        self.members = members
+        self.name = members[0].name
+        self.cooldown = cooldown
+        self.last_call: dict = {}
+        self._resting_until: dict[int, float] = {}
+
+    def _order(self) -> list[int]:
+        now = time.monotonic()
+        awake = [i for i in range(len(self.members)) if self._resting_until.get(i, 0) <= now]
+        resting = [i for i in range(len(self.members)) if i not in awake]
+        return awake + resting  # if every member is resting, try them all anyway, in order
+
+    def _record(self, i: int, notes: list[str]) -> None:
+        self.last_call = {**self.members[i].last_call, "chain_position": i + 1, "chain_skipped": notes}
+
+    async def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]:
+        notes: list[str] = []
+        for i in self._order():
+            member, started = self.members[i], False
+            try:
+                async for token in member.stream(messages, temperature, max_tokens):
+                    started = True
+                    yield token
+                self._record(i, notes)
+                return
+            except LLMUnavailable as exc:
+                if started:
+                    raise
+                notes.append(f"{member.provider}:{member.name}: {exc}")
+                self._resting_until[i] = time.monotonic() + self.cooldown
+        raise LLMUnavailable("No free model in the chain could answer: " + " | ".join(notes))
+
+    async def complete(self, messages: list[dict], temperature: float, max_tokens: int) -> str:
+        notes: list[str] = []
+        for i in self._order():
+            member = self.members[i]
+            try:
+                text = await member.complete(messages, temperature, max_tokens)
+                self._record(i, notes)
+                return text
+            except LLMUnavailable as exc:
+                notes.append(f"{member.provider}:{member.name}: {exc}")
+                self._resting_until[i] = time.monotonic() + self.cooldown
+        raise LLMUnavailable("No free model in the chain could answer: " + " | ".join(notes))
+
+
+# ----------------------------------------------------------------------------------------------- Ollama
+
+class OllamaLLM:
+    """A local model through Ollama's OpenAI-compatible endpoint: free, nothing leaves the machine."""
+
+    provider = "ollama"
+
+    def __init__(self, model: str, base_url: str):
         from openai import AsyncOpenAI
 
         self.name = model
-        self._client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+        self.last_call: dict = {}
+        self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0)
 
     async def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]:
         response = await self._client.chat.completions.create(
-            model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens,
-        )
+            model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens)
         async for chunk in response:
             if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
 
-def make_llm(cfg: LLMConfig) -> ChatLLM | None:
+# ----------------------------------------------------------------------------------------------- factory
+
+def parse_chain(entries: list[str]) -> list[tuple[str, str]]:
+    """'provider:model' entries, each checked by its provider's free-only rules (prices are checked when
+    the clients start). The first entry may not be the random openrouter/free router."""
+    parsed: list[tuple[str, str]] = []
+    for n, entry in enumerate(entries):
+        provider, sep, model = str(entry).strip().partition(":")
+        if not sep or provider not in PROVIDERS_WITH_KEYS:
+            raise FreeModelError(f"Chain entry '{entry}' must be 'openrouter:<vendor/model:free>' or "
+                                 f"'gemini:<model>'; paid providers are not available.")
+        if provider == "openrouter":
+            check_model_id(model, allow_router=n > 0)
+        else:
+            check_gemini_model(model)
+        parsed.append((provider, model.strip()))
+    if not parsed:
+        raise FreeModelError("llm.models is empty: list at least one free model.")
+    if len(set(parsed)) != len(parsed):
+        raise FreeModelError(f"Duplicate entry in llm.models: {entries}.")
+    return parsed
+
+
+def openrouter_models(cfg: LLMConfig) -> list[str]:
+    """The pinned model and fallbacks, each checked as an ID (prices are checked when the client starts)."""
+    models = [check_model_id(cfg.model)] + [check_model_id(m, allow_router=True) for m in cfg.fallback_models]
+    if len(set(models)) != len(models):
+        raise FreeModelError(f"Duplicate model in the OpenRouter model list: {models}.")
+    return models
+
+
+def make_member(provider: str, model: str, api_key: str, attempts: int = 2, catalogue: Catalogue | None = None,
+                as_fallback: bool = False):
+    if provider == "openrouter":
+        return OpenRouterFreeLLM([model], api_key, catalogue=catalogue, attempts=attempts, as_fallback=as_fallback)
+    return GeminiFreeLLM([model], api_key, attempts=attempts)
+
+
+def make_llm(cfg: LLMConfig, catalogue: Catalogue | None = None) -> ChatLLM | None:
     provider = (cfg.provider or "none").lower()
     if provider == "none":
         return None
-    if provider not in PROVIDERS:
-        raise ValueError(f"Unknown llm.provider '{cfg.provider}'. Use one of {sorted(PROVIDERS)} or 'none'.")
-    default_url, key_env = PROVIDERS[provider]
-    base_url = cfg.base_url or (os.environ.get("OLLAMA_BASE_URL") if provider == "ollama" else None) or default_url
-    api_key = os.environ.get(key_env, "") if key_env else "ollama"
-    if key_env and not api_key:
-        log.warning("llm.provider is %s but %s is not set; using the extractive fallback.", provider, key_env)
+    if provider == "openai":
+        raise FreeModelError("llm.provider 'openai' is a paid provider and is disabled: this project uses free "
+                             "models only. Use 'free', 'openrouter', 'gemini', 'ollama' or 'none'.")
+    if provider == "ollama":
+        base_url = cfg.base_url or os.environ.get("OLLAMA_BASE_URL") or OLLAMA_URL
+        return OllamaLLM(cfg.model, base_url)
+    if provider not in ("free", "openrouter", "gemini"):
+        raise ValueError(f"Unknown llm.provider '{cfg.provider}'. Use 'free', 'openrouter', 'gemini', 'ollama' "
+                         "or 'none'.")
+    if cfg.base_url:
+        raise FreeModelError("llm.base_url may not be set for the free providers: their addresses are fixed so "
+                             "the free-only checks always apply.")
+
+    if provider == "free":
+        chain = parse_chain(cfg.models)  # refuse a paid or unsafe configuration even before keys exist
+        members, missing = [], []
+        for position, (name, model) in enumerate(chain):
+            key = os.environ.get(PROVIDERS_WITH_KEYS[name], "").strip()
+            if not key:
+                missing.append(f"{name}:{model}")
+                continue
+            if name == "gemini" and not gemini_free_tier_confirmed():
+                missing.append(f"{name}:{model} (set {GEMINI_CONFIRM_VAR}=yes after checking the Free tier)")
+                continue
+            members.append(make_member(name, model, key, cfg.retry_attempts, catalogue, as_fallback=position > 0))
+        if members and members[0].name == FREE_ROUTER:
+            raise FreeModelError("With the earlier members skipped, openrouter/free would answer first; it picks a "
+                                 "random model, so add a key for a pinned model or remove it from llm.models.")
+        if missing:
+            log.warning("Skipping free models not ready to use: %s", ", ".join(missing))
+        if not members:
+            log.warning("No API key for any free model; using the extractive fallback.")
+            return None
+        return FreeModelChain(members)
+
+    if provider == "gemini":
+        models = [check_gemini_model(cfg.model)] + [check_gemini_model(m) for m in cfg.fallback_models]
+        key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not key:
+            log.warning("llm.provider is gemini but GEMINI_API_KEY is not set; using the extractive fallback.")
+            return None
+        return GeminiFreeLLM(models, key, attempts=cfg.retry_attempts)
+
+    models = openrouter_models(cfg)  # refuse a paid or unsafe configuration even before a key exists
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not api_key:
+        log.warning("llm.provider is openrouter but OPENROUTER_API_KEY is not set; using the extractive fallback.")
         return None
-    return OpenAICompatibleLLM(cfg.model, base_url, api_key)
+    return OpenRouterFreeLLM(models, api_key, catalogue=catalogue, attempts=cfg.retry_attempts)
+
+
+__all__ = ["FREE_ROUTER", "ChatLLM", "FreeModelChain", "GeminiFreeLLM", "LLMUnavailable", "OllamaLLM",
+           "OpenRouterFreeLLM", "make_llm", "make_member", "openrouter_models", "parse_chain"]

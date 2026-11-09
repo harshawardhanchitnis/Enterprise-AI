@@ -263,6 +263,17 @@ def m_sources(m: str) -> list[str]:
     return out
 
 
+# A .pbix is a zip from outside the team: refuse parts that would decompress to more than this
+# (a "zip bomb"), before pbixray or this module reads them.
+MAX_PART_BYTES = 512 * 1024 * 1024
+
+
+def check_zip_sizes(z: zipfile.ZipFile, limit: int = MAX_PART_BYTES) -> None:
+    for info in z.infolist():
+        if info.file_size > limit:
+            raise ValueError(f"{info.filename} would decompress to {info.file_size} bytes (limit {limit}); refused")
+
+
 _SHARED = re.compile(r'\bshared\s+(#"(?:[^"]|"")*"|[A-Za-z_][\w.]*)\s*=')
 
 
@@ -286,12 +297,14 @@ def datamashup_queries(z: zipfile.ZipFile) -> dict[str, str]:
     """
     if "DataMashup" not in z.namelist():
         return {}
+    check_zip_sizes(z)
     raw = z.read("DataMashup")
     if len(raw) < 8:
         return {}
     size = int.from_bytes(raw[4:8], "little")
     try:
         with zipfile.ZipFile(io.BytesIO(raw[8:8 + size])) as inner:
+            check_zip_sizes(inner)
             names = [n for n in inner.namelist() if n.lower().startswith("formulas/") and n.endswith(".m")]
             return {k: v for n in names for k, v in m_section_queries(inner.read(n).decode("utf-8", "replace")).items()}
     except zipfile.BadZipFile:
@@ -511,6 +524,7 @@ class PbixConnector:
         except ImportError:
             PBIXRay = None  # noqa: N806
         with zipfile.ZipFile(ctx.abs_path) as z:
+            check_zip_sizes(z)
             if PBIXRay is not None:
                 try:
                     tables, rels = pbix_model(PBIXRay(str(ctx.abs_path)))

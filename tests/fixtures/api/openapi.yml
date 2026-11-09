@@ -1,0 +1,84 @@
+openapi: 3.0.1
+info:
+  title: Mini Shop
+  version: '2.1'
+  description: A tiny shop API for tests.
+servers:
+  - url: http://localhost:8080/api
+tags:
+  - name: customers
+paths:
+  /customers:
+    get:
+      tags:
+        - customers
+      operationId: listCustomers
+      summary: Lists customers
+      responses:
+        '200':
+          description: The customers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Customer'
+    post:
+      tags:
+        - customers
+      operationId: addCustomer
+      summary: Adds a customer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerFields'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+  /customers/{customerId}:
+    parameters:
+      - name: customerId
+        in: path
+        required: true
+        description: The ID of the customer.
+        schema:
+          type: integer
+    get:
+      operationId: getCustomer
+      summary: Get a customer by ID
+      description: Returns the customer or a 404 error.
+      responses:
+        '200':
+          description: Found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Customer'
+        '404':
+          description: Not found.
+components:
+  schemas:
+    CustomerFields:
+      type: object
+      description: Editable fields of a customer.
+      properties:
+        phone:
+          type: string
+          description: The customer's phone number.
+      required:
+        - phone
+    Customer:
+      description: A customer.
+      allOf:
+        - $ref: '#/components/schemas/CustomerFields'
+        - type: object
+          properties:
+            id:
+              type: integer
+              readOnly: true
+              description: The ID of the customer.

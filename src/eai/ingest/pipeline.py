@@ -15,6 +15,7 @@ from eai.config import Settings
 from eai.connectors import FileContext, connector_for
 from eai.graph import GraphStore, build_graph
 from eai.ingest.crawler import file_date, git_metadata, iter_files
+from eai.ingest.secrets import ScanReport, redact
 from eai.models import ConnectorResult
 from eai.retrieval.embed import Embedder, make_embedder
 from eai.retrieval.stores import PassageStore, write_manifest
@@ -28,6 +29,7 @@ class IngestReport:
     edges: int = 0
     by_layer: dict[str, int] = field(default_factory=dict)
     errors: list[tuple[str, str]] = field(default_factory=list)
+    secrets: dict[str, dict[str, int]] = field(default_factory=dict)  # source -> kind -> passages redacted
     embedder: str = ""
     seconds: float = 0.0
 
@@ -35,6 +37,7 @@ class IngestReport:
 def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
     combined = ConnectorResult()
     report = IngestReport()
+    scan = ScanReport()
     for src in settings.sources:
         if not src.path.exists():
             report.errors.append((src.name, f"source path not found: {src.path}"))
@@ -58,8 +61,14 @@ def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
                 report.errors.append((f"{src.name}:{rel}", repr(exc)))
                 continue
             counts[connector.name] += 1
+            for passage in result.passages:  # secrets are redacted before anything is stored or embedded
+                clean, kinds = redact(passage.text)
+                if kinds:
+                    passage.text = clean
+                    scan.add(src.name, passage.id, kinds)
             combined.extend(result)
         report.sources[src.name] = {"files": sum(counts.values()), "by_connector": dict(counts)}
+    report.secrets = scan.summary()
     return combined, report
 
 
@@ -99,5 +108,6 @@ def run_ingest(settings: Settings, embedder: Embedder | None = None, vector_loca
         "by_layer": report.by_layer,
         "sources": report.sources,
         "errors": report.errors,
+        "secrets_redacted": report.secrets,
     })
     return report

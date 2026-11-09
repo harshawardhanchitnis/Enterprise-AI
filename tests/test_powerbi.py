@@ -2,6 +2,8 @@ import json
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from eai.connectors import FileContext
 from eai.connectors.powerbi_model import (
     PbixConnector,
@@ -147,3 +149,17 @@ def test_graph_traces_sql_column_through_view_into_power_bi(indexed):
     # the bare [Customers] reference resolved to the measure in the same model
     deps = {d["id"] for d in GraphStore(settings.graph_db_url).dependencies("bi:measure:Shop/Customer Phones.Missing Phones")}
     assert "bi:measure:Shop/Customer Phones.Customers" in deps
+
+
+def test_pbix_parts_that_would_decompress_too_far_are_refused(tmp_path):
+    import zipfile
+
+    from eai.connectors.powerbi_model import check_zip_sizes
+
+    path = tmp_path / "big.pbix"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Report/Layout", b"\0" * 2048)
+    with zipfile.ZipFile(path) as z:
+        check_zip_sizes(z, limit=4096)
+        with pytest.raises(ValueError, match="decompress"):
+            check_zip_sizes(z, limit=1024)

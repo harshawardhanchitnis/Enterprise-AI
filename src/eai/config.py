@@ -12,7 +12,21 @@ from pathlib import Path
 
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+def _project_root() -> Path:
+    """The project folder holding config/, prompts/ and demo-estate/.
+
+    EAI_HOME when set; else the source tree this module lives in, when it has the config (running from a
+    checkout); else the working directory (an installed package, as in the Docker image)."""
+    if os.environ.get("EAI_HOME"):
+        return Path(os.environ["EAI_HOME"]).resolve()
+    source_tree = Path(__file__).resolve().parents[2]
+    if (source_tree / "config" / "settings.yaml").exists():
+        return source_tree
+    return Path.cwd()
+
+
+PROJECT_ROOT = _project_root()
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "settings.yaml"
 
 
@@ -48,12 +62,17 @@ class RetrievalConfig:
 
 @dataclass
 class LLMConfig:
-    provider: str = "none"
-    model: str = "openai/gpt-4.1-mini"
+    provider: str = "none"  # openrouter (free models only) | ollama | none
+    model: str = ""  # OpenRouter: an exact ':free' model ID, pinned; OPENROUTER_MODEL overrides it
+    fallback_models: list[str] = field(default_factory=list)  # verified ':free' IDs or openrouter/free
+    # provider 'free': free models across providers, tried in order ('openrouter:<id>:free', 'gemini:<id>')
+    models: list[str] = field(default_factory=list)
     base_url: str | None = None
     temperature: float = 0.1
     max_tokens: int = 900
     context_window: int = 16000
+    retry_attempts: int = 2  # per model, for rate limits and outages; bounded to 3 in code
+    model_verified_on: str | None = None  # date the pinned model was checked free in OpenRouter's catalogue
 
 
 @dataclass
@@ -98,9 +117,11 @@ def _resolve(path: str | Path) -> Path:
     return p if p.is_absolute() else (PROJECT_ROOT / p)
 
 
-def load_dotenv(path: Path = PROJECT_ROOT / ".env") -> None:
-    """Minimal .env loader: KEY=VALUE lines; never overrides variables already set."""
-    if not path.exists():
+def load_dotenv(path: Path | None = None) -> None:
+    """Minimal .env loader: KEY=VALUE lines; never overrides variables already set, never prints values.
+    EAI_DOTENV names another file (the test suite points it at nothing, so it never sees real keys)."""
+    path = path or Path(os.environ.get("EAI_DOTENV") or PROJECT_ROOT / ".env")
+    if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -108,6 +129,31 @@ def load_dotenv(path: Path = PROJECT_ROOT / ".env") -> None:
             continue
         key, value = line.split("=", 1)
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+def _apply_model_overrides(llm: LLMConfig) -> None:
+    """Environment overrides for the models; every value is checked again when the clients start.
+
+    EAI_LLM_CHAIN replaces llm.models, and an explicit chain is used exactly as written. Otherwise
+    OPENROUTER_MODEL and GEMINI_MODEL replace that provider's first entry in the configured chain. They
+    also set llm.model for the single-provider settings."""
+    explicit_chain = bool(os.environ.get("EAI_LLM_CHAIN", "").strip())
+    if explicit_chain:
+        llm.models = [m.strip() for m in os.environ["EAI_LLM_CHAIN"].split(",") if m.strip()]
+    for provider, var in (("openrouter", "OPENROUTER_MODEL"), ("gemini", "GEMINI_MODEL")):
+        value = os.environ.get(var, "").strip()
+        if not value:
+            continue
+        if llm.provider == provider:
+            llm.model = value
+        if explicit_chain:
+            continue
+        for n, entry in enumerate(llm.models):
+            if entry.split(":", 1)[0] == provider:
+                llm.models[n] = f"{provider}:{value}"
+                break
+    if os.environ.get("OPENROUTER_FALLBACK_MODELS"):
+        llm.fallback_models = [m.strip() for m in os.environ["OPENROUTER_FALLBACK_MODELS"].split(",") if m.strip()]
 
 
 def load_settings(path: str | Path | None = None) -> Settings:
@@ -153,6 +199,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
         llm.provider = os.environ["EAI_LLM_PROVIDER"]
     if os.environ.get("EAI_LLM_MODEL"):
         llm.model = os.environ["EAI_LLM_MODEL"]
+    _apply_model_overrides(llm)
 
     prompts = {k: _resolve(v) for k, v in raw.get("prompts", {}).items()}
     cors = raw.get("api", {}).get("cors_origins", ["http://localhost:5173"])

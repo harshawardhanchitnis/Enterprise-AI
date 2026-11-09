@@ -33,6 +33,10 @@ sources:
     system: petclinic
     path: demo-estate/powerbi
     include: ["**/*.tmdl", "**/definition.pbir", "**/*.pbix"]
+  - name: petclinic-api               # OpenAPI spec of the REST version of PetClinic (Apache 2.0), sparse-cloned
+    system: petclinic
+    path: data/repos/spring-petclinic-rest
+    include: ["src/main/resources/openapi.yml"]
 
   # Microsoft's WideWorldImporters sample (MIT licence), sparse-cloned by scripts/fetch_demo_estate.py.
   # An OLTP database, its data warehouse, the SSIS package that loads one into the other, and two reports.
@@ -78,11 +82,21 @@ retrieval:
   default_mode: hybrid_rerank         # bm25 | vector | hybrid | hybrid_rerank
 
 llm:
-  provider: none                      # openrouter | ollama | openai | none (extractive fallback, no model)
-  model: openai/gpt-4.1-mini          # OpenRouter model ID; for Ollama use e.g. qwen3:8b
-  base_url: null
+  # Free models only, in order: when one is rate-limited or unavailable, the next one answers.
+  # Members without an API key in .env are skipped; with none at all, answers are extracts from the passages.
+  provider: free                      # free (chain) | openrouter | gemini | ollama | none; 'openai' is refused
+  models:
+    - openrouter:nvidia/nemotron-3-ultra-550b-a55b:free   # pinned primary: chosen by eai llm-select, gate-tested
+    - gemini:gemini-3.6-flash                              # Google free tier: reasons before answering
+    - gemini:gemini-3.5-flash-lite                         # Google free tier: lighter, no reasoning; its own quota
+    - openrouter:openrouter/free                           # last resort: a random free model, recorded per answer
+  model: nvidia/nemotron-3-ultra-550b-a55b:free   # for provider openrouter alone; OPENROUTER_MODEL overrides
+  model_verified_on: 2026-11-08       # OpenRouter catalogue (every price 0) and Google's free-tier list checked
+  fallback_models: []                 # provider openrouter alone: verified ':free' IDs or openrouter/free
+  retry_attempts: 2                   # per model, for rate limits and outages
+  base_url: null                      # must stay unset: the free providers' addresses are fixed
   temperature: 0.1
-  max_tokens: 900
+  max_tokens: 2048                    # room for hidden reasoning, which counts against this limit on most free models
   context_window: 16000
 
 prompts:

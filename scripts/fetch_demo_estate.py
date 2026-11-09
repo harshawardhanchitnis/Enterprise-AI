@@ -12,13 +12,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WWI = "samples/databases/wide-world-importers"
 
-# name: (git URL, licence file to verify, sparse paths or None for the whole repository)
+# name: (git URL, licence file to verify, sparse paths (folders or files) or None for the whole repository)
 REPOS = {
     "spring-petclinic": ("https://github.com/spring-projects/spring-petclinic.git", "LICENSE.txt", None),
     "sql-server-samples": (
         "https://github.com/microsoft/sql-server-samples.git",
         "license.txt",
         [f"{WWI}/wwi-ssdt", f"{WWI}/wwi-dw-ssdt", f"{WWI}/wwi-ssis", f"{WWI}/power-bi-dashboards"],
+    ),
+    # The REST version of PetClinic, for its OpenAPI specification only (Apache 2.0).
+    "spring-petclinic-rest": (
+        "https://github.com/spring-petclinic/spring-petclinic-rest.git",
+        "LICENSE.txt",
+        ["src/main/resources/openapi.yml"],
     ),
 }
 
@@ -37,7 +43,8 @@ def main() -> int:
         elif sparse:
             print(f"{name}: sparse clone of {url}")
             run("git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", url, str(dest))
-            run("git", "-C", str(dest), "sparse-checkout", "set", "--no-cone", "/license.txt", *[f"/{p}/" for p in sparse])
+            patterns = [f"/{licence}"] + [f"/{p}" if "." in p.rsplit("/", 1)[-1] else f"/{p}/" for p in sparse]
+            run("git", "-C", str(dest), "sparse-checkout", "set", "--no-cone", *patterns)
         else:
             print(f"{name}: cloning {url}")
             run("git", "clone", "--depth", "1", url, str(dest))

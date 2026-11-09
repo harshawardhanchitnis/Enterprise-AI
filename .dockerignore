@@ -1,0 +1,15 @@
+# Never send secrets or local data to the Docker builder (the API reads .env at run time via env_file).
+.env
+.env.*
+!.env.example
+.git
+.venv
+data
+eval/reports
+apps/web/node_modules
+apps/web/dist
+**/__pycache__
+.pytest_cache
+.ruff_cache
+*.pptx
+*.pdf

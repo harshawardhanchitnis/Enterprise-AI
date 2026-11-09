@@ -1,7 +1,7 @@
 // Typed client for the FastAPI gateway. Streams /api/chat Server-Sent Events over fetch,
 // so the Stop button can abort the request (the server then cancels the model call).
 
-export type Layer = "code" | "data" | "etl" | "bi" | "doc" | "ai";
+export type Layer = "code" | "api" | "data" | "etl" | "bi" | "doc" | "ai";
 
 export interface PassageSummary {
   handle: string;

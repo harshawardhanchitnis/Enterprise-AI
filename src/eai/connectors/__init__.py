@@ -5,6 +5,7 @@ from __future__ import annotations
 from eai.connectors.base import Connector, FileContext
 from eai.connectors.docs import DocsConnector
 from eai.connectors.java import JavaConnector
+from eai.connectors.openapi import OpenApiConnector
 from eai.connectors.powerbi_model import PbixConnector, TmdlConnector
 from eai.connectors.powerbi_report import ReportConnector
 from eai.connectors.sql import SqlConnector
@@ -12,7 +13,7 @@ from eai.connectors.ssis import SsisConnector
 
 CONNECTORS: list[Connector] = [
     JavaConnector(), SqlConnector(), DocsConnector(), TmdlConnector(), ReportConnector(), PbixConnector(),
-    SsisConnector(),
+    SsisConnector(), OpenApiConnector(),
 ]
 
 

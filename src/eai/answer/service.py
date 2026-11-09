@@ -36,7 +36,8 @@ def extractive_answer(question: str, handles: dict[str, Passage]) -> str:
         lines.append(f"- `{p.symbol}` ({p.layer}, {p.path} lines {p.start_line}-{p.end_line}) [{handle}]")
         if snippet:
             lines.append(f"  > {snippet[:160]}")
-    lines += ["", "Set `llm.provider` in config/settings.yaml (openrouter or ollama) to get written answers."]
+    lines += ["", "Add OPENROUTER_API_KEY to .env (free models only) or set `llm.provider: ollama` in "
+              "config/settings.yaml to get written answers."]
     return "\n".join(lines)
 
 
@@ -82,4 +83,6 @@ class AnswerService:
             "model": self.model_name,
             "prompt": f"{self.template.id}@v{self.template.version}",
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
+            # which model actually served the answer, its token use and the cost OpenRouter reported
+            "llm_call": dict(getattr(self.llm, "last_call", {}) or {}) if self.llm else None,
         }

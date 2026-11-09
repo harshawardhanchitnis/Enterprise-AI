@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,12 @@ import yaml
 from eai.config import PROJECT_ROOT, load_settings
 from eai.ingest import run_ingest
 from eai.retrieval.embed import HashEmbedder
+
+# Hermetic tests: never read the developer's .env (or its API key), and start without model settings.
+os.environ["EAI_DOTENV"] = str(Path(tempfile.gettempdir()) / "eai-tests-no-dotenv" / ".env")
+for _var in ("OPENROUTER_API_KEY", "OPENROUTER_MODEL", "OPENROUTER_FALLBACK_MODELS", "GEMINI_API_KEY",
+             "GEMINI_MODEL", "GEMINI_FREE_TIER_CONFIRMED", "EAI_LLM_CHAIN", "EAI_LLM_PROVIDER", "EAI_LLM_MODEL", "OLLAMA_BASE_URL"):
+    os.environ.pop(_var, None)
 
 MINI = Path(__file__).parent / "fixtures" / "mini"
 

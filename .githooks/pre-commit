@@ -1,0 +1,16 @@
+#!/bin/sh
+# Local guard against committing secrets. Enable once per clone:  git config core.hooksPath .githooks
+# Refuses any staged .env file (even one forced in with git add -f) and any added line shaped like a key.
+
+envs=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env(\.[^/]*)?$' | grep -vE '\.env\.example$')
+if [ -n "$envs" ]; then
+  echo "pre-commit: refusing to commit $envs (secrets stay on this machine). Unstage with: git restore --staged <file>" >&2
+  exit 1
+fi
+
+if git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' | grep -qE \
+  'sk-or-v1-[0-9a-f]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj-|svcacct-)?[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----'; then
+  echo "pre-commit: a staged line looks like an API key or private key. Remove it (keys belong in .env only)." >&2
+  exit 1
+fi
+exit 0
