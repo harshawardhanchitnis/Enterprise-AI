@@ -1,0 +1,212 @@
+"""The specialists: Code Analyst, Data & BI Analyst and Impact Analyst.
+
+Each works one plan step with a ReAct loop (the model reasons, calls a tool, reads the result, repeats)
+over the MCP tools its role may use, at most ``agents.max_tool_calls`` calls. Without a model, or if
+every free model is unavailable, each follows a fixed rule-based recipe with the same tools, so the
+workflow still runs end to end (and the tests need no model at all).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+import sqlglot
+from sqlglot import exp
+
+from eai.agents.context import AgentContext, emit, object_names, unavailable
+from eai.agents.toolbox import Evidence, ToolOutcome
+from eai.llm.client import LLMUnavailable
+
+COUNT_WORDS = re.compile(r"\b(how many|count|number of)\b", re.I)
+# "what does X depend on", "where does X come from": walk upstream; otherwise downstream (what X affects)
+UPSTREAM = re.compile(r"\b(does \S+(?: \S+)? depend on|depends? on what|come from|comes from|built from|"
+                      r"sources? of|upstream)\b", re.I)
+
+ROLE_PROMPT = {"code_analyst": "code_analyst", "data_analyst": "data_analyst", "impact_analyst": "impact_analyst",
+               "single_agent": "single_agent"}
+
+
+class StepRun:
+    """One specialist step: its evidence, tool events and model calls."""
+
+    def __init__(self, ctx: AgentContext, role: str, step_id: str, evidence: dict):
+        self.ctx, self.role, self.step_id = ctx, role, step_id
+        self.evidence = Evidence(evidence, ctx.lookup)
+        self.outcomes: list[ToolOutcome] = []
+        self.events: list[dict] = []
+        self.calls: list[dict] = []
+
+    async def tool(self, name: str, args: dict) -> ToolOutcome:
+        emit("tool_call", step=self.step_id, agent=self.role, tool=name, args=args)
+        outcome = await self.ctx.toolbox.call(self.role, name, args)
+        self.ctx.toolbox.cite(outcome, self.evidence, self.role)
+        self.outcomes.append(outcome)
+        event = {"step": self.step_id, "agent": self.role, "tool": name, "args": args, "ok": outcome.ok,
+                 "summary": outcome.summary(), "cites": outcome.cites, "ms": outcome.ms}
+        self.events.append(event)
+        emit("tool_result", **event)
+        return outcome
+
+    # ------------------------------------------------------------------ facts, for the consistency checks
+    def facts(self) -> dict:
+        nodes, impacted, used, missing = {}, [], [], []
+        for o in self.outcomes:
+            if not o.ok:
+                if o.error.get("code") == "not_found":
+                    missing.append({"tool": o.tool, "args": o.args, "message": o.error.get("message")})
+                continue
+            d = o.data
+            items = (d if o.tool == "find_nodes" else d.get("items", []) if o.tool in ("impact", "dependencies")
+                     else [d] if o.tool == "get_node" else [])
+            for i in items:
+                if i.get("layer") == "data" and i.get("kind") in ("table", "view", "column"):
+                    nodes[i["id"]] = i.get("name")
+            if o.tool == "impact":
+                impacted += [i["id"] for i in d["items"] if i["id"] not in impacted]
+            if o.tool == "describe_table":
+                used.append(d["name"])
+            if o.tool == "run_select":
+                try:
+                    tree = sqlglot.parse_one(o.args.get("sql", ""), read="postgres")
+                    used += [t.name for t in tree.find_all(exp.Table) if t.name]
+                except sqlglot.errors.ParseError:
+                    pass
+        return {"nodes": nodes, "impacted": impacted[:50], "sandbox_used": sorted(set(used)), "not_found": missing}
+
+    def summary_text(self) -> str:
+        """What the tools returned, as cited bullets: the rule-based report, and the fallback when a model
+        stops without a report."""
+        lines = []
+        for o in self.outcomes:
+            if not o.ok:
+                lines.append(f"- `{o.tool}` found nothing: {o.error.get('message')}")
+                continue
+            d = o.data
+            if o.tool == "search":
+                lines += [f"- `{h['symbol']}` ({h['layer']} {h['kind']}, `{h['path']}` lines {h['start_line']}-"
+                          f"{h['end_line']}) [{h['cite']}]" for h in d["hits"][:4] if h.get("cite")]
+            elif o.tool in ("impact", "dependencies"):
+                verb = "may be affected" if o.tool == "impact" else "is depended on"
+                by_layer: dict[str, list[str]] = {}
+                for i in d["items"][:14]:
+                    tag = f"`{i['name']}` ({i['kind']}, {i['confidence']})" + (f" [{i['cite']}]" if i.get("cite") else "")
+                    by_layer.setdefault(i["layer"], []).append(tag)
+                lines.append(f"- {d['total']} objects {verb} from `{d['node']}` [{d['cite']}]:")
+                lines += [f"  - {layer}: " + "; ".join(tags) for layer, tags in by_layer.items()]
+            elif o.tool == "describe_table":
+                cols = ", ".join(f"`{c['name']}`" for c in d["columns"])
+                lines.append(f"- `{d['name']}` ({d['kind']}) has {d['rows']} rows and the columns {cols} [{d['cite']}]")
+            elif o.tool == "run_select":
+                lines.append(f"- The query `{o.args.get('sql', '')}` returned {json.dumps(d['rows'][:5], default=str)}"
+                             f" [{d['cite']}]")
+            elif o.tool == "list_tables" and not any(x.tool == "describe_table" and x.ok for x in self.outcomes):
+                lines.append(f"- The sample database ({d['system']}) holds: "
+                             + ", ".join(f"`{t['name']}`" for t in d["tables"]) + f" [{d['cite']}]")
+        return "\n".join(lines) or "- The tools returned nothing for this goal."
+
+
+# ---------------------------------------------------------------------------------------- ReAct with a model
+
+async def react(run: StepRun, question: str, goal: str, prior: str, systems: list[str] | None) -> str:
+    ctx = run.ctx
+    schemas = ctx.toolbox.schemas(run.role)
+    messages = [{"role": "system", "content": ctx.prompt(ROLE_PROMPT[run.role])},
+                {"role": "user", "content": (
+                    f"Question from the user: {question}\nYour goal: {goal}\n"
+                    f"Systems to look in: {', '.join(systems) if systems else 'all'}\n"
+                    + (f"What the team found so far:\n{prior}\n" if prior else "")
+                    + "Cite handles exactly as the tool output gives them, for example [S3].")}]
+    budget, used = ctx.cfg.max_tool_calls, 0
+    while True:
+        last_turn = used >= budget
+        turn, record = await ctx.ask(run.role, messages, schemas, "none" if last_turn else "auto")
+        run.calls.append({**record, "step": run.step_id})
+        if not turn.tool_calls or last_turn:
+            return turn.content.strip()
+        messages.append(turn.assistant_message())
+        for tc in turn.tool_calls:
+            if used >= budget:
+                content = json.dumps({"error": {"code": "budget", "message": "Tool budget used up; write your report."}})
+            else:
+                try:
+                    args = json.loads(tc.arguments or "{}")
+                except ValueError:
+                    args = None
+                if not isinstance(args, dict):
+                    content = json.dumps({"error": {"code": "invalid_arguments", "message": "Arguments must be a JSON object."}})
+                else:
+                    content = (await run.tool(tc.name, args)).for_model()
+                used += 1
+            messages.append({"role": "tool", "tool_call_id": tc.id, "content": content})
+
+
+# ---------------------------------------------------------------------------------------- rules, no model
+
+async def rules_code(run: StepRun, question: str, goal: str, systems) -> None:
+    await run.tool("search", {"query": goal[:500], "top_k": 5, **({"systems": systems} if systems else {})})
+
+
+async def rules_data(run: StepRun, question: str, goal: str, systems) -> None:
+    catalog = await run.tool("list_tables", {})
+    if not catalog.ok:
+        return
+    tables = {t["name"].lower(): t["name"] for t in catalog.data["tables"]}
+    wanted = []
+    for name in object_names(goal, question):
+        parts = [p.lower() for p in name.split(".")]
+        hit = next((tables[p] for p in reversed(parts) if p in tables), None)
+        if hit and hit not in wanted:
+            wanted.append(hit)
+    words = {w.strip("?,.()`'\"").lower() for w in f"{goal} {question}".split()}
+    wanted += [tables[w] for w in words if w in tables and tables[w] not in wanted]
+    counting = bool(COUNT_WORDS.search(question))
+    for name in wanted[:2]:
+        described = await run.tool("describe_table", {"name": name})
+        if not (counting and described.ok):
+            continue
+        named_cols = [c["name"] for c in described.data["columns"] if c["name"].lower() in words
+                      or f"{name}.{c['name']}".lower() in question.lower()]
+        if named_cols:  # how many rows have a value in the columns the question names
+            counts = ", ".join(f"COUNT(NULLIF(TRIM(CAST({c} AS TEXT)), '')) AS with_{c}" for c in named_cols[:3])
+            await run.tool("run_select", {"sql": f"SELECT COUNT(*) AS total_rows, {counts} FROM {name}"})
+
+
+async def rules_impact(run: StepRun, question: str, goal: str, systems) -> None:
+    start = None
+    for name in object_names(goal, question):
+        found = await run.tool("find_nodes", {"query": name, "limit": 5})
+        q = name.lower()
+        exact = [n for n in (found.data if found.ok else [])
+                 if (n["name"] or "").lower() == q or (n["name"] or "").lower().endswith("." + q)]
+        if exact:
+            start = exact[0]["id"]
+            break
+    if start is None:
+        hits = await run.tool("search", {"query": goal[:500], "top_k": 5, **({"systems": systems} if systems else {})})
+        start = next((h["node_id"] for h in (hits.data or {}).get("hits", []) if h.get("node_id")), None)
+    if start:
+        await run.tool("dependencies" if UPSTREAM.search(question) else "impact", {"id": start})
+
+
+RULES = {"code_analyst": rules_code, "data_analyst": rules_data, "impact_analyst": rules_impact,
+         "single_agent": rules_impact}
+
+
+async def work_step(ctx: AgentContext, role: str, step_id: str, question: str, goal: str, prior: str,
+                    systems: list[str] | None, evidence: dict) -> tuple[StepRun, str, str]:
+    """Run one step: with the model when there is one, else (or if no free model can answer) by rules."""
+    run = StepRun(ctx, role, step_id, evidence)
+    text, how = "", "rules"
+    if ctx.llm is not None:
+        try:
+            text, how = await react(run, question, goal, prior, systems), "model"
+        except LLMUnavailable as exc:
+            how = f"rules (no free model could answer: {unavailable(exc)})"
+    if not run.outcomes and how != "model":
+        await RULES[role](run, question, goal, systems)
+    if not text:
+        text = run.summary_text()
+        if how == "model":
+            how = "model (report written from the tool results)"
+    return run, text, how

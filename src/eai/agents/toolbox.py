@@ -1,0 +1,201 @@
+"""The agents' access to the MCP tools: per-role allowlists, model-facing schemas, and evidence handles.
+
+Which agent may call which tool is decided here, in code, not by a prompt: a call outside the role's
+list is refused without reaching the server. Only the Action agent holds the one write tool.
+
+Every passage a tool returns becomes evidence with a run-wide handle ([S1], [S2], ...), written into the
+tool output the model sees (``"cite": "S3"``), so its citations can be checked like the C0 answers'.
+A sandbox query result becomes citable evidence too (a passage of kind ``query_result``).
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from fastmcp import Client, FastMCP
+
+from eai.mcp.common import parse_error
+
+READ_TOOLS = ("search", "get_passage", "find_nodes", "get_node", "impact", "dependencies", "list_tables",
+              "describe_table", "run_select")
+WRITE_TOOLS = frozenset({"draft_ticket"})
+ROLE_TOOLS: dict[str, tuple[str, ...]] = {
+    "code_analyst": ("search", "get_passage", "find_nodes", "get_node", "dependencies"),
+    "data_analyst": ("search", "get_passage", "find_nodes", "get_node", "list_tables", "describe_table", "run_select"),
+    "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "search", "get_passage"),
+    "single_agent": READ_TOOLS,  # the C1 baseline: every read tool, no write tool
+    "action": ("get_passage", "list_tickets", "get_ticket", "draft_ticket"),
+}
+assert all(not (WRITE_TOOLS & set(tools)) for role, tools in ROLE_TOOLS.items() if role != "action")
+
+OUTPUT_CHARS = 3500  # tool output shown to a model, per call
+
+
+@dataclass
+class ToolOutcome:
+    tool: str
+    args: dict
+    ok: bool
+    data: Any = None
+    error: dict | None = None
+    ms: int = 0
+    cites: list[str] = field(default_factory=list)  # evidence handles this call produced or matched
+
+    def for_model(self) -> str:
+        body = self.data if self.ok else {"error": self.error}
+        text = json.dumps(body, ensure_ascii=False, default=str)
+        return text if len(text) <= OUTPUT_CHARS else text[:OUTPUT_CHARS] + ' ... (cut; ask for less)"'
+
+    def summary(self) -> str:
+        if not self.ok:
+            return f"error {self.error.get('code')}: {self.error.get('message')}"
+        d = self.data
+        if self.tool == "search":
+            return f"{len(d['hits'])} passages"
+        if self.tool in ("impact", "dependencies"):
+            return f"{d['total']} objects reached"
+        if self.tool == "run_select":
+            return f"{d['row_count']} rows" + (" (more not shown)" if d["truncated"] else "")
+        if self.tool == "list_tables":
+            return f"{len(d['tables'])} tables and views"
+        if isinstance(d, list):
+            return f"{len(d)} items"
+        return "ok"
+
+
+def _simplify(schema: Any) -> Any:
+    """A JSON schema small free models (and Gemini's function declarations) handle well: optional values
+    become plain types, titles go."""
+    if isinstance(schema, dict):
+        any_of = schema.get("anyOf")
+        if isinstance(any_of, list):
+            rest = [s for s in any_of if s.get("type") != "null"]
+            if len(rest) == 1:
+                merged = {**{k: v for k, v in schema.items() if k != "anyOf"}, **rest[0]}
+                return _simplify(merged)
+        return {k: _simplify(v) for k, v in schema.items() if k not in ("title", "additionalProperties")}
+    if isinstance(schema, list):
+        return [_simplify(s) for s in schema]
+    return schema
+
+
+class Evidence:
+    """The run's evidence register: passage ID -> passage fields plus its handle."""
+
+    def __init__(self, existing: dict[str, dict] | None = None, lookup=None):
+        self.items: dict[str, dict] = dict(existing or {})
+        self.new: dict[str, dict] = {}
+        self.lookup = lookup  # passage ID -> Passage, for passages only named by ID (graph nodes)
+
+    def handle(self, pid: str, fields: dict | None = None, found_by: str = "") -> str | None:
+        if pid in self.items:
+            return self.items[pid]["handle"]
+        if fields is None:
+            p = self.lookup(pid) if self.lookup else None
+            if p is None:
+                return None
+            fields = {"source": p.source, "path": p.path, "layer": p.layer, "kind": p.kind, "symbol": p.symbol,
+                      "start_line": p.start_line, "end_line": p.end_line, "text": p.text[:1500]}
+        entry = {"id": pid, "handle": f"S{len(self.items) + 1}", "found_by": found_by, **fields}
+        self.items[pid] = entry
+        self.new[pid] = entry
+        return entry["handle"]
+
+
+class ToolBox:
+    def __init__(self, servers: dict[str, FastMCP]):
+        self.servers = servers
+        self._where: dict[str, str] = {}
+        self._schemas: dict[str, dict] = {}
+        self.queries = 0  # sandbox query results registered, for their evidence IDs
+
+    async def load(self) -> ToolBox:
+        for name, server in self.servers.items():
+            async with Client(server) as c:
+                for t in await c.list_tools():
+                    self._where[t.name] = name
+                    self._schemas[t.name] = {"type": "function", "function": {
+                        "name": t.name, "description": (t.description or "").strip()[:600],
+                        "parameters": _simplify(copy.deepcopy(t.input_schema))}}
+        return self
+
+    def schemas(self, role: str) -> list[dict]:
+        return [self._schemas[n] for n in ROLE_TOOLS[role] if n in self._schemas]
+
+    async def call(self, role: str, name: str, args: dict) -> ToolOutcome:
+        t0 = time.perf_counter()
+        if name not in ROLE_TOOLS.get(role, ()):
+            return ToolOutcome(name, args, False, error={"code": "not_permitted", "message":
+                               f"The {role} may not use '{name}'.", "hint": f"Use one of {list(ROLE_TOOLS.get(role, ()))}."})
+        if name not in self._where:
+            return ToolOutcome(name, args, False, error={"code": "unknown_tool", "message": f"No tool '{name}'."})
+        if not isinstance(args, dict):
+            return ToolOutcome(name, {}, False, error={"code": "invalid_arguments", "message": "Arguments must be an object."})
+        async with Client(self.servers[self._where[name]]) as c:
+            res = await c.call_tool(name, args, raise_on_error=False)
+        ms = int((time.perf_counter() - t0) * 1000)
+        if res.is_error:
+            text = res.content[0].text if res.content else "tool error"
+            return ToolOutcome(name, args, False, error=parse_error(text), ms=ms)
+        data = res.structured_content
+        if isinstance(data, dict) and set(data) == {"result"}:
+            data = data["result"]
+        return ToolOutcome(name, args, True, data=data, ms=ms)
+
+    def cite(self, outcome: ToolOutcome, evidence: Evidence, found_by: str) -> None:
+        """Give every passage in a successful result its handle, in place, and note the handles."""
+        if not outcome.ok:
+            return
+        d = outcome.data
+
+        def mark(item: dict, pid: str | None, fields: dict | None = None) -> None:
+            if pid and (h := evidence.handle(pid, fields, found_by)):
+                item["cite"] = h
+                outcome.cites.append(h)
+
+        if outcome.tool == "search":
+            for h in d["hits"]:
+                mark(h, h["id"], {k: h[k] for k in ("source", "path", "layer", "kind", "symbol", "start_line",
+                                                     "end_line")} | {"text": h["excerpt"]})
+        elif outcome.tool == "get_passage":
+            mark(d, d["id"], {k: d[k] for k in ("source", "path", "layer", "kind", "symbol", "start_line",
+                                                 "end_line")} | {"text": d["text"][:1500]})
+        elif outcome.tool == "find_nodes":
+            for n in d:
+                mark(n, n.get("passage_id"))
+        elif outcome.tool == "get_node":
+            mark(d, d.get("passage_id"))
+        elif outcome.tool in ("impact", "dependencies"):
+            for i in d["items"]:
+                mark(i, i.get("passage_id"))
+            # the walk itself is a fact too ("these N objects are reached"), citable as one piece of evidence
+            listed = "; ".join(f"{i['name']} ({i['kind']}, {i['layer']}, {i['confidence']})" for i in d["items"][:40])
+            mark(d, f"graph:{outcome.tool}:{d['node']}", {
+                "source": "knowledge-graph", "path": "graph", "layer": "data", "kind": f"{outcome.tool}_walk",
+                "symbol": d["node"], "start_line": 0, "end_line": 0,
+                "text": f"{outcome.tool} of {d['node']}: {d['total']} objects reached"
+                        f"{' (first 40 listed)' if d['total'] > 40 else ''}: {listed}"[:1500]})
+        elif outcome.tool == "list_tables":
+            listed = "; ".join(f"{t['kind']} {t['name']} ({t['rows']} rows)" for t in d["tables"])
+            mark(d, "sandbox:catalog", {
+                "source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "catalog", "symbol": d["system"],
+                "start_line": 0, "end_line": 0,
+                "text": f"The {d['system']} sample database holds: {listed}"[:1500]})
+        elif outcome.tool == "run_select":
+            self.queries += 1
+            preview = json.dumps({"columns": d["columns"], "rows": d["rows"][:20]}, default=str)
+            mark(d, f"sandbox:query-{len(evidence.items) + 1}", {
+                "source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "query_result",
+                "symbol": d["executed_sql"][:200], "start_line": 0, "end_line": 0,
+                "text": f"SQL: {outcome.args.get('sql', '')}\nResult ({d['row_count']} rows"
+                        f"{', more not shown' if d['truncated'] else ''}): {preview}"[:1500]})
+        elif outcome.tool == "describe_table":
+            preview = json.dumps({"columns": d["columns"], "sample_rows": d["sample_rows"]}, default=str)
+            mark(d, f"sandbox:table-{d['name']}", {
+                "source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "table_profile",
+                "symbol": d["name"], "start_line": 0, "end_line": 0,
+                "text": f"{d['kind']} {d['name']}: {d['rows']} rows; {preview}"[:1500]})

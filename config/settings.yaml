@@ -102,6 +102,27 @@ llm:
 prompts:
   answer: prompts/answer_c0.yaml
 
+# Read-only copy of the PetClinic database for the data-sandbox tools (built by `eai sandbox build`).
+# SELECT only, checked in code; rows capped and queries timed out. Holds the public sample data only.
+sandbox:
+  database: data/sandbox/petclinic.db
+  system: petclinic
+  scripts:
+    - data/repos/spring-petclinic/src/main/resources/db/postgres/schema.sql
+    - data/repos/spring-petclinic/src/main/resources/db/postgres/data.sql
+    - demo-estate/analytics/views.sql
+  max_rows: 200
+  timeout_ms: 2000
+
+# Phase 2 agents: a supervisor plans, specialists use the MCP tools, a verifier checks the evidence.
+agents:
+  change_desk: data/change_desk.db      # mock tracker; only the Action agent writes, and only drafts
+  checkpoints: sqlite:///data/checkpoints.db   # EAI_CHECKPOINTS overrides (PostgreSQL in Docker)
+  max_replans: 2
+  max_tool_calls: 4                     # per specialist step (each call is one more model turn)
+  max_revisions: 1                      # verifier -> revise loops
+  prompts: prompts/agents
+
 api:
   cors_origins:
     - http://localhost:5173

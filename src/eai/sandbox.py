@@ -1,0 +1,202 @@
+"""Data sandbox: a read-only copy of a demo database that agents may query, never change.
+
+``build_sandbox`` loads SQL scripts (PostgreSQL syntax: the PetClinic schema and data, then the team's
+analytics views) into a SQLite file, translating with sqlglot. SQLite has a single schema, so
+``analytics.v_owner_contacts`` becomes ``v_owner_contacts``; queries are rewritten the same way.
+
+``SandboxDB.select`` is the only way to read it, and code decides what may run:
+  * exactly one statement, and it must be a SELECT (with optional WITH, UNION, INTERSECT, EXCEPT);
+  * nothing that writes, defines or configures: no INSERT, UPDATE, DELETE, MERGE, CREATE, DROP, ALTER,
+    PRAGMA, ATTACH or any other command, anywhere in the statement;
+  * only tables and views that exist in the sandbox (plus the query's own CTEs);
+  * a row cap (the query is wrapped in an outer LIMIT) and a time limit (SQLite progress handler);
+  * the file is opened read-only, with ``PRAGMA query_only`` as a second lock.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import sqlglot
+from sqlglot import exp
+from sqlglot.errors import ErrorLevel
+
+from eai.connectors.sql import split_statements
+
+FORBIDDEN = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter, exp.Command,
+             exp.Pragma, exp.Attach, exp.Detach, exp.Transaction, exp.Commit, exp.Rollback, exp.Set, exp.Copy,
+             exp.Use, exp.Into)
+SELECTS = (exp.Select, exp.Union, exp.Intersect, exp.Except)
+_TRUNC_UNITS = {"month": "start of month", "year": "start of year"}
+# Statements SQLite has no use for, or no way to run: left out of the sandbox and reported.
+_SKIP = re.compile(
+    r"\s*(CREATE\s+(OR\s+REPLACE\s+)?(UNIQUE\s+)?(INDEX|SCHEMA|FUNCTION|PROCEDURE|TRIGGER|EXTENSION|TYPE|SEQUENCE"
+    r"|ROLE|USER)|ALTER\s+(SEQUENCE|ROLE|USER|SCHEMA)|GRANT|REVOKE|COMMENT\s+ON|SET|SELECT\s+setval)\b", re.I)
+_LEADING_COMMENTS = re.compile(r"\A(\s*(--[^\n]*(\n|\Z)|/\*.*?\*/))*\s*", re.S)
+
+
+class SandboxError(ValueError):
+    """A query the sandbox refuses or cannot run; ``code`` says why."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _sqlite_compat(tree: exp.Expression) -> exp.Expression:
+    """Rewrite PostgreSQL constructs SQLite lacks: schema-qualified names, date_trunc."""
+    for table in tree.find_all(exp.Table):  # one schema in SQLite: analytics.v_x -> v_x
+        table.set("db", None)
+        table.set("catalog", None)
+    for node in list(tree.find_all(exp.DateTrunc, exp.TimestampTrunc)):
+        unit = (node.args.get("unit").name if node.args.get("unit") is not None else "").lower()
+        target = node.this
+        if unit in _TRUNC_UNITS:
+            node.replace(exp.Anonymous(this="DATE", expressions=[target, exp.Literal.string(_TRUNC_UNITS[unit])]))
+        elif unit == "day":
+            node.replace(exp.Anonymous(this="DATE", expressions=[target]))
+    return tree
+
+
+def _to_sqlite(sql: str) -> str | None:
+    """One PostgreSQL statement as SQLite, or None when the sandbox leaves it out (indexes, functions, ...)."""
+    sql = _LEADING_COMMENTS.sub("", sql)
+    if _SKIP.match(sql):
+        return None
+    if re.match(r"\s*INSERT\b", sql, re.I):  # plain data rows: translate the two differences directly
+        sql = re.sub(r"\s+ON\s+CONFLICT\b.*?DO\s+NOTHING\s*$", "", sql, flags=re.I | re.S)
+        return re.sub(r"\(\s*DEFAULT\s*,", "(NULL,", sql, flags=re.I)
+    tree = sqlglot.parse_one(sql, read="postgres")
+    if isinstance(tree, exp.Create):
+        tree.set("replace", False)
+    return _sqlite_compat(tree).sql(dialect="sqlite", unsupported_level=ErrorLevel.IGNORE)
+
+
+@dataclass
+class BuildReport:
+    database: Path
+    counts: dict[str, int]  # rows per table and view
+    statements: int  # statements run
+    skipped: list[str]  # the first words of each statement left out
+
+
+def build_sandbox(database: Path, scripts: list[Path]) -> BuildReport:
+    """(Re)build the sandbox file from the scripts. It is written to a temporary file and swapped in at
+    the end, so a failed build never leaves a half-built sandbox behind."""
+    if not scripts:
+        raise ValueError("No sandbox scripts are configured (sandbox.scripts in config/settings.yaml).")
+    database.parent.mkdir(parents=True, exist_ok=True)
+    tmp = database.with_suffix(".building")
+    tmp.unlink(missing_ok=True)
+    run, skipped = 0, []
+    conn = sqlite3.connect(tmp)
+    try:
+        for script in scripts:
+            if not script.exists():
+                raise FileNotFoundError(f"sandbox script not found: {script} (run scripts/fetch_demo_estate.py)")
+            for sql, start, _end in split_statements(script.read_text(encoding="utf-8-sig"), "postgres"):
+                statement = _to_sqlite(sql)
+                if not statement:
+                    skipped.append(" ".join(_LEADING_COMMENTS.sub("", sql).split()[:2]))
+                    continue
+                try:
+                    conn.execute(statement)
+                except sqlite3.Error as exc:
+                    raise ValueError(f"{script.name} line {start}: SQLite refused the translated statement: {exc}") from exc
+                run += 1
+        conn.commit()
+        counts = {name: conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+                  for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') "
+                                              "AND name NOT LIKE 'sqlite_%' ORDER BY name")}
+    finally:
+        conn.close()
+    tmp.replace(database)
+    return BuildReport(database=database, counts=counts, statements=run, skipped=skipped)
+
+
+@dataclass
+class QueryResult:
+    columns: list[str]
+    rows: list[list]
+    truncated: bool
+    executed_sql: str
+
+
+class SandboxDB:
+    def __init__(self, database: Path, max_rows: int = 200, timeout_ms: int = 2000):
+        if not database.exists():
+            raise SandboxError("unavailable", f"The sandbox database {database} does not exist; run `eai sandbox build`.")
+        self.database = database
+        self.max_rows = max_rows
+        self.timeout_ms = timeout_ms
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(f"file:{self.database.as_posix()}?mode=ro", uri=True)
+        conn.execute("PRAGMA query_only = ON")
+        return conn
+
+    def objects(self) -> list[dict]:
+        """Tables and views, with their columns and row counts."""
+        with self._connect() as conn:
+            names = conn.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
+                                 "AND name NOT LIKE 'sqlite_%' ORDER BY type, name").fetchall()
+            out = []
+            for name, kind in names:
+                cols = [{"name": r[1], "type": r[2] or None} for r in conn.execute(f'PRAGMA table_info("{name}")')]
+                rows = conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+                out.append({"name": name, "kind": kind, "columns": cols, "rows": rows})
+        return out
+
+    def describe(self, name: str, sample: int = 3) -> dict:
+        wanted = name.split(".")[-1].lower()  # analytics.v_owner_contacts -> v_owner_contacts
+        for obj in self.objects():
+            if obj["name"].lower() == wanted:
+                with self._connect() as conn:
+                    cur = conn.execute(f'SELECT * FROM "{obj["name"]}" LIMIT {int(sample)}')
+                    obj["sample_rows"] = [list(r) for r in cur.fetchall()]
+                return obj
+        raise SandboxError("not_found", f"No table or view named '{name}' in the sandbox.")
+
+    def check(self, sql: str) -> str:
+        """The statement as SQLite, if it may run; raises SandboxError otherwise."""
+        try:
+            statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
+        except sqlglot.errors.ParseError as exc:
+            raise SandboxError("invalid_sql", f"The SQL could not be parsed: {str(exc).splitlines()[0]}") from exc
+        if len(statements) != 1:
+            raise SandboxError("unsafe_sql", "Exactly one statement is allowed.")
+        tree = statements[0]
+        root = tree.this if isinstance(tree, exp.With) else tree
+        if not isinstance(root, SELECTS):
+            raise SandboxError("unsafe_sql", "Only SELECT queries may run in the sandbox.")
+        bad = next((n for n in tree.walk() if isinstance(n, FORBIDDEN)), None)
+        if bad is not None:
+            raise SandboxError("unsafe_sql", f"{type(bad).__name__.upper()} is not allowed in the sandbox.")
+        known = {o["name"].lower() for o in self.objects()}
+        ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+        for table in tree.find_all(exp.Table):
+            if table.name and table.name.lower() not in known | ctes:
+                raise SandboxError("not_found", f"No table or view named '{table.sql()}' in the sandbox. "
+                                                f"Known: {', '.join(sorted(known))}.")
+        return _sqlite_compat(tree).sql(dialect="sqlite", unsupported_level=ErrorLevel.IGNORE)
+
+    def select(self, sql: str, max_rows: int | None = None) -> QueryResult:
+        limit = max(1, min(int(max_rows or self.max_rows), self.max_rows))
+        inner = self.check(sql)
+        wrapped = f"SELECT * FROM ({inner}) AS sandbox_query LIMIT {limit + 1}"
+        deadline = time.monotonic() + self.timeout_ms / 1000
+        with self._connect() as conn:
+            conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
+            try:
+                cur = conn.execute(wrapped)
+                rows = [list(r) for r in cur.fetchmany(limit + 1)]
+            except sqlite3.OperationalError as exc:
+                if "interrupted" in str(exc):
+                    raise SandboxError("timeout", f"The query ran longer than {self.timeout_ms} ms and was stopped.") from exc
+                raise SandboxError("invalid_sql", f"SQLite refused the query: {exc}") from exc
+            columns = [d[0] for d in cur.description or []]
+        return QueryResult(columns=columns, rows=rows[:limit], truncated=len(rows) > limit, executed_sql=wrapped)

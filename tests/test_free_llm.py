@@ -220,3 +220,39 @@ def test_refusals_stop_without_retrying_or_dropping_controls(run, status):
     with pytest.raises(LLMUnavailable):
         run(llm)
     assert len(fake.bodies) == 1  # a rejected request is never resent without its price ceilings
+
+
+def test_a_catalogue_outage_starts_the_client_but_sends_nothing_unverified():
+    import asyncio
+
+    from eai.llm.client import LLMUnavailable, OpenRouterFreeLLM
+    from eai.llm.free_only import CatalogueUnavailable
+
+    online = {"up": False}
+
+    def fetch():
+        if not online["up"]:
+            raise httpx.ConnectError("offline")
+        return [{"id": FREE, "pricing": {"prompt": "0", "completion": "0"}}]
+
+    sent: list[dict] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "x", "object": "chat.completion", "created": 1, "model": FREE,
+                                         "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"},
+                                                      "finish_reason": "stop"}],
+                                         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": 0}})
+
+    llm = OpenRouterFreeLLM([FREE], "test-key", catalogue=Catalogue(fetch=fetch), backoff=0,
+                            http_client=httpx.AsyncClient(transport=httpx.MockTransport(server)))
+    messages = [{"role": "user", "content": "q"}]
+    with pytest.raises(LLMUnavailable, match="catalogue"):  # a chain moves on; nothing reached the model
+        asyncio.run(llm.complete(messages, 0.1, 10))
+    assert sent == [] and issubclass(CatalogueUnavailable, FreeModelError)
+    online["up"] = True  # the catalogue answers again: requests are verified and sent as usual
+    assert asyncio.run(llm.complete(messages, 0.1, 10)) == "ok" and len(sent) == 1
+    # a model the catalogue prices above zero still fails at start-up, outage or not
+    priced = Catalogue(fetch=lambda: [{"id": FREE, "pricing": {"prompt": "0.000001", "completion": "0"}}])
+    with pytest.raises(FreeModelError, match="not verifiably free"):
+        OpenRouterFreeLLM([FREE], "test-key", catalogue=priced)

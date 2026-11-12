@@ -10,6 +10,14 @@
   GET  /api/graph/impact?id=...         what depends on a node ("what breaks if I change it?")
   GET  /api/graph/dependencies?id=...   what a node depends on
 
+Phase 2 (the agent team, see eai/agents):
+
+  POST /api/agent                       ask the team; Server-Sent Events: start, plan, step, tool_call,
+                                        tool_result, finding, contradiction, replan, draft, verify, ticket,
+                                        answer, done (and node_done after every checkpointed node)
+  POST /api/agent/resume                continue a stopped run from its last checkpoint, by thread ID
+  GET  /api/agent/state?thread_id=...   a run's saved state: plan, findings, trace, answer, next node
+
 Streams stop when the browser disconnects: the generator is cancelled, which also cancels the
 model request.
 """
@@ -18,7 +26,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,6 +55,17 @@ class ChatMessage(BaseModel):
     content: str = Field(max_length=8000)
 
 
+class AgentRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    systems: list[str] | None = None
+    allow_actions: bool = False  # let the Action agent draft a change ticket (a draft only; nothing is applied)
+    thread_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+class ResumeRequest(BaseModel):
+    thread_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+
+
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     history: list[ChatMessage] = Field(default_factory=list)
@@ -59,11 +78,15 @@ class ChatRequest(BaseModel):
 def create_app(runtime: Runtime | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        from eai.agents import AgentService
+
         if runtime is None:
             app.state.rt = build_runtime(load_settings())
         else:
             app.state.rt = runtime
-        yield
+        async with AsyncExitStack() as stack:
+            app.state.agents = await stack.enter_async_context(AgentService.open(app.state.rt.settings, app.state.rt))
+            yield
         app.state.rt.close()
 
     app = FastAPI(title="Enterprise AI Assistant API", version=__version__, lifespan=lifespan)
@@ -170,6 +193,44 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
         return {"node": id, "dependencies": rt().graph.dependencies(id, depth)}
+
+    def agent_events(run):
+        async def events():
+            from eai.agents import ThreadError
+            from eai.llm.free_only import FreeModelError
+
+            try:
+                async for event in run:
+                    yield {"event": event.pop("event"), "data": json.dumps(event, default=str)}
+            except ThreadError as exc:
+                yield {"event": "error", "data": json.dumps({"message": str(exc)})}
+            except FreeModelError as exc:  # a free-only check stopped the run: say so, never retry on a paid model
+                yield {"event": "error", "data": json.dumps({"message": f"Stopped by the free-only guard: {exc}"})}
+            except Exception as exc:
+                yield {"event": "error", "data": json.dumps({"message": f"{type(exc).__name__}: {exc}"})}
+        return EventSourceResponse(events())
+
+    @app.post("/api/agent")
+    async def agent(req: AgentRequest):
+        if req.systems:
+            try:
+                rt().settings.sources_for(req.systems)
+            except KeyError as exc:
+                raise HTTPException(422, str(exc.args[0])) from exc
+        return agent_events(app.state.agents.stream(req.question, req.systems, req.allow_actions, req.thread_id))
+
+    @app.post("/api/agent/resume")
+    async def agent_resume(req: ResumeRequest):
+        return agent_events(app.state.agents.stream(thread_id=req.thread_id, resume=True))
+
+    @app.get("/api/agent/state")
+    async def agent_state(thread_id: str = Query(..., pattern=r"^[A-Za-z0-9_.-]{1,64}$")):
+        values = await app.state.agents.values(thread_id)
+        if not values.get("question"):
+            raise HTTPException(404, "no run with that thread ID")
+        keep = ("question", "systems", "plan", "plan_source", "findings", "contradictions", "replans", "trace",
+                "tool_events", "answer", "ticket", "next", "thread_id")
+        return {k: values.get(k) for k in keep}
 
     return app
 

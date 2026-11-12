@@ -1,0 +1,329 @@
+"""The Phase 2 agent team on the mini shop estate: plans, specialists, graph-vs-database checks and replans,
+the verifier, the Action agent, checkpoints (including a killed process resumed by thread ID), and the API.
+No network: either no model (every agent works by rules) or a scripted stand-in for the free model chain."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from eai.agents import AgentService
+from eai.agents.baseline import run_single_agent
+from eai.agents.state import Plan, json_object, parse_model
+from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS
+from eai.api.main import create_app
+from eai.config import load_settings
+from eai.llm.client import ChatTurn, ToolCall
+from eai.llm.free_only import FreeModelError
+from eai.mcp.change_desk import ChangeDesk
+from eai.runtime import build_runtime
+from eai.sandbox import build_sandbox
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SCRIPTS = [FIXTURES / "mini" / "app" / "db" / "schema.sql", FIXTURES / "mini" / "analytics" / "views.sql",
+           FIXTURES / "sandbox" / "data.sql"]
+RENAME = "If I change customers.phone, what breaks, and how many customers have a phone?"
+
+
+def _agent_config(base: Path, root: Path, copy_index: bool = False) -> Path:
+    """The mini settings as one system ('shop') with a sandbox, checkpoints and a change desk under root."""
+    cfg = yaml.safe_load(base.read_text(encoding="utf-8"))
+    for s in cfg["sources"]:
+        s["system"] = "shop"
+    if copy_index:  # a separate process opens its own copy (the embedded vector store allows one opener)
+        shutil.copytree(cfg["paths"]["index_dir"], root / "index", ignore=shutil.ignore_patterns(".lock"))
+        cfg["paths"]["index_dir"] = str(root / "index")
+    cfg["sandbox"] = {"database": str(root / "sandbox.db"), "system": "shop", "scripts": [str(p) for p in SCRIPTS],
+                      "max_rows": 50, "timeout_ms": 1000}
+    cfg["agents"] = {"checkpoints": f"sqlite:///{(root / 'checkpoints.db').as_posix()}",
+                     "change_desk": str(root / "desk.db"), "max_tool_calls": 4}
+    path = root / "agents.yaml"
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def team(indexed, tmp_path_factory):
+    base, _ = indexed
+    root = tmp_path_factory.mktemp("agents")
+    settings = load_settings(_agent_config(base.config_path, root))
+    build_sandbox(settings.sandbox.database, settings.sandbox.scripts)
+    rt = build_runtime(settings, reranker=None, llm=None)
+    yield settings, rt
+    rt.close()
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+async def _run(settings, rt, question, llm=None, **kw):
+    async with AgentService.open(settings, rt, llm=llm, checkpoints="memory") as svc:
+        return await svc.run(question, **kw)
+
+
+# ----------------------------------------------------------------------- roles, plans and parsing
+
+def test_only_the_action_agent_may_write():
+    assert all(not (WRITE_TOOLS & set(tools)) for role, tools in ROLE_TOOLS.items() if role != "action")
+    assert "draft_ticket" in ROLE_TOOLS["action"] and "run_select" not in ROLE_TOOLS["impact_analyst"]
+
+
+def test_toolbox_refuses_tools_outside_a_role(team):
+    settings, rt = team
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints="memory") as svc:
+            tb = svc.ctx.toolbox
+            names = {s["function"]["name"] for s in tb.schemas("code_analyst")}
+            refused = await tb.call("code_analyst", "draft_ticket", {"title": "x" * 10})
+            return names, refused
+    names, refused = run(go())
+    assert names == set(ROLE_TOOLS["code_analyst"]) and not refused.ok and refused.error["code"] == "not_permitted"
+
+
+def test_model_plans_are_validated():
+    assert json_object('Sure! ```json\n{"steps": [{"agent": "code_analyst", "goal": "find it"}]}\n```')["steps"]
+    bad, why = parse_model(Plan, '{"steps": [{"agent": "sql_agent", "goal": "drop the table"}]}')
+    assert bad is None and "schema" in why
+    assert parse_model(Plan, "no json here")[0] is None
+
+
+# ----------------------------------------------------------------------- the team without a model
+
+def test_rules_only_team_answers_with_valid_citations(team):
+    settings, rt = team
+    state = run(_run(settings, rt, RENAME))
+    a = state["answer"]
+    assert [s["agent"] for s in state["plan"]] == ["impact_analyst", "data_analyst"]
+    assert a["verified"] and a["citations"]["valid"] and a["citations"]["cited"]
+    assert "v_customer_phones" in a["text"]  # the impact walk reached the reporting view
+    queries = [e for e in state["tool_events"] if e["tool"] == "run_select"]
+    assert queries and queries[0]["ok"]  # the data analyst counted the rows with a phone
+    assert all(e["agent"] != "impact_analyst" or e["tool"] in ROLE_TOOLS["impact_analyst"] for e in state["tool_events"])
+
+
+def test_database_object_missing_from_the_graph_triggers_a_replan(team):
+    settings, rt = team
+    state = run(_run(settings, rt, "How many rows does the deliveries table have?"))
+    kinds = [(c["kind"], c["subject"]) for c in state["contradictions"]]
+    assert ("missing_in_graph", "deliveries") in kinds  # in the sample data, unknown to the graph
+    assert state["replans"] == 1 and any(s["id"].startswith("r1.") for s in state["plan"])
+    assert any(t["node"] == "replan" for t in state["trace"])
+    assert "deliveries" in state["answer"]["text"] and state["answer"]["verified"]
+
+
+def test_action_agent_drafts_one_ticket_only_when_allowed(team):
+    settings, rt = team
+    question = "Draft a change ticket to mask customers.phone: what breaks if it changes?"
+    without = run(_run(settings, rt, question))
+    assert without.get("ticket") is None  # not allowed: no ticket, whatever the question says
+    state = run(_run(settings, rt, question, allow_actions=True))
+    ticket = state["ticket"]
+    assert ticket["status"] == "draft" and ticket["created_by"] == "action-agent"
+    assert ticket["evidence"] and all(not e.startswith(("sandbox:", "graph:")) for e in ticket["evidence"])
+    assert "data:view:reporting.v_customer_phones" in ticket["affected"]
+    assert len(ChangeDesk(settings.agents.change_desk).recent()) == 1
+
+
+def test_c1_baseline_uses_the_same_tools_and_checks(team):
+    settings, rt = team
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints="memory") as svc:
+            return await run_single_agent(svc.ctx, RENAME)
+    r = run(go())
+    assert r["config"] == "C1" and r["tool_calls"] >= 2 and r["citations"]["valid"]
+
+
+# ----------------------------------------------------------------------- the team with a (scripted) model
+
+MARKERS = {"supervisor": "You are the supervisor", "impact": "You are the Impact Analyst",
+           "data": "You are the Data & BI Analyst", "code": "You are the Code Analyst",
+           "writer": "writing the team's final answer", "verifier": "You are the Verifier"}
+CITE = re.compile(r'"cite": "(S\d+)"')
+
+
+def _last_tool(messages) -> str:
+    return next(m["content"] for m in reversed(messages) if m["role"] == "tool")
+
+
+class ScriptedLLM:
+    """Stands in for the free model chain: replies per agent, in order."""
+
+    name = "scripted"
+
+    def __init__(self, replies):
+        self.replies = {k: list(v) for k, v in replies.items()}
+        self.seen: list[tuple[str, list[str], str]] = []
+        self.last_call = {"provider": "openrouter", "requested": "vendor/m:free", "served_by": "vendor/m:free",
+                          "usage": {"cost": 0}, "cost_reported": True}
+
+    async def chat(self, messages, temperature, max_tokens, tools=None, tool_choice="auto"):
+        role = next(k for k, marker in MARKERS.items() if marker in messages[0]["content"])
+        self.seen.append((role, [t["function"]["name"] for t in tools or []], tool_choice))
+        reply = self.replies[role].pop(0)
+        return reply(messages) if callable(reply) else reply
+
+
+def call(name, **args):
+    return ChatTurn("", [ToolCall(id=f"c-{name}", name=name, arguments=json.dumps(args))])
+
+
+def test_scripted_team_reacts_over_tools_and_revises_once(team):
+    settings, rt = team
+    node_id = lambda m: json.loads(_last_tool(m))[0]["id"]  # noqa: E731
+    llm = ScriptedLLM({
+        "supervisor": [ChatTurn(json.dumps({"steps": [
+            {"agent": "impact_analyst", "goal": "What depends on customers.phone?"},
+            {"agent": "data_analyst", "goal": "Count customers with a phone in customers"}]}), [])],
+        "impact": [call("find_nodes", query="customers.phone"),
+                   lambda m: ChatTurn("", [ToolCall("c2", "impact", json.dumps({"id": node_id(m)})),
+                                           ToolCall("c3", "run_select", json.dumps({"sql": "SELECT 1"}))]),
+                   lambda m: ChatTurn(f"- `reporting.v_customer_phones` reads it [{CITE.findall(m[-2]['content'])[0]}].", [])],
+        "data": [call("run_select", sql="SELECT COUNT(phone) AS n FROM customers"),
+                 lambda m: ChatTurn(f"- 3 customers have a phone [{CITE.findall(_last_tool(m))[-1]}].", [])],
+        "writer": [lambda m: ChatTurn("Changing `customers.phone` breaks `reporting.v_customer_phones` [S1]. "
+                                      "Three customers have a phone [S9].\nSources: [S1][S9]", []),
+                   lambda m: ChatTurn(_cited_answer(m), [])],
+        "verifier": [ChatTurn('{"supported": false, "problems": ["The handle [S9] does not show the count."]}', []),
+                     ChatTurn('{"supported": true, "problems": []}', [])],
+    })
+    state = run(_run(settings, rt, RENAME, llm=llm))
+    a = state["answer"]
+    assert state["plan_source"] == "model" and a["verified"] and state["revisions"] == 1
+    refused = [e for e in state["tool_events"] if e["tool"] == "run_select" and e["agent"] == "impact_analyst"]
+    assert refused and not refused[0]["ok"] and "not_permitted" in refused[0]["summary"] + json.dumps(refused[0])
+    impact_tools = next(t for r, t, _ in llm.seen if r == "impact")
+    assert set(impact_tools) == set(ROLE_TOOLS["impact_analyst"])  # only its own tools are offered
+    assert a["llm"]["reported_cost_total"] == 0 and a["llm"]["model_calls"] == len(llm.seen)
+
+
+def _cited_answer(messages) -> str:
+    """A revised answer that cites the handles the findings carry."""
+    handles = re.findall(r"\[(S\d+)\]", messages[-1]["content"].split("Evidence:")[0])
+    return f"Changing `customers.phone` breaks `reporting.v_customer_phones` [{handles[0]}]. " \
+           f"Three customers have a phone [{handles[-1]}].\nSources: [{handles[0]}][{handles[-1]}]"
+
+
+def test_a_free_only_violation_stops_the_run(team):
+    settings, rt = team
+
+    class Charging:
+        name = "x"
+        last_call: dict = {}
+
+        async def chat(self, *a, **k):
+            raise FreeModelError("OpenRouter reports a cost of 0.01 credits. Stopping.")
+
+    with pytest.raises(FreeModelError):
+        run(_run(settings, rt, RENAME, llm=Charging()))
+
+
+# ----------------------------------------------------------------------- checkpoints, kill and resume
+
+def test_a_killed_process_resumes_from_its_last_checkpoint(indexed, tmp_path):
+    base, _ = indexed
+    config = _agent_config(base.config_path, tmp_path, copy_index=True)
+    build_sandbox(tmp_path / "sandbox.db", SCRIPTS)
+    env = {**os.environ, "EAI_DOTENV": str(tmp_path / "no.env"), "PYTHONIOENCODING": "utf-8"}
+    cmd = [sys.executable, "-m", "eai.cli", "--config", str(config), "agent"]
+    first = subprocess.run([*cmd, RENAME, "--thread", "kill-1", "--crash-after", "impact_analyst"],
+                           capture_output=True, text=True, env=env, timeout=300)
+    assert first.returncode == 137, first.stderr[-2000:]
+    assert "[crash]" in first.stdout and "verified=" not in first.stdout  # it died before answering
+    second = subprocess.run([*cmd, "--resume", "kill-1", "--out", str(tmp_path / "state.json")],
+                            capture_output=True, text=True, env=env, timeout=300)
+    assert second.returncode == 0, second.stderr[-2000:]
+    assert "resuming at" in second.stdout and "[plan]" not in second.stdout  # the plan was not made again
+    state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
+    impact_calls = [e for e in state["tool_events"] if e["tool"] == "impact"]
+    assert len(impact_calls) == 1  # the finished step's tool calls were not repeated
+    assert [t["node"] for t in state["trace"]].count("plan") == 1 and state["answer"]["verified"]
+
+
+# ----------------------------------------------------------------------- API
+
+def _events(response) -> list[tuple[str, dict]]:
+    out, name = [], None
+    for line in response.iter_lines():
+        if line.startswith("event:"):
+            name = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            out.append((name, json.loads(line.split(":", 1)[1].strip())))
+    return out
+
+
+def test_agent_api_streams_progress_and_keeps_state(team):
+    settings, rt = team
+    with TestClient(create_app(rt)) as client:
+        with client.stream("POST", "/api/agent", json={"question": RENAME, "thread_id": "api-1"}) as r:
+            events = _events(r)
+        names = [n for n, _ in events]
+        for expected in ("start", "plan", "step", "tool_call", "tool_result", "verify", "answer", "done"):
+            assert expected in names, expected
+        state = client.get("/api/agent/state", params={"thread_id": "api-1"}).json()
+        assert state["answer"]["verified"] and state["next"] == []
+        # every cited handle travels with its evidence, so the web page can show query results and graph walks
+        evidence = state["answer"]["evidence"]
+        assert [e["handle"] for e in evidence] == [c["handle"] for c in state["answer"]["citations"]["cited"]]
+        assert any(e["kind"] == "query_result" and "SELECT" in e["text"] for e in evidence)
+        with client.stream("POST", "/api/agent/resume", json={"thread_id": "api-1"}) as r:
+            done = _events(r)[-1]
+        assert done[0] == "done" and done[1]["already_finished"]
+        with client.stream("POST", "/api/agent", json={"question": RENAME, "thread_id": "api-1"}) as r:
+            assert _events(r)[0][0] == "error"  # a used thread ID is never overwritten
+        assert client.get("/api/agent/state", params={"thread_id": "nope"}).status_code == 404
+        assert client.post("/api/agent", json={"question": "x", "systems": ["nope"]}).status_code == 422
+
+
+def test_a_replan_never_repeats_a_planned_or_finished_step():
+    from eai.agents.graph import merge_replan
+
+    plan = [{"id": "p1", "agent": "data_analyst", "goal": "Count rows in Sales.Customers", "status": "done"},
+            {"id": "p2", "agent": "impact_analyst", "goal": "Find what reads Sales.Customers", "status": "pending"},
+            {"id": "p3", "agent": "data_analyst", "goal": "Sample Sales.Customers rows", "status": "pending"}]
+    add = [{"agent": "impact_analyst", "goal": "find what reads  Sales.Customers."},  # the pending p2 again
+           {"agent": "data_analyst", "goal": "Count rows in Sales.Customers"},       # the finished p1 again
+           {"agent": "code_analyst", "goal": "Find where Sales.Customers is defined"}]
+    merged, new, dropped = merge_replan(plan, add, {"p3"}, 1)
+    assert [s["id"] for s in new] == ["r1.1"] and new[0]["agent"] == "code_analyst"
+    assert [(s["id"], s["status"]) for s in merged] == [("p1", "done"), ("r1.1", "pending"), ("p2", "pending"),
+                                                         ("p3", "dropped")]
+
+
+def test_the_verifier_is_told_what_code_established(team):
+    from eai.agents.supervisor import verify
+
+    settings, rt = team
+    llm = ScriptedLLM({"verifier": [ChatTurn('{"supported": true, "problems": []}', [])]})
+    seen: list[str] = []
+    original = llm.chat
+
+    async def capture(messages, *a, **k):
+        seen.append(messages[-1]["content"])
+        return await original(messages, *a, **k)
+    llm.chat = capture
+    passage = rt.store.passages[0]
+    state = {"draft": "The sample database has no `deliveries` rows for this [S1].\nSources: [S1]",
+             "evidence": {passage.id: {"id": passage.id, "handle": "S1", "source": passage.source, "path": passage.path,
+                                       "layer": passage.layer, "kind": passage.kind, "symbol": passage.symbol,
+                                       "start_line": 1, "end_line": 2, "text": passage.text}},
+             "contradictions": [{"kind": "missing_in_graph", "subject": "deliveries", "step": "p1", "cites": ["S1"],
+                                 "graph": "no table of that name", "sandbox": "deliveries exists"}]}
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=llm, checkpoints="memory") as svc:
+            return await verify(svc.ctx, state)
+    verdict, _ = run(go())
+    assert verdict["passed"] and "Established by code checks" in seen[0] and "`deliveries`" in seen[0]

@@ -76,6 +76,29 @@ class LLMConfig:
 
 
 @dataclass
+class SandboxConfig:
+    """The read-only demo database agents may query (see eai/sandbox.py)."""
+
+    database: Path = Path("data/sandbox/petclinic.db")
+    system: str = "petclinic"
+    scripts: list[Path] = field(default_factory=list)  # PostgreSQL scripts it is built from, in order
+    max_rows: int = 200
+    timeout_ms: int = 2000
+
+
+@dataclass
+class AgentConfig:
+    """Phase 2 multi-agent workflow."""
+
+    change_desk: Path = Path("data/change_desk.db")  # mock tracker: the Action agent's draft tickets
+    checkpoints: str = "sqlite:///data/checkpoints.db"  # overridden by EAI_CHECKPOINTS (PostgreSQL in Docker)
+    max_replans: int = 2
+    max_tool_calls: int = 4  # per specialist, per step
+    max_revisions: int = 1  # verifier -> revise loops
+    prompts: Path = Path("prompts/agents")
+
+
+@dataclass
 class Settings:
     config_path: Path
     version: int
@@ -87,6 +110,8 @@ class Settings:
     llm: LLMConfig
     prompts: dict[str, Path]
     cors_origins: list[str]
+    sandbox: SandboxConfig = field(default_factory=SandboxConfig)
+    agents: AgentConfig = field(default_factory=AgentConfig)
 
     def systems(self) -> dict[str, list[str]]:
         """System name -> its source names, in config order."""
@@ -204,6 +229,29 @@ def load_settings(path: str | Path | None = None) -> Settings:
     prompts = {k: _resolve(v) for k, v in raw.get("prompts", {}).items()}
     cors = raw.get("api", {}).get("cors_origins", ["http://localhost:5173"])
 
+    sb = dict(raw.get("sandbox") or {})
+    sandbox = SandboxConfig(
+        database=_resolve(sb.get("database") or data_dir / "sandbox" / "petclinic.db"),
+        system=sb.get("system", "petclinic"),
+        scripts=[_resolve(x) for x in sb.get("scripts", [])],
+        max_rows=int(sb.get("max_rows", 200)),
+        timeout_ms=int(sb.get("timeout_ms", 2000)),
+    )
+    ag = dict(raw.get("agents") or {})
+    checkpoints = os.environ.get("EAI_CHECKPOINTS") or ag.get("checkpoints") or ""
+    if not checkpoints:
+        checkpoints = f"sqlite:///{(data_dir / 'checkpoints.db').as_posix()}"
+    elif checkpoints.startswith("sqlite:///") and not Path(checkpoints.removeprefix("sqlite:///")).is_absolute():
+        checkpoints = f"sqlite:///{_resolve(checkpoints.removeprefix('sqlite:///')).as_posix()}"
+    agents = AgentConfig(
+        change_desk=_resolve(ag.get("change_desk") or data_dir / "change_desk.db"),
+        checkpoints=checkpoints,
+        max_replans=int(ag.get("max_replans", 2)),
+        max_tool_calls=int(ag.get("max_tool_calls", 4)),
+        max_revisions=int(ag.get("max_revisions", 1)),
+        prompts=_resolve(ag.get("prompts", "prompts/agents")),
+    )
+
     return Settings(
         config_path=config_path,
         version=int(raw.get("version", 1)),
@@ -215,4 +263,6 @@ def load_settings(path: str | Path | None = None) -> Settings:
         llm=llm,
         prompts=prompts,
         cors_origins=cors,
+        sandbox=sandbox,
+        agents=agents,
     )

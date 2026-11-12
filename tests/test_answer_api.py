@@ -134,3 +134,11 @@ def test_chat_passes_earlier_user_questions_to_the_router(indexed):
     assert retrieval["scope"]["systems"] == ["docs"] and retrieval["scope"]["how"] == "guessed"
     assert retrieval["scope"]["carried_from"] == "What does the glossary say?"
     assert all(p["layer"] == "doc" for p in retrieval["passages"])
+
+
+def test_grouped_citations_count_and_each_handle_is_checked():
+    handles = {"S1": _p("a", "customers"), "S2": _p("b", "orders")}
+    out = check_citations("Customers are in `customers` and orders in `orders` [S1, S2].\n"
+                          "Totals come from a made-up place [S2; S7].\nSources: [S1], [S2]", handles)
+    assert [c["handle"] for c in out["cited"]] == ["S1", "S2"] and out["unknown"] == ["S7"]
+    assert out["coverage"] == 1.0 and out["valid"] is False

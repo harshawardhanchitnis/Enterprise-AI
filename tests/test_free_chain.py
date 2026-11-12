@@ -245,3 +245,17 @@ def test_unsafe_overrides_of_the_chain_are_refused(monkeypatch, tmp_path):
     assert [m.name for m in chain.members] == [OR_FREE, "gemini-3.8-flash"]
     with pytest.raises(FreeModelError):
         make_llm(LLMConfig(provider="free", models=[f"gemini:{GEMINI}"], base_url="https://example.com/v1"))
+
+
+def test_rate_limited_retries_wait_as_asked_but_never_long():
+    from types import SimpleNamespace
+
+    from eai.llm.client import MAX_RETRY_WAIT, _retry_delay
+
+    def exc(headers=None, text=""):
+        return SimpleNamespace(response=SimpleNamespace(headers=headers or {}, text=text))
+    assert _retry_delay(exc({"retry-after": "7"})) == 7.0
+    google = '[{"error": {"code": 429, "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "33s"}]}}]'
+    assert _retry_delay(exc(text=google)) == 33.0
+    assert _retry_delay(exc({"retry-after": "3600"})) == MAX_RETRY_WAIT
+    assert _retry_delay(exc()) is None and _retry_delay(SimpleNamespace()) is None

@@ -21,6 +21,7 @@ Nothing here reads, prints or logs the API key.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 
@@ -35,13 +36,20 @@ class FreeModelError(RuntimeError):
     """A model, configuration or response that is not verifiably free. Never answered by trying a paid model."""
 
 
+class CatalogueUnavailable(FreeModelError):
+    """OpenRouter's catalogue could not be read, so no OpenRouter model can be verified right now. An
+    availability problem, not a sign of cost: no OpenRouter request is sent, and a chain may move on to
+    another independently verified free model."""
+
+
 # --------------------------------------------------------------------------- Google Gemini (free tier)
 #
 # Google's free tier costs nothing as long as the key's Google Cloud project has NO billing account
 # linked: over the limits, requests are refused (HTTP 429), not charged. Gemini responses report no
 # cost, so unlike OpenRouter the price cannot be checked per request; the guarantee rests on the key's
-# project, and the code adds what it can: only models Google lists with a free tier, no tools or search
-# grounding (paid add-ons), bounded retries, and no paid fallback. Free-tier prompts may be used by
+# project, and the code adds what it can: only models Google lists with a free tier, only the project's
+# own function tools (never search grounding or code execution, which are paid add-ons), bounded
+# retries, and no paid fallback. Free-tier prompts may be used by
 # Google to improve its products, so only the public demo estate may be sent.
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
@@ -138,8 +146,8 @@ class Catalogue:
             except FreeModelError:
                 raise
             except Exception as exc:  # network or parsing: without the catalogue nothing can be verified
-                raise FreeModelError(f"Could not read OpenRouter's model catalogue to verify prices "
-                                     f"({type(exc).__name__}); refusing to call a model.") from exc
+                raise CatalogueUnavailable(f"Could not read OpenRouter's model catalogue to verify prices "
+                                           f"({type(exc).__name__}); refusing to call a model.") from exc
             self._loaded_at = time.monotonic()
         return self._models
 
@@ -158,6 +166,60 @@ class Catalogue:
             return True
         except FreeModelError:
             return False
+
+
+# --------------------------------------------------------------------------- tool calling
+#
+# Agents may offer a model the project's own functions (the MCP tools), and nothing else. Provider-run
+# tools can cost money or send data elsewhere (OpenRouter's web search plugin, Gemini's Google Search
+# grounding, code execution, URL context), so a request may carry only plain function declarations,
+# checked here, and never a plugin or built-in tool.
+
+MAX_TOOLS = 32
+_TOOL_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
+# Names of provider-run tools: refused even as function names, so no request can look like one.
+BUILT_IN_TOOL_NAMES = frozenset({"google_search", "google_search_retrieval", "googlesearch", "code_execution",
+                                 "url_context", "google_maps", "file_search", "web_search", "web_search_preview",
+                                 "web", "computer_use", "image_generation", "retrieval"})
+_FUNCTION_KEYS = frozenset({"name", "description", "parameters", "strict"})
+
+
+def check_tools(tools: object) -> list[dict]:
+    """Function tools only, well formed and none named like a provider-run tool; raise otherwise."""
+    if not isinstance(tools, list) or not tools:
+        raise FreeModelError("Tools must be a non-empty list of function declarations.")
+    if len(tools) > MAX_TOOLS:
+        raise FreeModelError(f"At most {MAX_TOOLS} tools may be offered in one request.")
+    names: set[str] = set()
+    for tool in tools:
+        if not isinstance(tool, dict) or set(tool) != {"type", "function"} or tool.get("type") != "function":
+            raise FreeModelError("Only plain function tools ({'type': 'function', 'function': {...}}) may be sent; "
+                                 "provider-run tools, plugins and search grounding are refused.")
+        fn = tool["function"]
+        if not isinstance(fn, dict) or not set(fn) <= _FUNCTION_KEYS:
+            raise FreeModelError(f"A function tool may only have the keys {sorted(_FUNCTION_KEYS)}.")
+        name = fn.get("name")
+        if not isinstance(name, str) or not _TOOL_NAME.match(name):
+            raise FreeModelError(f"Invalid function tool name {name!r}.")
+        if name.lower() in BUILT_IN_TOOL_NAMES:
+            raise FreeModelError(f"'{name}' is the name of a provider-run tool and is refused.")
+        if name in names:
+            raise FreeModelError(f"Duplicate function tool '{name}'.")
+        if not isinstance(fn.get("parameters", {}), dict):
+            raise FreeModelError(f"Function tool '{name}' must declare its parameters as a JSON schema object.")
+        names.add(name)
+    return [{"type": "function", "function": dict(t["function"])} for t in tools]
+
+
+def check_tool_choice(choice: object, tools: list[dict]) -> str | dict:
+    """'auto', 'none', 'required', or one of the offered functions by name."""
+    if choice in ("auto", "none", "required"):
+        return choice
+    names = {t["function"]["name"] for t in tools}
+    if (isinstance(choice, dict) and choice.get("type") == "function" and isinstance(choice.get("function"), dict)
+            and choice["function"].get("name") in names and set(choice) == {"type", "function"}):
+        return {"type": "function", "function": {"name": choice["function"]["name"]}}
+    raise FreeModelError(f"Invalid tool_choice {choice!r}: use auto, none, required or an offered function.")
 
 
 def key_usage(api_key: str, timeout: float = 30.0) -> dict:

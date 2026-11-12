@@ -23,12 +23,16 @@ dependencies = [
   "sqlalchemy>=2.0",
   "openai>=1.40",
   "httpx>=0.27",
+  # Phase 2: tools as MCP servers, agents as a LangGraph state machine with checkpoints
+  "fastmcp>=4.1,<5",
+  "langgraph>=1.2,<2",
+  "langgraph-checkpoint-sqlite>=3.1,<4",
 ]
 
 [project.optional-dependencies]
 # Local CPU embeddings and cross-encoder reranking (ONNX, no GPU or PyTorch needed).
 ml = ["fastembed>=0.4"]
-postgres = ["psycopg[binary]>=3.1"]
+postgres = ["psycopg[binary]>=3.1", "langgraph-checkpoint-postgres>=3.2,<4"]
 # Reads the semantic model inside .pbix files (MIT licence).
 powerbi = ["pbixray>=0.3"]
 dev = ["pytest>=8.0", "ruff>=0.5"]

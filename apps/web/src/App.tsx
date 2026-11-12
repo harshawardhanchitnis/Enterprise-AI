@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { useEffect, useRef, useState } from "react";
+import { AgentView } from "./AgentView";
+import { Answer } from "./Answer";
 import {
   type Citations,
   type GraphNodeRef,
@@ -37,7 +38,7 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<"chat" | "impact">("chat");
+  const [tab, setTab] = useState<"chat" | "agents" | "impact">("chat");
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState(false);
 
@@ -56,6 +57,9 @@ export default function App() {
           <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}>
             Ask
           </button>
+          <button role="tab" aria-selected={tab === "agents"} className={tab === "agents" ? "on" : ""} onClick={() => setTab("agents")}>
+            Agent team
+          </button>
           <button role="tab" aria-selected={tab === "impact"} className={tab === "impact" ? "on" : ""} onClick={() => setTab("impact")}>
             Impact explorer
           </button>
@@ -72,14 +76,14 @@ export default function App() {
           )}
         </div>
       </header>
-      {tab === "chat" ? (
+      {tab === "chat" && (
         <ChatView
           defaultMode={status?.retrieval.default_mode ?? "hybrid_rerank"}
           systems={Object.keys(status?.systems ?? {})}
         />
-      ) : (
-        <ImpactView />
       )}
+      {tab === "agents" && <AgentView systems={Object.keys(status?.systems ?? {})} />}
+      {tab === "impact" && <ImpactView />}
     </div>
   );
 }
@@ -217,26 +221,6 @@ function ChatView({ defaultMode, systems }: { defaultMode: string; systems: stri
         <SourcesPanel message={current} highlight={highlight} />
       </aside>
     </main>
-  );
-}
-
-function Answer({ text, onCite }: { text: string; onCite: (handle: string) => void }) {
-  const linked = useMemo(() => text.replace(/\[S(\d+)\]/g, "[S$1](#cite-S$1)"), [text]);
-  return (
-    <div className="answer">
-      <ReactMarkdown
-        components={{
-          a: ({ href, children }) =>
-            href?.startsWith("#cite-") ? (
-              <button className="cite" onClick={(e) => { e.stopPropagation(); onCite(href.slice(6)); }}>{children}</button>
-            ) : (
-              <a href={href} target="_blank" rel="noreferrer">{children}</a>
-            ),
-        }}
-      >
-        {linked}
-      </ReactMarkdown>
-    </div>
   );
 }
 
