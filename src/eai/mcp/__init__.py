@@ -5,7 +5,7 @@ Four servers, each usable from an IDE over stdio (``eai mcp <server>``) and by t
   knowledge-search   read   hybrid search over every indexed passage; passages by ID
   knowledge-graph    read   find nodes, a node's edges, impact and dependencies
   data-sandbox       read   tables and views of the read-only PetClinic copy; checked SELECT queries
-  change-desk        write  draft change tickets in a mock tracker (drafts only; approval comes later)
+  change-desk        write  file change tickets in a mock tracker, only with a person's approval of the payload
 
 Inputs and outputs are Pydantic models, so every tool publishes its JSON schemas. A refused or failed
 call is a tool error whose text is JSON: ``{"code": ..., "message": ..., "hint": ...}``. Unexpected

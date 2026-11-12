@@ -30,8 +30,8 @@ ROLE_PROMPT = {"code_analyst": "code_analyst", "data_analyst": "data_analyst", "
 class StepRun:
     """One specialist step: its evidence, tool events and model calls."""
 
-    def __init__(self, ctx: AgentContext, role: str, step_id: str, evidence: dict):
-        self.ctx, self.role, self.step_id = ctx, role, step_id
+    def __init__(self, ctx: AgentContext, role: str, step_id: str, evidence: dict, thread_id: str | None = None):
+        self.ctx, self.role, self.step_id, self.thread_id = ctx, role, step_id, thread_id
         self.evidence = Evidence(evidence, ctx.lookup)
         self.outcomes: list[ToolOutcome] = []
         self.events: list[dict] = []
@@ -39,11 +39,14 @@ class StepRun:
 
     async def tool(self, name: str, args: dict) -> ToolOutcome:
         emit("tool_call", step=self.step_id, agent=self.role, tool=name, args=args)
-        outcome = await self.ctx.toolbox.call(self.role, name, args)
+        outcome = await self.ctx.toolbox.call(self.role, name, args, self.thread_id)
         self.ctx.toolbox.cite(outcome, self.evidence, self.role)
         self.outcomes.append(outcome)
         event = {"step": self.step_id, "agent": self.role, "tool": name, "args": args, "ok": outcome.ok,
                  "summary": outcome.summary(), "cites": outcome.cites, "ms": outcome.ms}
+        if outcome.guard:
+            event["guarded"] = outcome.guard
+            emit("guard", stage="content", step=self.step_id, tool=name, findings=outcome.guard)
         self.events.append(event)
         emit("tool_result", **event)
         return outcome
@@ -194,9 +197,9 @@ RULES = {"code_analyst": rules_code, "data_analyst": rules_data, "impact_analyst
 
 
 async def work_step(ctx: AgentContext, role: str, step_id: str, question: str, goal: str, prior: str,
-                    systems: list[str] | None, evidence: dict) -> tuple[StepRun, str, str]:
+                    systems: list[str] | None, evidence: dict, thread_id: str | None = None) -> tuple[StepRun, str, str]:
     """Run one step: with the model when there is one, else (or if no free model can answer) by rules."""
-    run = StepRun(ctx, role, step_id, evidence)
+    run = StepRun(ctx, role, step_id, evidence, thread_id)
     text, how = "", "rules"
     if ctx.llm is not None:
         try:

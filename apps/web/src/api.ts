@@ -42,6 +42,8 @@ export interface Status {
   retrieval: { modes: string[]; default_mode: string; embedder: string | null; reranker: string | null };
   llm: { provider: string; model: string };
   systems: Record<string, string[]>;
+  memory?: { enabled: boolean };
+  guard?: string | null;
 }
 
 export interface GraphNodeRef {
@@ -60,6 +62,13 @@ export interface ImpactItem extends GraphNodeRef {
   via: { src: string; dst: string; type: string; evidence: string | null; confidence: string }[];
 }
 
+/** What the guardrails did to one answer: refused it, removed lines from its sources, changed its text. */
+export interface GuardReport {
+  input: { check: string; detail: string }[];
+  content: { check: string; detail: string; passage?: string }[];
+  output: { check: string; detail: string }[];
+}
+
 export interface ChatHandlers {
   onRetrieval: (data: {
     mode: string;
@@ -69,15 +78,91 @@ export interface ChatHandlers {
     scope: Scope;
   }) => void;
   onToken: (text: string) => void;
-  onDone: (data: { citations: Citations; model: string; prompt: string; elapsed_ms: number }) => void;
+  onDone: (data: {
+    citations: Citations;
+    model: string;
+    prompt: string;
+    elapsed_ms: number;
+    final_text?: string;
+    blocked?: boolean;
+    guard?: GuardReport | null;
+    conversation_id?: string | null;
+    memory?: MemoryUse | null;
+  }) => void;
   onError: (message: string) => void;
 }
 
+// ------------------------------------------------------------------------------------------- sessions
+
+export interface User {
+  username: string;
+  display_name: string;
+  roles: ("developer" | "data" | "approver")[];
+}
+
+const SESSION = "eai.session";
+let token: string | null = (() => {
+  try {
+    return localStorage.getItem(SESSION);
+  } catch {
+    return null;
+  }
+})();
+let onSignedOut: () => void = () => undefined;
+
+/** Called when the API says the session is missing or expired, so the app can show the sign-in page. */
+export function whenSignedOut(fn: () => void) {
+  onSignedOut = fn;
+}
+
+function setToken(value: string | null) {
+  token = value;
+  try {
+    if (value) localStorage.setItem(SESSION, value);
+    else localStorage.removeItem(SESSION);
+  } catch {
+    /* private mode: the session lasts until the page closes */
+  }
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
+
+function checkSession(res: Response) {
+  if (res.status === 401 && token) {
+    setToken(null);
+    onSignedOut();
+  }
+}
+
+export async function signIn(username: string, password: string): Promise<User> {
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Sign-in failed (${res.status})`);
+  setToken(body.token);
+  return body.user as User;
+}
+
+export function signOut() {
+  setToken(null);
+}
+
+export const hasSession = () => !!token;
+
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: authHeaders() });
+  checkSession(res);
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   return res.json() as Promise<T>;
 }
+
+export const fetchAuthConfig = () => getJson<{ required: boolean; roles: string[] }>("/api/auth/config");
+export const fetchMe = () => getJson<{ required: boolean; user: User | null }>("/api/auth/me");
 
 export const fetchStatus = () => getJson<Status>("/api/status");
 
@@ -100,10 +185,11 @@ async function postEvents(
 ): Promise<void> {
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
     signal,
   });
+  checkSession(res);
   if (!res.ok || !res.body) {
     let detail = "";
     try {
@@ -143,6 +229,7 @@ export async function streamChat(
     mode?: string;
     systems?: string[];
     auto_scope?: boolean;
+    conversation_id?: string;
   },
   handlers: ChatHandlers,
   signal: AbortSignal,
@@ -175,6 +262,7 @@ export interface ToolEvent {
   summary: string;
   cites: string[];
   ms: number;
+  guarded?: { check: string; detail: string }[]; // lines the content guard removed from this result
 }
 
 export interface Finding {
@@ -215,11 +303,69 @@ export interface Ticket {
   title: string;
   summary: string;
   priority: "low" | "medium" | "high";
-  status: "draft" | "approved" | "rejected";
+  status: "open";
   affected: string[];
   evidence: string[];
+  approved_by: string;
+  approval_hash: string;
   created_at: string;
 }
+
+export interface Rejection {
+  rejected: true;
+  request_id: string;
+  reason: string;
+}
+
+/** What the Action agent wants to write: the run waits until a person approves, edits or rejects it. */
+export interface ActionRequest {
+  id: string;
+  thread_id: string;
+  tool: string;
+  payload: TicketPayload;
+  payload_hash: string;
+  status: "pending" | "approved" | "rejected" | "applied";
+  requested_by: string | null;
+  approved_by: string | null;
+  approved_hash: string | null;
+  reason: string | null;
+  result: Ticket | null;
+  created_at: string;
+  updated_at: string;
+  history?: { at: string; event: string; actor: string | null; [detail: string]: unknown }[];
+}
+
+export interface TicketPayload {
+  title: string;
+  summary: string;
+  priority: "low" | "medium" | "high";
+  affected: string[];
+  evidence: string[];
+}
+
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
+  checkSession(res);
+  if (!res.ok) {
+    let detail = `${res.status}`;
+    try {
+      const err = await res.json();
+      detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail ?? err);
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const fetchApproval = (id: string) => getJson<ActionRequest>(`/api/approvals/${encodeURIComponent(id)}`);
+export const approveRequest = (id: string, by: string) =>
+  postJson<ActionRequest>(`/api/approvals/${encodeURIComponent(id)}/approve`, { by });
+export const editRequest = (id: string, payload: Partial<TicketPayload>, by: string) =>
+  postJson<ActionRequest>(`/api/approvals/${encodeURIComponent(id)}/edit`, { payload, by });
+export const rejectRequest = (id: string, reason: string, by: string) =>
+  postJson<ActionRequest>(`/api/approvals/${encodeURIComponent(id)}/reject`, { reason, by });
 
 export interface AgentAnswer {
   text: string;
@@ -234,7 +380,8 @@ export interface AgentAnswer {
   plan: PlanStep[];
   plan_source: string;
   tool_calls: number;
-  ticket: Ticket | { error: unknown } | null;
+  ticket: Ticket | Rejection | { error: unknown } | null;
+  approval: { request_id: string; status: ActionRequest["status"] } | null;
   llm: {
     model_calls: number;
     calls_with_reported_cost: number;
@@ -256,6 +403,7 @@ export interface AgentRunState {
   tool_events: ToolEvent[];
   answer: AgentAnswer | null;
   ticket: AgentAnswer["ticket"];
+  approval: AgentAnswer["approval"];
   next: string[];
   thread_id: string;
 }
@@ -271,3 +419,83 @@ export const resumeAgent = (threadId: string, onEvent: (event: string, data: any
 
 export const fetchAgentState = (threadId: string) =>
   getJson<AgentRunState>(`/api/agent/state?thread_id=${encodeURIComponent(threadId)}`);
+
+// ------------------------------------------------------------------------------------------- memory
+
+/** What memory added to one answer (the done event). */
+export interface MemoryUse {
+  summary: boolean;
+  turns: number;
+  profile: boolean;
+  glossary: string[];
+  lessons: number;
+  search_terms: string[];
+}
+
+export interface Profile {
+  default_system?: string | null;
+  answer_style?: "brief" | "detailed" | null;
+  notes?: string[];
+  updated_at?: string;
+}
+
+export interface ConversationRef {
+  id: string;
+  title: string | null;
+  turns: number;
+  updated_at: string;
+}
+
+export interface MemoryEntry {
+  key: string;
+  term?: string;
+  meaning?: string;
+  text?: string;
+  status: "proposed" | "approved";
+  proposed_by: string;
+  approved_by: string | null;
+  at: string;
+}
+
+export interface MemoryView {
+  user: string;
+  profile: Profile;
+  conversations: ConversationRef[];
+  my_proposals: MemoryEntry[];
+  retention_days: number;
+  window_turns: number;
+}
+
+async function sendJson<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: authHeaders(body === undefined ? {} : { "Content-Type": "application/json" }),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  checkSession(res);
+  if (!res.ok) {
+    let detail = `${res.status}`;
+    try {
+      const err = await res.json();
+      detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail ?? err);
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export type MemoryKind = "glossary" | "lessons";
+export const fetchMemory = () => getJson<MemoryView>("/api/memory");
+export const saveProfile = (p: Profile) => sendJson<Profile>("PUT", "/api/memory/profile", p);
+export const deleteConversation = (id: string) =>
+  sendJson<{ deleted: string }>("DELETE", `/api/memory/conversations/${encodeURIComponent(id)}`);
+export const forgetMe = () =>
+  sendJson<{ forgotten: string; removed: Record<string, number>; kept: string }>("POST", "/api/memory/forget", { confirm: "forget me" });
+export const fetchEntries = (kind: MemoryKind) =>
+  getJson<Record<MemoryKind, MemoryEntry[]>>(`/api/memory/${kind}`).then((r) => r[kind]);
+export const proposeEntry = (kind: MemoryKind, body: { term?: string; meaning?: string; text?: string }) =>
+  sendJson<MemoryEntry>("POST", `/api/memory/${kind}`, body);
+export const decideEntry = (kind: MemoryKind, key: string, approve: boolean) =>
+  sendJson<MemoryEntry | { key: string; status: "rejected" }>("POST", `/api/memory/${kind}/${encodeURIComponent(key)}/decide`, { approve });

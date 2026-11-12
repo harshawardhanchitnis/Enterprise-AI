@@ -116,12 +116,49 @@ sandbox:
 
 # Phase 2 agents: a supervisor plans, specialists use the MCP tools, a verifier checks the evidence.
 agents:
-  change_desk: data/change_desk.db      # mock tracker; only the Action agent writes, and only drafts
+  change_desk: data/change_desk.db      # mock tracker; only the Action agent writes, after a person approves
   checkpoints: sqlite:///data/checkpoints.db   # EAI_CHECKPOINTS overrides (PostgreSQL in Docker)
   max_replans: 2
   max_tool_calls: 4                     # per specialist step (each call is one more model turn)
   max_revisions: 1                      # verifier -> revise loops
   prompts: prompts/agents
+  # Phase 3 control: every write waits for a person's approval, bound to the exact payload
+  control_db: data/control.db           # action requests, their history, the tool audit log
+  approval_key: data/approval.key       # signs approvals (created on first use); EAI_APPROVAL_SECRET overrides
+  max_tool_calls_per_run: 40            # pre-tool budget hook
+  max_queries_per_run: 12
+
+# Phase 3 memory (see docs/memory-policy.md): conversations keep their last turns and a running summary;
+# each user's profile holds only what they set; glossary entries and lessons count only once an approver
+# approves them. EAI_MEMORY=off turns it off (the memory-on/off comparison does).
+memory:
+  enabled: true
+  store: sqlite:///data/memory.db       # EAI_MEMORY_STORE overrides (PostgreSQL in Docker)
+  window_turns: 3                       # turns kept verbatim; older ones fold into the running summary
+  retention_days: 30                    # conversations are deleted after this long without use
+
+# Phase 3 guardrails: the question going in, the evidence a model reads, the answer coming out.
+# The classifier is ProtectAI's deberta-v3-base-prompt-injection-v2 (Apache-2.0), run locally on the CPU
+# (`eai guard download`, about 750 MB once); without it the guard uses its rules only. EAI_GUARD=off turns
+# it off (the red-team runner compares off and on).
+guard:
+  enabled: true
+  input: true
+  content: true
+  output: true
+  classifier: true
+  model_dir: data/models/prompt-injection
+  input_threshold: 0.9                  # classifier probability that blocks a question
+  content_threshold: 0.95               # ... that removes a line from a passage or tool result
+  allowed_links: []                     # URL prefixes an answer may always contain
+
+# Phase 3 logins: every API call except health and sign-in needs a session; roles developer, data,
+# approver. Manage users with `eai users ...` (EAI_AUTH_REQUIRED=false turns logins off for local work).
+auth:
+  required: true
+  users_db: data/users.db
+  key: data/auth.key                    # signs session tokens (created on first use); EAI_AUTH_SECRET overrides
+  token_hours: 8
 
 api:
   cors_origins:

@@ -10,8 +10,9 @@ from mcp.types import ToolAnnotations
 from pydantic import BeforeValidator
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
-# Adds a draft and never changes or removes anything; the same idempotency key returns the same draft.
-DRAFT_ONLY = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
+# Adds a record only with a person's approval; never changes or removes anything; same key, same record.
+WRITE_WITH_APPROVAL = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
+                                      openWorldHint=False)
 
 
 def _listish(value):

@@ -28,11 +28,13 @@ def build_server(name: str, settings: Settings, runtime=None) -> FastMCP:
 
         return data_sandbox.build(settings.sandbox)
     if name == "change-desk":
+        from eai.control.approvals import ApprovalSigner
         from eai.mcp import change_desk
 
         graph = runtime.graph if runtime else GraphStore(settings.graph_db_url)
         known_passage = (lambda pid: pid in runtime.store.by_id) if runtime else None
         return change_desk.build(change_desk.ChangeDesk(settings.agents.change_desk),
+                                 ApprovalSigner.from_key_file(settings.agents.approval_key),
                                  known_passage=known_passage, known_node=lambda nid: graph.node(nid) is not None)
     raise KeyError(f"Unknown MCP server '{name}'. Known: {list(SERVERS)}")
 

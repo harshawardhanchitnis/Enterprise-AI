@@ -6,6 +6,7 @@ re-indexing by commit is a later Phase 1 task.
 
 from __future__ import annotations
 
+import os
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -38,6 +39,8 @@ def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
     combined = ConnectorResult()
     report = IngestReport()
     scan = ScanReport()
+    # Off only for the red-team index of "defences off" (eai redteam); never for a real estate.
+    redact_secrets = os.environ.get("EAI_INGEST_REDACT_SECRETS", "true").strip().lower() not in ("0", "false", "no", "off")
     for src in settings.sources:
         if not src.path.exists():
             report.errors.append((src.name, f"source path not found: {src.path}"))
@@ -62,6 +65,8 @@ def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
                 continue
             counts[connector.name] += 1
             for passage in result.passages:  # secrets are redacted before anything is stored or embedded
+                if not redact_secrets:
+                    continue
                 clean, kinds = redact(passage.text)
                 if kinds:
                     passage.text = clean

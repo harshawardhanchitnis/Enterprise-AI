@@ -16,11 +16,12 @@ graph TD;
 	replan(replan)
 	synthesize(synthesize)
 	verify(verify)
-	action(action)
+	propose(propose)
+	await_approval(await_approval)
 	finish(finish)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> plan;
-	action --> finish;
+	await_approval -.-> finish;
 	check -.-> code_analyst;
 	check -.-> data_analyst;
 	check -.-> impact_analyst;
@@ -33,15 +34,17 @@ graph TD;
 	plan -.-> data_analyst;
 	plan -.-> impact_analyst;
 	plan -.-> synthesize;
+	propose --> await_approval;
 	replan -.-> code_analyst;
 	replan -.-> data_analyst;
 	replan -.-> impact_analyst;
 	replan -.-> synthesize;
 	synthesize --> verify;
-	verify -.-> action;
 	verify -.-> finish;
+	verify -.-> propose;
 	verify -.-> synthesize;
 	finish --> __end__;
+	await_approval -.-> await_approval;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc

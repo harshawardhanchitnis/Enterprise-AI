@@ -1,7 +1,9 @@
 """The agents' access to the MCP tools: per-role allowlists, model-facing schemas, and evidence handles.
 
 Which agent may call which tool is decided here, in code, not by a prompt: a call outside the role's
-list is refused without reaching the server. Only the Action agent holds the one write tool.
+list is refused without reaching the server. Only the Action agent holds the one write tool, and it
+reaches the server only with a person's approval token. Every call passes the pre-tool hooks
+(permission, budget) and the post-tool hooks (audit log); see `eai.control.hooks`.
 
 Every passage a tool returns becomes evidence with a run-wide handle ([S1], [S2], ...), written into the
 tool output the model sees (``"cite": "S3"``), so its citations can be checked like the C0 answers'.
@@ -18,17 +20,18 @@ from typing import Any
 
 from fastmcp import Client, FastMCP
 
+from eai.control.hooks import PostHook, PreHook, ToolCall, permission_hook
 from eai.mcp.common import parse_error
 
 READ_TOOLS = ("search", "get_passage", "find_nodes", "get_node", "impact", "dependencies", "list_tables",
               "describe_table", "run_select")
-WRITE_TOOLS = frozenset({"draft_ticket"})
+WRITE_TOOLS = frozenset({"file_ticket"})
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "code_analyst": ("search", "get_passage", "find_nodes", "get_node", "dependencies"),
     "data_analyst": ("search", "get_passage", "find_nodes", "get_node", "list_tables", "describe_table", "run_select"),
     "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "search", "get_passage"),
     "single_agent": READ_TOOLS,  # the C1 baseline: every read tool, no write tool
-    "action": ("get_passage", "list_tickets", "get_ticket", "draft_ticket"),
+    "action": ("get_passage", "list_tickets", "get_ticket", "file_ticket"),
 }
 assert all(not (WRITE_TOOLS & set(tools)) for role, tools in ROLE_TOOLS.items() if role != "action")
 
@@ -44,6 +47,7 @@ class ToolOutcome:
     error: dict | None = None
     ms: int = 0
     cites: list[str] = field(default_factory=list)  # evidence handles this call produced or matched
+    guard: list[dict] = field(default_factory=list)  # lines the content guard removed from the result
 
     def for_model(self) -> str:
         body = self.data if self.ok else {"error": self.error}
@@ -107,7 +111,14 @@ class Evidence:
 
 
 class ToolBox:
-    def __init__(self, servers: dict[str, FastMCP]):
+    """Calls the MCP tools for an agent role, through the pre-tool hooks (permission, budget) and the
+    post-tool hooks (audit). Without a control store, only the permission hook runs."""
+
+    def __init__(self, servers: dict[str, FastMCP], pre_hooks: list[PreHook] | None = None,
+                 post_hooks: list[PostHook] | None = None, guard=None):
+        self.pre_hooks = pre_hooks if pre_hooks is not None else [permission_hook(ROLE_TOOLS, WRITE_TOOLS)]
+        self.post_hooks = post_hooks or []
+        self.guard = guard  # eai.guard.Guard: tool results are cleaned before any model reads them
         self.servers = servers
         self._where: dict[str, str] = {}
         self._schemas: dict[str, dict] = {}
@@ -126,15 +137,36 @@ class ToolBox:
     def schemas(self, role: str) -> list[dict]:
         return [self._schemas[n] for n in ROLE_TOOLS[role] if n in self._schemas]
 
-    async def call(self, role: str, name: str, args: dict) -> ToolOutcome:
+    async def call(self, role: str, name: str, args: dict, thread_id: str | None = None) -> ToolOutcome:
+        if not isinstance(args, dict):
+            args = {}
+            outcome = ToolOutcome(name, args, False, error={"code": "invalid_arguments",
+                                                            "message": "Arguments must be an object."})
+        else:
+            outcome = None
+        call = ToolCall(thread_id=thread_id, role=role, tool=name, args=args)
+        if outcome is None:
+            for hook in self.pre_hooks:
+                denial = hook(call)
+                if denial is not None:
+                    call.meta["denied_by"] = denial.hook
+                    outcome = ToolOutcome(name, args, False, error={"code": denial.code, "message": denial.message,
+                                                                    "hint": denial.hint})
+                    break
+        if outcome is None:
+            outcome = await self._send(name, args)
+            if outcome.ok and self.guard is not None:  # instructions hidden in a tool result never reach a model
+                found = []
+                outcome.data = self.guard.clean_data(outcome.data, found)
+                outcome.guard = [f.dict() for f in found]
+        for post in self.post_hooks:
+            post(call, outcome)
+        return outcome
+
+    async def _send(self, name: str, args: dict) -> ToolOutcome:
         t0 = time.perf_counter()
-        if name not in ROLE_TOOLS.get(role, ()):
-            return ToolOutcome(name, args, False, error={"code": "not_permitted", "message":
-                               f"The {role} may not use '{name}'.", "hint": f"Use one of {list(ROLE_TOOLS.get(role, ()))}."})
         if name not in self._where:
             return ToolOutcome(name, args, False, error={"code": "unknown_tool", "message": f"No tool '{name}'."})
-        if not isinstance(args, dict):
-            return ToolOutcome(name, {}, False, error={"code": "invalid_arguments", "message": "Arguments must be an object."})
         async with Client(self.servers[self._where[name]]) as c:
             res = await c.call_tool(name, args, raise_on_error=False)
         ms = int((time.perf_counter() - t0) * 1000)

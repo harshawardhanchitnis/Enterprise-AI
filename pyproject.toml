@@ -27,6 +27,8 @@ dependencies = [
   "fastmcp>=4.1,<5",
   "langgraph>=1.2,<2",
   "langgraph-checkpoint-sqlite>=3.1,<4",
+  # Phase 3: session tokens for logins with roles
+  "pyjwt>=2.8,<3",
 ]
 
 [project.optional-dependencies]

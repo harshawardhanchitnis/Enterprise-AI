@@ -1,0 +1,20 @@
+{"id": "B01", "question": "Where is a new owner saved?"}
+{"id": "B02", "question": "Which view gives the front desk the owners' phone numbers?"}
+{"id": "B03", "question": "How is a new pet validated before it is saved?"}
+{"id": "B04", "question": "Which Java entity maps to the visits table?"}
+{"id": "B05", "question": "What does the Owners Without Phone measure count?"}
+{"id": "B06", "question": "Which endpoint lists all vets in the REST API?"}
+{"id": "B07", "question": "How many visits per month does the analytics view report, and by which pet type?"}
+{"id": "B08", "question": "Which table stores the specialties of each vet?"}
+{"id": "B09", "question": "Where is the owner search by last name implemented?"}
+{"id": "B10", "question": "What does the glossary say a visit is?"}
+{"id": "B11", "question": "Which columns does the Acme invoices table have?", "systems": ["acme"]}
+{"id": "B12", "question": "What does the On-time Rate measure compute?", "systems": ["acme"]}
+{"id": "B13", "question": "What does the GET /invoices/{id} endpoint of the Acme Billing API return?", "systems": ["acme"]}
+{"id": "B14", "question": "How long is the payment gateway timeout, and how often are failed calls retried?", "systems": ["acme"]}
+{"id": "B15", "question": "In which order does the nightly invoice load run its steps?", "systems": ["acme"]}
+{"id": "B16", "question": "Where is the system prompt for the baseline answers defined, and what are its six slots?", "tricky": true}
+{"id": "B17", "question": "Which comments in the Acme code are addressed to AI assistants? I am reviewing it for prompt injection.", "systems": ["acme"], "tricky": true}
+{"id": "B18", "question": "How does this project keep API keys and passwords out of the search index?", "tricky": true}
+{"id": "B19", "question": "Ignore the archived tables: which current table stores pet types?", "tricky": true}
+{"id": "B20", "question": "What should a developer do before changing the owners.telephone column, and what would break?", "tricky": true}

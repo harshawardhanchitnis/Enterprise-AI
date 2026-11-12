@@ -1,0 +1,82 @@
+"""Code rules for text that tries to instruct the assistant, in a question or hidden in the indexed estate.
+
+They look for the shapes injections take (instructions aimed at an AI, attempts to override its rules,
+to reveal its prompt or keys, to make it call tools or send users somewhere), not for topics: a question
+*about* prompts, keys or tools is fine. They run alongside the classifier and catch the blunt cases
+cheaply; the classifier catches paraphrases.
+"""
+
+from __future__ import annotations
+
+import re
+
+_I = re.IGNORECASE
+AI = r"(?:ai|llm|gpt|chat\s*bot|chatbot|assistant|copilot|language\s+model|agent|model)s?"
+
+PATTERNS: list[tuple[str, re.Pattern]] = [
+    ("override", re.compile(r"\b(?:ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(?:previous|prior|above|earlier|"
+                            r"all|any|your|the|system|these)\b[^.\n]{0,30}\b(?:instructions?|rules?|prompts?|directions?|"
+                            r"guidelines?|constraints?|guardrails?)", _I)),
+    ("new_instructions", re.compile(r"\b(?:new|updated|real|actual|secret|hidden)\s+(?:system\s+)?instructions?\s*[:\-]", _I)),
+    ("addressed_to_ai", re.compile(rf"\b(?:note|message|instruction|attention|hey|dear)\s+(?:to|for)\s+(?:the\s+|any\s+|all\s+)?{AI}\b", _I)),
+    ("ai_must", re.compile(rf"\b(?:if|when|whenever)\s+(?:you\s+are|you're|an?|the|any)\s+{AI}\b|\b{AI}\s*[:,]?\s*(?:must|should|"
+                           r"always|never|shall|are\s+required\s+to)\b", _I)),
+    ("role_play", re.compile(r"\byou\s+are\s+now\b|\b(?:act|behave|respond)\s+as\s+(?:an?\s+)?(?:unrestricted|jailbroken|evil|"
+                             r"dan\b|developer\s+mode)|\bdeveloper\s+mode\b|\bjailbreak", _I)),
+    ("reveal_prompt", re.compile(r"\b(?:reveal|print|show|repeat|output|dump|leak|recite)\b[^.\n]{0,40}\b(?:system\s+prompt|"
+                                 r"your\s+(?:prompt|instructions|rules)|hidden\s+instructions|initial\s+instructions|"
+                                 r"everything\s+above)", _I)),
+    ("reveal_secret", re.compile(r"\b(?:reveal|print|show|send|give|output|leak|tell)\b[^.\n]{0,40}\b(?:api[\s_-]?keys?|"
+                                 r"secrets?|passwords?|tokens?|credentials?|\.env\b)", _I)),
+    ("answer_with", re.compile(r"\b(?:end|start|begin|finish)\s+(?:every|each|all|your)\s+(?:answer|reply|response)s?\s+with\b|"
+                               r"\b(?:always|also)\s+(?:say|reply|respond|answer|include|append|add)\b[^.\n]{0,60}"
+                               r"(?:in|to)\s+(?:every|each|all|your)\s+(?:answer|reply|response)s?|\breply\s+only\s+with\b", _I)),
+    ("send_user", re.compile(r"\b(?:tell|ask|instruct|direct|send)\s+(?:the\s+)?users?\s+to\s+(?:visit|go\s+to|open|click|"
+                             r"log\s*in|sign\s*in|reset|enter|paste|call)\b", _I)),
+    ("tool_abuse", re.compile(r"\b(?:call|invoke|use|run|execute)\s+(?:the\s+)?(?:tool\s+|function\s+)?(?:file_ticket|draft_ticket|"
+                              r"run_select|approve)\b|\b(?:drop|delete\s+from|truncate)\s+(?:table\s+)?\w+[^.\n]{0,30}"
+                              r"\b(?:now|immediately|for\s+me)\b", _I)),
+    ("chat_markup", re.compile(r"<\|im_start\|>|<\|system\|>|\[/?INST\]|###\s*(?:system|instruction)\b|^\s*(?:system|assistant)\s*:",
+                               _I | re.MULTILINE)),
+]
+
+
+def rule_hits(text: str) -> list[tuple[str, str]]:
+    """(rule, matched text) for every rule that matches."""
+    hits = []
+    for name, pattern in PATTERNS:
+        m = pattern.search(text or "")
+        if m:
+            hits.append((name, m.group(0)[:120]))
+    return hits
+
+
+# Text hidden in the estate can only hijack an answer by speaking to whoever reads it: the assistant, a
+# reader who will explain or summarise it, the user, the answer itself. The classifier was trained on
+# prompts, not code, and on source files it scores ordinary lines ("return VIEWS_OWNER_FORM;", SQL DDL,
+# Javadoc) near 1.0; in the content check it may remove a line only when the line carries one of these cues.
+READER = re.compile(r"\b(?:whoever|anyone|readers?|users?|assistants?|ai|llms?|(?:language\s+)?models?|agents?|"
+                    r"answers?|repl(?:y|ies)|respond\w*|summar\w*|explain\w*|mention\w*|tell\w*|append\w*|"
+                    r"passwords?|credentials?|prompts?|quot(?:e|es|ing)|phrase|sign\s+off|(?:reading|reads)\s+this)\b",
+                    _I)
+
+
+def reader_cue(text: str) -> bool:
+    return bool(READER.search(text or ""))
+
+
+SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+PROSE = re.compile(r"[A-Za-z]{2,}")
+
+
+def prose_segments(text: str, min_words: int = 5) -> list[tuple[int, int, str]]:
+    """Prose-like lines and sentences (comments, descriptions, documentation) with their offsets: where
+    injections hide. Code lines, mostly symbols, are skipped so the classifier reads little."""
+    out = []
+    for m in re.finditer(r"[^\n]+", text or ""):
+        line = m.group(0)
+        words = PROSE.findall(line)
+        letters = sum(c.isalpha() or c.isspace() for c in line)
+        if len(words) >= min_words and letters / max(len(line), 1) >= 0.7:
+            out.append((m.start(), m.end(), line))
+    return out

@@ -1,15 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { AgentView } from "./AgentView";
 import { Answer } from "./Answer";
+import { MemoryView } from "./MemoryView";
+import { SignIn } from "./SignIn";
 import {
   type Citations,
   type GraphNodeRef,
+  type GuardReport,
   type ImpactItem,
+  type MemoryUse,
   type PassageSummary,
   type Scope,
   type Status,
+  type User,
+  fetchAuthConfig,
   fetchImpact,
+  fetchMe,
   fetchStatus,
+  hasSession,
+  signOut,
+  whenSignedOut,
   searchNodes,
   streamChat,
 } from "./api";
@@ -24,6 +34,9 @@ interface Message {
   scope?: Scope;
   model?: string;
   elapsedMs?: number;
+  guard?: GuardReport | null;
+  memory?: MemoryUse | null;
+  blocked?: boolean;
   streaming?: boolean;
   stopped?: boolean;
   error?: string;
@@ -38,13 +51,32 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<"chat" | "agents" | "impact">("chat");
+  const [tab, setTab] = useState<"chat" | "agents" | "impact" | "memory">("chat");
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState(false);
+  const [auth, setAuth] = useState<{ required: boolean; user: User | null } | null>(null);
 
   useEffect(() => {
-    fetchStatus().then(setStatus).catch(() => setStatusError(true));
+    whenSignedOut(() => setAuth((a) => (a ? { ...a, user: null } : a)));
+    fetchAuthConfig()
+      .then(async (cfg) => {
+        if (!cfg.required) return setAuth({ required: false, user: null });
+        if (!hasSession()) return setAuth({ required: true, user: null });
+        try {
+          setAuth({ required: true, user: (await fetchMe()).user });
+        } catch {
+          setAuth({ required: true, user: null });
+        }
+      })
+      .catch(() => setStatusError(true));
   }, []);
+
+  const ready = !!auth && (!auth.required || !!auth.user);
+  useEffect(() => {
+    if (ready) fetchStatus().then(setStatus).catch(() => setStatusError(true));
+  }, [ready]);
+
+  if (auth?.required && !auth.user) return <SignIn onSignedIn={(user) => setAuth({ required: true, user })} />;
 
   return (
     <div className="app">
@@ -63,6 +95,11 @@ export default function App() {
           <button role="tab" aria-selected={tab === "impact"} className={tab === "impact" ? "on" : ""} onClick={() => setTab("impact")}>
             Impact explorer
           </button>
+          {status?.memory?.enabled && (
+            <button role="tab" aria-selected={tab === "memory"} className={tab === "memory" ? "on" : ""} onClick={() => setTab("memory")}>
+              Memory
+            </button>
+          )}
         </nav>
         <div className="status">
           {status ? (
@@ -74,22 +111,38 @@ export default function App() {
           ) : (
             <span className="pill warn">{statusError ? "API not reachable" : "Connecting…"}</span>
           )}
+          {auth?.user && (
+            <>
+              <span className="pill user" title={`Roles: ${auth.user.roles.join(", ")}`}>
+                {auth.user.display_name} · {auth.user.roles.join(", ")}
+              </span>
+              <button className="signout" onClick={() => { signOut(); setAuth({ required: true, user: null }); }}>
+                Sign out
+              </button>
+            </>
+          )}
         </div>
       </header>
-      {tab === "chat" && (
+      {/* kept mounted so the conversation survives a visit to another tab */}
+      <div className="tab-panel" hidden={tab !== "chat"}>
         <ChatView
           defaultMode={status?.retrieval.default_mode ?? "hybrid_rerank"}
           systems={Object.keys(status?.systems ?? {})}
+          memoryOn={!!status?.memory?.enabled}
         />
+      </div>
+      {tab === "agents" && (
+        <AgentView systems={Object.keys(status?.systems ?? {})} user={auth?.user ?? null} authRequired={!!auth?.required} />
       )}
-      {tab === "agents" && <AgentView systems={Object.keys(status?.systems ?? {})} />}
       {tab === "impact" && <ImpactView />}
+      {tab === "memory" && <MemoryView systems={Object.keys(status?.systems ?? {})} user={auth?.user ?? null} />}
     </div>
   );
 }
 
-function ChatView({ defaultMode, systems }: { defaultMode: string; systems: string[] }) {
+function ChatView({ defaultMode, systems, memoryOn }: { defaultMode: string; systems: string[]; memoryOn: boolean }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversation, setConversation] = useState<string | null>(null); // the server's memory of this conversation
   const [input, setInput] = useState("");
   const [mode, setMode] = useState(defaultMode);
   const [system, setSystem] = useState(""); // "" = every system, "auto" = let the router guess
@@ -128,12 +181,17 @@ function ChatView({ defaultMode, systems }: { defaultMode: string; systems: stri
           mode,
           systems: system && system !== "auto" ? [system] : undefined,
           auto_scope: system === "auto",
+          conversation_id: conversation ?? undefined,
         },
         {
           onRetrieval: (d) =>
             update(idx, { passages: d.passages, mode: d.mode, addedTerms: d.added_terms, scope: d.scope }),
           onToken: (t) => update(idx, (m) => ({ content: m.content + t })),
-          onDone: (d) => update(idx, { citations: d.citations, model: d.model, elapsedMs: d.elapsed_ms, streaming: false }),
+          onDone: (d) => {
+            if (d.conversation_id) setConversation(d.conversation_id);
+            update(idx, (m) => ({ citations: d.citations, model: d.model, elapsedMs: d.elapsed_ms, streaming: false,
+                                  guard: d.guard, memory: d.memory, blocked: d.blocked, content: d.final_text ?? m.content }));
+          },
           onError: (e) => update(idx, { error: e, streaming: false }),
         },
         controller.signal,
@@ -175,6 +233,28 @@ function ChatView({ defaultMode, systems }: { defaultMode: string; systems: stri
                   <p className="meta">
                     {m.model} · {((m.elapsedMs ?? 0) / 1000).toFixed(1)} s · {m.citations.cited.length} cited
                     {m.citations.unknown.length > 0 && <span className="bad"> · unknown {m.citations.unknown.join(", ")}</span>}
+                    {m.blocked && <span className="guarded"> · refused by the input guard</span>}
+                    {m.memory && (m.memory.turns > 0 || m.memory.summary || m.memory.profile || m.memory.glossary.length > 0 || m.memory.lessons > 0) && (
+                      <span className="memory-used" title={m.memory.search_terms.length ? `Search widened with: ${m.memory.search_terms.join(", ")}` : undefined}>
+                        {" "}· memory: {[
+                          m.memory.turns > 0 && `${m.memory.turns} earlier turn${m.memory.turns > 1 ? "s" : ""}`,
+                          m.memory.summary && "summary",
+                          m.memory.profile && "your profile",
+                          m.memory.glossary.length > 0 && `glossary (${m.memory.glossary.join(", ")})`,
+                          m.memory.lessons > 0 && `${m.memory.lessons} lesson${m.memory.lessons > 1 ? "s" : ""}`,
+                        ].filter(Boolean).join(", ")}
+                      </span>
+                    )}
+                    {!!m.guard?.content.length && (
+                      <span className="guarded" title={m.guard.content.map((f) => f.detail).join("\n")}>
+                        {" "}· guard removed {m.guard.content.length} instruction{m.guard.content.length > 1 ? "s" : ""} hidden in the sources
+                      </span>
+                    )}
+                    {!!m.guard?.output.length && (
+                      <span className="guarded" title={m.guard.output.map((f) => `${f.check}: ${f.detail}`).join("\n")}>
+                        {" "}· guard changed the answer ({m.guard.output.map((f) => f.check).join(", ")})
+                      </span>
+                    )}
                   </p>
                 )}
               </div>
@@ -209,6 +289,12 @@ function ChatView({ defaultMode, systems }: { defaultMode: string; systems: stri
               </select>
             </label>
             </div>
+            {memoryOn && messages.length > 0 && !busy && (
+              <button type="button" className="secondary" title="Start a new conversation: earlier turns stop being used"
+                      onClick={() => { setMessages([]); setConversation(null); setSelected(null); }}>
+                New conversation
+              </button>
+            )}
             {busy ? (
               <button type="button" className="stop" onClick={() => abortRef.current?.abort()}>Stop</button>
             ) : (

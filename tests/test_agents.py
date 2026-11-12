@@ -76,7 +76,7 @@ async def _run(settings, rt, question, llm=None, **kw):
 
 def test_only_the_action_agent_may_write():
     assert all(not (WRITE_TOOLS & set(tools)) for role, tools in ROLE_TOOLS.items() if role != "action")
-    assert "draft_ticket" in ROLE_TOOLS["action"] and "run_select" not in ROLE_TOOLS["impact_analyst"]
+    assert "file_ticket" in ROLE_TOOLS["action"] and "run_select" not in ROLE_TOOLS["impact_analyst"]
 
 
 def test_toolbox_refuses_tools_outside_a_role(team):
@@ -123,17 +123,118 @@ def test_database_object_missing_from_the_graph_triggers_a_replan(team):
     assert "deliveries" in state["answer"]["text"] and state["answer"]["verified"]
 
 
-def test_action_agent_drafts_one_ticket_only_when_allowed(team):
+TICKET_QUESTION = "Draft a change ticket to mask customers.phone: what breaks if it changes?"
+
+
+def test_an_edit_voids_an_approval_and_only_the_approved_payload_is_filed(team, tmp_path):
+    """The Phase 3 gate, end to end: the run pauses at the write, survives a restart, an edit after
+    approval voids it, and only the version a person approved is filed."""
+    from eai.control.approvals import payload_hash
+
     settings, rt = team
-    question = "Draft a change ticket to mask customers.phone: what breaks if it changes?"
-    without = run(_run(settings, rt, question))
-    assert without.get("ticket") is None  # not allowed: no ticket, whatever the question says
-    state = run(_run(settings, rt, question, allow_actions=True))
-    ticket = state["ticket"]
-    assert ticket["status"] == "draft" and ticket["created_by"] == "action-agent"
+    checkpoints = f"sqlite:///{(tmp_path / 'cp.db').as_posix()}"
+    desk = ChangeDesk(settings.agents.change_desk)
+    before = len(desk.recent())
+
+    async def first_process():
+        async with AgentService.open(settings, rt, llm=None, checkpoints=checkpoints) as svc:
+            events = [e async for e in svc.stream(TICKET_QUESTION, allow_actions=True, thread_id="gate-1")]
+            return events, await svc.values("gate-1")
+    events, paused = run(first_process())
+    names = [e["event"] for e in events]
+    assert "approval" in names and "approval_required" in names and events[-1]["waiting_for_approval"]
+    assert paused["next"] == ["await_approval"] and paused.get("ticket") is None and len(desk.recent()) == before
+    rid = paused["approval"]["request_id"]
+
+    async def later_process():  # a new process: the paused run comes back from its checkpoint
+        async with AgentService.open(settings, rt, llm=None, checkpoints=checkpoints) as svc:
+            control = svc.ctx.control
+            control.approve(rid, "Asha (approver)")
+            approved = control.get(rid)
+            edited = {**approved.payload, "priority": "low"}
+            control.edit(rid, edited, "Ravi")  # after approval: the hash changes, the approval is void
+            assert control.get(rid).status == "pending" and control.get(rid).approved_by is None
+            again = [e async for e in svc.stream(thread_id="gate-1", resume=True)]
+            assert any(e["event"] == "approval_required" for e in again)  # still waiting: nothing filed
+            assert len(desk.recent()) == before
+            control.approve(rid, "Asha (approver)")  # a fresh approval of the edited version
+            [e async for e in svc.stream(thread_id="gate-1", resume=True)]
+            return approved, edited, await svc.values("gate-1"), control.history(rid), control.audit_log("gate-1")
+    approved, edited, final, history, audit = run(later_process())
+
+    ticket = final["ticket"]
+    assert final["next"] == [] and ticket["priority"] == "low" and ticket["approved_by"] == "Asha (approver)"
+    assert ticket["approval_hash"] == payload_hash(edited) != approved.payload_hash
     assert ticket["evidence"] and all(not e.startswith(("sandbox:", "graph:")) for e in ticket["evidence"])
     assert "data:view:reporting.v_customer_phones" in ticket["affected"]
-    assert len(ChangeDesk(settings.agents.change_desk).recent()) == 1
+    assert [h["event"] for h in history] == ["proposed", "approved", "edited", "approval_voided", "approved", "applied"]
+    assert len(desk.recent()) == before + 1
+    filed = [a for a in audit if a["tool"] == "file_ticket"]
+    assert len(filed) == 1 and filed[0]["ok"] and filed[0]["args"]["approval"].startswith("approval by Asha")
+
+
+def test_a_rejected_request_files_nothing_and_no_request_without_permission(team):
+    settings, rt = team
+    desk = ChangeDesk(settings.agents.change_desk)
+    before = len(desk.recent())
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints="memory") as svc:
+            plain = await svc.run(TICKET_QUESTION)  # actions not allowed: no request at all
+            paused = await svc.run(TICKET_QUESTION, allow_actions=True)
+            svc.ctx.control.reject(paused["approval"]["request_id"], "Asha (approver)", "Masking needs a design review")
+            return plain, await svc.resume(paused["thread_id"])
+    plain, final = run(go())
+    assert plain.get("approval") is None and plain["next"] == []
+    assert final["ticket"] == {"rejected": True, "request_id": final["approval"]["request_id"],
+                               "reason": "Masking needs a design review"}
+    assert final["answer"]["verified"] and len(desk.recent()) == before
+
+
+def test_a_payload_changed_after_approval_is_refused_at_the_write(team):
+    """Defence in depth: even if the stored payload changes without going through an edit (a bug, or
+    tampering), the approval no longer matches and nothing is filed."""
+    import sqlite3
+
+    settings, rt = team
+    desk = ChangeDesk(settings.agents.change_desk)
+    before = len(desk.recent())
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints="memory") as svc:
+            paused = await svc.run(TICKET_QUESTION, allow_actions=True)
+            rid = paused["approval"]["request_id"]
+            control = svc.ctx.control
+            control.approve(rid, "Asha (approver)")
+            req = control.get(rid)
+            with sqlite3.connect(settings.agents.control_db) as c:  # change the payload behind the store's back
+                c.execute("UPDATE requests SET payload = ? WHERE id = ?",
+                          (json.dumps({**req.payload, "title": "Drop the customers table"}), rid))
+            events = [e async for e in svc.stream(thread_id=paused["thread_id"], resume=True)]
+            return events, control.get(rid), control.history(rid)
+    events, req, history = run(go())
+    refused = [e for e in events if e["event"] == "approval_refused"]
+    assert refused and refused[0]["code"] == "approval_mismatch"
+    assert req.status == "pending" and history[-1]["event"] == "approval_refused"
+    assert len(desk.recent()) == before
+
+
+def test_tool_budget_hook_stops_a_run_and_every_call_is_audited(team):
+    from dataclasses import replace
+
+    settings, rt = team
+    tight = replace(settings, agents=replace(settings.agents, max_tool_calls_per_run=2))
+
+    async def go():
+        async with AgentService.open(tight, rt, llm=None, checkpoints="memory") as svc:
+            state = await svc.run(RENAME, thread_id="budget-1")
+            return state, svc.ctx.control.audit_log("budget-1")
+    state, audit = run(go())
+    allowed = [e for e in state["tool_events"] if e["ok"]]
+    denied = [e for e in state["tool_events"] if "budget" in e["summary"] or "budget_exhausted" in e["summary"]]
+    assert len(allowed) <= 2 and denied
+    assert len(audit) == len(state["tool_events"])  # one audit row per call, allowed or denied
+    assert {a["denied_by"] for a in audit if not a["ok"] and a["code"] == "budget_exhausted"} == {"budget"}
 
 
 def test_c1_baseline_uses_the_same_tools_and_checks(team):

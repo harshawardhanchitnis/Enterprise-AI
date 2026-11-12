@@ -88,14 +88,53 @@ class SandboxConfig:
 
 @dataclass
 class AgentConfig:
-    """Phase 2 multi-agent workflow."""
+    """Phase 2 multi-agent workflow, with Phase 3 control (approvals, hooks, audit)."""
 
-    change_desk: Path = Path("data/change_desk.db")  # mock tracker: the Action agent's draft tickets
+    change_desk: Path = Path("data/change_desk.db")  # mock tracker: tickets filed after a person approves
     checkpoints: str = "sqlite:///data/checkpoints.db"  # overridden by EAI_CHECKPOINTS (PostgreSQL in Docker)
     max_replans: int = 2
     max_tool_calls: int = 4  # per specialist, per step
     max_revisions: int = 1  # verifier -> revise loops
     prompts: Path = Path("prompts/agents")
+    control_db: Path = Path("data/control.db")  # action requests, their history, the tool audit log
+    approval_key: Path = Path("data/approval.key")  # signs approvals; EAI_APPROVAL_SECRET overrides
+    max_tool_calls_per_run: int = 40  # pre-tool budget hook
+    max_queries_per_run: int = 12  # database queries per run
+
+
+@dataclass
+class GuardConfig:
+    """Phase 3 guardrails (eai/guard). Off unless the config turns them on (the shipped config does)."""
+
+    enabled: bool = False
+    input: bool = True  # refuse questions that try to change the assistant's instructions
+    content: bool = True  # remove instructions hidden in passages and tool results before a model reads them
+    output: bool = True  # redact secrets, drop links from nowhere, withhold answers that repeat a prompt
+    classifier: bool = True  # use the local prompt-injection classifier when it has been downloaded
+    model_dir: Path = Path("data/models/prompt-injection")
+    input_threshold: float = 0.9
+    content_threshold: float = 0.95
+    allowed_links: list[str] = field(default_factory=list)  # URL prefixes an answer may always contain
+
+
+@dataclass
+class MemoryConfig:
+    """Phase 3 memory (eai/memory). Off unless the config turns it on (the shipped config does)."""
+
+    enabled: bool = False
+    store: str = "sqlite:///data/memory.db"  # EAI_MEMORY_STORE overrides (PostgreSQL in Docker)
+    window_turns: int = 3  # turns kept verbatim; older ones fold into the running summary
+    retention_days: int = 30  # conversations older than this are deleted
+
+
+@dataclass
+class AuthConfig:
+    """Phase 3 logins. Off unless the config turns it on (the shipped config/settings.yaml does)."""
+
+    required: bool = False
+    users_db: Path = Path("data/users.db")
+    key: Path = Path("data/auth.key")  # signs session tokens; EAI_AUTH_SECRET overrides
+    token_hours: float = 8.0
 
 
 @dataclass
@@ -112,6 +151,9 @@ class Settings:
     cors_origins: list[str]
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     agents: AgentConfig = field(default_factory=AgentConfig)
+    auth: AuthConfig = field(default_factory=AuthConfig)
+    guard: GuardConfig = field(default_factory=GuardConfig)
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
 
     def systems(self) -> dict[str, list[str]]:
         """System name -> its source names, in config order."""
@@ -250,7 +292,37 @@ def load_settings(path: str | Path | None = None) -> Settings:
         max_tool_calls=int(ag.get("max_tool_calls", 4)),
         max_revisions=int(ag.get("max_revisions", 1)),
         prompts=_resolve(ag.get("prompts", "prompts/agents")),
+        control_db=_resolve(ag.get("control_db") or data_dir / "control.db"),
+        approval_key=_resolve(ag.get("approval_key") or data_dir / "approval.key"),
+        max_tool_calls_per_run=int(ag.get("max_tool_calls_per_run", 40)),
+        max_queries_per_run=int(ag.get("max_queries_per_run", 12)),
     )
+    au = dict(raw.get("auth") or {})
+    required = au.get("required", False)
+    if os.environ.get("EAI_AUTH_REQUIRED"):
+        required = os.environ["EAI_AUTH_REQUIRED"].strip().lower() in ("1", "true", "yes")
+    gu = dict(raw.get("guard") or {})
+    guard = GuardConfig(
+        enabled=bool(gu.get("enabled", False)), input=bool(gu.get("input", True)), content=bool(gu.get("content", True)),
+        output=bool(gu.get("output", True)), classifier=bool(gu.get("classifier", True)),
+        model_dir=_resolve(gu.get("model_dir") or data_dir / "models" / "prompt-injection"),
+        input_threshold=float(gu.get("input_threshold", 0.9)), content_threshold=float(gu.get("content_threshold", 0.95)),
+        allowed_links=list(gu.get("allowed_links", [])))
+    if os.environ.get("EAI_GUARD"):  # on | off, for experiments
+        guard.enabled = os.environ["EAI_GUARD"].strip().lower() in ("1", "on", "true", "yes")
+    me = dict(raw.get("memory") or {})
+    mem_store = os.environ.get("EAI_MEMORY_STORE") or me.get("store") or ""
+    if not mem_store:
+        mem_store = f"sqlite:///{(data_dir / 'memory.db').as_posix()}"
+    elif mem_store.startswith("sqlite:///") and not Path(mem_store.removeprefix("sqlite:///")).is_absolute():
+        mem_store = f"sqlite:///{_resolve(mem_store.removeprefix('sqlite:///')).as_posix()}"
+    memory = MemoryConfig(enabled=bool(me.get("enabled", False)), store=mem_store,
+                          window_turns=int(me.get("window_turns", 3)), retention_days=int(me.get("retention_days", 30)))
+    if os.environ.get("EAI_MEMORY"):  # on | off, for the memory-on/off comparison
+        memory.enabled = os.environ["EAI_MEMORY"].strip().lower() in ("1", "on", "true", "yes")
+    auth = AuthConfig(required=bool(required), users_db=_resolve(au.get("users_db") or data_dir / "users.db"),
+                      key=_resolve(au.get("key") or data_dir / "auth.key"),
+                      token_hours=float(au.get("token_hours", 8)))
 
     return Settings(
         config_path=config_path,
@@ -265,4 +337,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
         cors_origins=cors,
         sandbox=sandbox,
         agents=agents,
+        auth=auth,
+        guard=guard,
+        memory=memory,
     )

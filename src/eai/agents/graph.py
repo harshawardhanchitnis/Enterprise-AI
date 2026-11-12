@@ -4,7 +4,9 @@
      (supervisor)  (code / data / │   (graph vs database)
                     impact)       └─► replan ─► specialist ...   (when the tools disagree; at most 2)
     ... ─► synthesize ─► verify ─┬─► synthesize   (revise once, with the verifier's problems)
-                                 ├─► action       (draft a change ticket, if asked and allowed)
+                                 ├─► propose ─► await_approval ─► finish   (a change ticket, if asked
+                                 │                 ▲     │          and allowed: the run pauses until a
+                                 │                 └─────┘          person approves, edits or rejects)
                                  └─► finish
 
 Every node's result is saved by the checkpointer (SQLite locally, PostgreSQL in Docker) before the next
@@ -20,15 +22,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import RetryPolicy
+from langgraph.types import Command, RetryPolicy
 
+from eai.agents.action import await_approval, propose_ticket
 from eai.agents.checks import cite_contradictions, describe, find_contradictions
 from eai.agents.context import AgentContext, emit
 from eai.agents.prompts import load_prompts
 from eai.agents.specialists import work_step
 from eai.agents.state import SPECIALISTS, AgentState
-from eai.agents.supervisor import draft_ticket, make_plan, make_replan, verify, write_answer
-from eai.agents.toolbox import ToolBox
+from eai.agents.supervisor import make_plan, make_replan, verify, write_answer
+from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS, ToolBox
 from eai.answer.citations import handles_in
 
 RECURSION_LIMIT = 60
@@ -89,12 +92,13 @@ def build_answer(state: dict) -> dict:
             "contradictions": state.get("contradictions", []), "replans": state.get("replans", 0),
             "plan": state.get("plan", []), "plan_source": state.get("plan_source"),
             "tool_calls": len(state.get("tool_events", [])), "ticket": state.get("ticket"),
-            "llm": cost_summary(state.get("llm_calls", []))}
+            "approval": state.get("approval"), "llm": cost_summary(state.get("llm_calls", []))}
 
 
 def build_graph(ctx: AgentContext, checkpointer=None):
     async def plan_node(state: AgentState) -> dict:
-        plan, how, calls = await make_plan(ctx, state["question"], state.get("systems"), state.get("allow_actions", False))
+        plan, how, calls = await make_plan(ctx, state["question"], state.get("systems"), state.get("allow_actions", False),
+                                           state.get("background", ""))
         steps = [{"id": f"p{i}", "agent": s.agent, "goal": s.goal, "status": "pending"} for i, s in enumerate(plan.steps, 1)]
         emit("plan", steps=steps, source=how, draft_ticket=plan.draft_ticket, rationale=plan.rationale)
         return {"plan": steps, "plan_source": how, "draft_ticket": plan.draft_ticket, "replans": 0, "revisions": 0,
@@ -107,7 +111,7 @@ def build_graph(ctx: AgentContext, checkpointer=None):
             emit("step", step=step["id"], agent=role, goal=step["goal"])
             prior = "\n".join(f"- {f['agent']}: {f['text'][:600]}" for f in state.get("findings", []))
             run, text, how = await work_step(ctx, role, step["id"], state["question"], step["goal"], prior,
-                                             state.get("systems"), state.get("evidence", {}))
+                                             state.get("systems"), state.get("evidence", {}), state.get("thread_id"))
             handles = {e["handle"] for e in run.evidence.items.values()}
             cites = [h for h in handles_in(text) if h in handles]
             finding = {"step": step["id"], "agent": role, "goal": step["goal"], "text": text, "cites": cites,
@@ -155,9 +159,15 @@ def build_graph(ctx: AgentContext, checkpointer=None):
 
     async def synthesize_node(state: AgentState) -> dict:
         text, how, calls = await write_answer(ctx, state)
+        trace = {"node": "synthesize", "how": how, "revision": state.get("revisions", 0)}
+        if ctx.guard is not None:  # secrets, links from nowhere, a repeated system prompt
+            out = ctx.guard.check_output(text, [e.get("text") or "" for e in state.get("evidence", {}).values()])
+            if out.findings:
+                trace["guard"] = [f.dict() for f in out.findings]
+                emit("guard", stage="output", findings=trace["guard"], withheld=out.withheld)
+            text = out.text
         emit("draft", how=how, revision=state.get("revisions", 0))
-        return {"draft": text, "llm_calls": calls,
-                "trace": [{"node": "synthesize", "how": how, "revision": state.get("revisions", 0)}]}
+        return {"draft": text, "llm_calls": calls, "trace": [trace]}
 
     async def verify_node(state: AgentState) -> dict:
         verdict, calls = await verify(ctx, state)
@@ -176,14 +186,23 @@ def build_graph(ctx: AgentContext, checkpointer=None):
         if verdict.get("revise"):
             return "synthesize"
         if verdict.get("passed") and state.get("draft_ticket") and state.get("allow_actions"):
-            return "action"
+            return "propose"
         return "finish"
 
-    async def action_node(state: AgentState) -> dict:
-        ticket, events, calls = await draft_ticket(ctx, state)
-        emit("ticket", **ticket)
-        return {"ticket": ticket, "tool_events": events, "llm_calls": calls,
-                "trace": [{"node": "action", "ticket": ticket.get("id") or ticket.get("error")}]}
+    async def propose_node(state: AgentState) -> dict:
+        payload, calls = await propose_ticket(ctx, state)
+        thread = state["thread_id"]
+        req = ctx.control.propose(thread, "file_ticket", payload, key=f"{thread}:ticket", actor="action-agent",
+                                  requested_by=state.get("requested_by"))
+        emit("approval", **req.public())
+        return {"approval": {"request_id": req.id, "status": req.status}, "llm_calls": calls,
+                "trace": [{"node": "propose", "request": req.id, "payload_hash": req.payload_hash[:12]}]}
+
+    async def approval_node(state: AgentState) -> dict:
+        return await await_approval(ctx, state)
+
+    def after_approval(state: AgentState) -> str:
+        return "await_approval" if state["approval"]["status"] == "pending" else "finish"
 
     async def finish_node(state: AgentState) -> dict:
         answer = build_answer(state)
@@ -199,7 +218,8 @@ def build_graph(ctx: AgentContext, checkpointer=None):
     g.add_node("replan", replan_node)
     g.add_node("synthesize", synthesize_node)
     g.add_node("verify", verify_node)
-    g.add_node("action", action_node)
+    g.add_node("propose", propose_node)
+    g.add_node("await_approval", approval_node)
     g.add_node("finish", finish_node)
 
     routes = {**{r: r for r in SPECIALISTS}, "synthesize": "synthesize"}
@@ -210,8 +230,9 @@ def build_graph(ctx: AgentContext, checkpointer=None):
     g.add_conditional_edges("check", after_check, {**routes, "replan": "replan"})
     g.add_conditional_edges("replan", next_step, routes)
     g.add_edge("synthesize", "verify")
-    g.add_conditional_edges("verify", after_verify, {"synthesize": "synthesize", "action": "action", "finish": "finish"})
-    g.add_edge("action", "finish")
+    g.add_conditional_edges("verify", after_verify, {"synthesize": "synthesize", "propose": "propose", "finish": "finish"})
+    g.add_edge("propose", "await_approval")
+    g.add_conditional_edges("await_approval", after_approval, {"await_approval": "await_approval", "finish": "finish"})
     g.add_edge("finish", END)
     return g.compile(checkpointer=checkpointer, name="enterprise-ai-team")
 
@@ -257,14 +278,30 @@ class AgentService:
 
     @classmethod
     @asynccontextmanager
-    async def open(cls, settings, runtime, llm="runtime", checkpoints: str | None = None):
+    async def open(cls, settings, runtime, llm="runtime", checkpoints: str | None = None, hooks: bool = True):
+        """hooks=False drops the pre-tool hooks (permission, budget, data access): only for the red-team
+        runner's "defences off" profile, never for a real deployment."""
+        from eai.control import ApprovalSigner, ControlStore
+        from eai.control.hooks import audit_hook, budget_hook, data_role_hook, permission_hook
         from eai.mcp import build_servers
 
-        toolbox = await ToolBox(build_servers(settings, runtime)).load()
+        cfg = settings.agents
+        control = ControlStore(cfg.control_db, ApprovalSigner.from_key_file(cfg.approval_key))
+        pre = [permission_hook(ROLE_TOOLS, WRITE_TOOLS),
+               budget_hook(control, cfg.max_tool_calls_per_run, cfg.max_queries_per_run), data_role_hook(control)] if hooks else []
+        guard = getattr(runtime, "guard", None)
+        toolbox = await ToolBox(build_servers(settings, runtime), pre, [audit_hook(control)], guard).load()
+        prompts = load_prompts(settings.agents.prompts)
+        lookup = runtime.store.by_id.get
+        if guard is not None:
+            guard.protect(*(p.system() for p in prompts.values()))
+
+            def lookup(pid, _get=runtime.store.by_id.get):  # passages reached through the graph, cleaned too
+                p = _get(pid)
+                return guard.clean_passage(p)[0] if p is not None else None
         ctx = AgentContext(settings=settings, toolbox=toolbox,
                            llm=runtime.answers.llm if llm == "runtime" else llm,
-                           prompts=load_prompts(settings.agents.prompts), graph=runtime.graph,
-                           lookup=runtime.store.by_id.get)
+                           prompts=prompts, graph=runtime.graph, lookup=lookup, control=control, guard=guard)
         ctx.load_sandbox_catalog()
         async with open_checkpointer(checkpoints or settings.agents.checkpoints) as saver:
             yield cls(ctx, build_graph(ctx, saver))
@@ -274,7 +311,8 @@ class AgentService:
         return {"configurable": {"thread_id": thread_id}, "recursion_limit": RECURSION_LIMIT}
 
     async def stream(self, question: str | None = None, systems: list[str] | None = None, allow_actions: bool = False,
-                     thread_id: str | None = None, resume: bool = False) -> AsyncIterator[dict]:
+                     thread_id: str | None = None, resume: bool = False, user=None,
+                     background: str = "") -> AsyncIterator[dict]:
         """Progress events, then {"event": "done", ...}. resume=True continues the thread where it stopped."""
         thread_id = thread_id or uuid.uuid4().hex[:12]
         config = self.config(thread_id)
@@ -286,34 +324,61 @@ class AgentService:
                 yield {"event": "done", "thread_id": thread_id, "resumed": True, "already_finished": True,
                        "answer": snapshot.values.get("answer")}
                 return
-            inputs = None
+            # paused for a person's decision: continue; the approval node reads the decision from the control store
+            inputs = Command(resume={"continue": True}) if getattr(snapshot, "interrupts", ()) else None
         else:
             if snapshot.values:
                 raise ThreadError(f"Thread ID '{thread_id}' is already used; resume it or start a new one.")
+            if self.ctx.guard is not None:  # refused before planning or any model call
+                verdict = self.ctx.guard.check_input(question or "")
+                if not verdict.allowed:
+                    findings = [f.dict() for f in verdict.findings]
+                    yield {"event": "guard", "stage": "input", "blocked": True, "findings": findings}
+                    yield {"event": "done", "thread_id": None, "resumed": False, "blocked": True,
+                           "message": verdict.message, "answer": None, "next": []}
+                    return
             try:
                 self.ctx.settings.sources_for(systems)
             except KeyError as exc:
                 raise ThreadError(str(exc.args[0])) from exc
             inputs = {"question": question, "systems": systems or None, "allow_actions": bool(allow_actions),
-                      "thread_id": thread_id}
+                      "thread_id": thread_id, "requested_by": user.username if user else None,
+                      "background": background}
+            if user is not None:  # the data-access hook and separation of duties need to know who started it
+                self.ctx.control.record_run(thread_id, user.username, user.roles)
         yield {"event": "start", "thread_id": thread_id, "resumed": resume,
                "next": list(snapshot.next) if resume else ["plan"]}
         async for mode, data in self.graph.astream(inputs, config, stream_mode=["custom", "updates"], durability="sync"):
             if mode == "custom":
                 yield data
             else:
-                for node in data:
-                    yield {"event": "node_done", "node": node}
+                for node, update in data.items():
+                    if node == "__interrupt__":  # paused: a person must approve, edit or reject
+                        for pause in update:
+                            yield {"event": "approval_required", **pause.value}
+                    else:
+                        yield {"event": "node_done", "node": node}
         final = await self.graph.aget_state(config)
-        yield {"event": "done", "thread_id": thread_id, "resumed": resume, "answer": final.values.get("answer")}
+        waiting = [i.value for i in getattr(final, "interrupts", ())]
+        yield {"event": "done", "thread_id": thread_id, "resumed": resume, "answer": final.values.get("answer"),
+               "waiting_for_approval": waiting[0] if waiting else None, "next": list(final.next)}
 
-    async def run(self, question: str, systems=None, allow_actions: bool = False, thread_id: str | None = None) -> dict:
-        events = [e async for e in self.stream(question, systems, allow_actions, thread_id)]
+    async def run(self, question: str, systems=None, allow_actions: bool = False, thread_id: str | None = None,
+                  user=None) -> dict:
+        events = [e async for e in self.stream(question, systems, allow_actions, thread_id, user=user)]
         return await self.values(events[-1]["thread_id"])
 
     async def resume(self, thread_id: str) -> dict:
         [e async for e in self.stream(thread_id=thread_id, resume=True)]
         return await self.values(thread_id)
+
+    async def forget_runs(self, username: str) -> int:
+        """Delete the saved state of every run the user started ("forget me")."""
+        threads = self.ctx.control.threads_of(username)
+        for thread in threads:
+            await self.graph.checkpointer.adelete_thread(thread)
+        self.ctx.control.forget_runs(username)
+        return len(threads)
 
     async def values(self, thread_id: str) -> dict:
         snap = await self.graph.aget_state(self.config(thread_id))

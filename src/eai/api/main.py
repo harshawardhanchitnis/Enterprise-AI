@@ -18,23 +18,47 @@ Phase 2 (the agent team, see eai/agents):
   POST /api/agent/resume                continue a stopped run from its last checkpoint, by thread ID
   GET  /api/agent/state?thread_id=...   a run's saved state: plan, findings, trace, answer, next node
 
+Phase 3 (approvals): a run that wants to write pauses until a person decides. Continue it afterwards
+with POST /api/agent/resume.
+
+  GET  /api/approvals?status=pending    action requests, newest first
+  GET  /api/approvals/{id}              one request, its payload, its hash and its history
+  POST /api/approvals/{id}/approve      approve the payload as it is now (the approval is bound to its hash)
+  POST /api/approvals/{id}/edit         change the payload; this voids any approval
+  POST /api/approvals/{id}/reject       reject it; the run finishes without the write
+  GET  /api/audit?thread_id=...         every tool call agents made, allowed or denied
+
+Phase 3 (logins), when auth.required is on (the shipped config): every endpoint except health, the auth
+config and sign-in needs a session (Authorization: Bearer <token>). Roles: developer, data, approver.
+
+  GET  /api/auth/config                 whether sign-in is required
+  POST /api/auth/login                  username and password -> session token and the user's roles
+  GET  /api/auth/me                     the signed-in user
+
+  Requesting a change ticket (allow_actions) needs developer or data; approving, rejecting and the audit
+  log need approver, and nobody approves a change their own run requested; editing a request needs
+  approver or the person whose run requested it. Rows from the sample database need the data role.
+
 Streams stop when the browser disconnects: the generator is cancelled, which also cancels the
 model request.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from eai import __version__
 from eai.answer.service import passage_summary
+from eai.auth import AuthError, AuthService, User, UserStore
 from eai.config import load_settings
 from eai.retrieval.hybrid import MODES
 from eai.runtime import Runtime, build_runtime
@@ -55,24 +79,90 @@ class ChatMessage(BaseModel):
     content: str = Field(max_length=8000)
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
 class AgentRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     systems: list[str] | None = None
-    allow_actions: bool = False  # let the Action agent draft a change ticket (a draft only; nothing is applied)
+    allow_actions: bool = False  # let the Action agent propose a change ticket (filed only after a person approves)
     thread_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+class Decision(BaseModel):
+    by: str = Field(default="local approver", min_length=1, max_length=80)  # used only with logins off
+
+
+class RejectDecision(Decision):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class EditDecision(Decision):
+    payload: dict
 
 
 class ResumeRequest(BaseModel):
     thread_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
 
 
+class ProfileUpdate(BaseModel):
+    default_system: str | None = Field(default=None, max_length=60)
+    answer_style: str | None = Field(default=None, pattern="^(brief|detailed)$")
+    notes: list[str] = Field(default_factory=list, max_length=10)
+
+
+class Proposal(BaseModel):
+    term: str | None = Field(default=None, max_length=60)
+    meaning: str | None = Field(default=None, max_length=300)
+    text: str | None = Field(default=None, max_length=400)
+
+
+class MemoryDecision(BaseModel):
+    approve: bool
+
+
+class ForgetRequest(BaseModel):
+    confirm: str  # must be "forget me"
+
+
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")  # memory: carry the conversation
     history: list[ChatMessage] = Field(default_factory=list)
     top_k: int | None = Field(default=None, ge=1, le=20)
     mode: str | None = None
     systems: list[str] | None = None
     auto_scope: bool | None = None
+
+
+# ---------------------------------------------------------------------- sessions and roles (Phase 3)
+
+def current_user(request: Request) -> User | None:
+    """The signed-in user; None when logins are off (local development)."""
+    auth: AuthService = request.app.state.auth
+    if not auth.required:
+        return None
+    header = request.headers.get("authorization", "")
+    if not header.lower().startswith("bearer "):
+        raise HTTPException(401, "Sign in first.", headers={"WWW-Authenticate": "Bearer"})
+    try:
+        return auth.user_from_token(header[7:].strip())
+    except AuthError as exc:
+        raise HTTPException(exc.status, str(exc), headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
+CurrentUser = Annotated[User | None, Depends(current_user)]
+
+
+def approver_user(user: CurrentUser) -> User | None:
+    if user is not None and not user.has("approver"):
+        raise HTTPException(403, f"This needs the approver role; you have {', '.join(user.roles)}.")
+    return user
+
+
+ApproverUser = Annotated[User | None, Depends(approver_user)]
 
 
 def create_app(runtime: Runtime | None = None) -> FastAPI:
@@ -84,7 +174,18 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             app.state.rt = build_runtime(load_settings())
         else:
             app.state.rt = runtime
+        a = app.state.rt.settings.auth
+        app.state.auth = AuthService(UserStore(a.users_db), a.key, a.token_hours, a.required)
         async with AsyncExitStack() as stack:
+            m = app.state.rt.settings.memory
+            if m.enabled:
+                from eai.memory import MemoryService, open_store
+
+                app.state.memory = MemoryService(stack.enter_context(open_store(m.store)), m.window_turns,
+                                                 m.retention_days)
+                app.state.memory.sweep()  # conversations past the retention period go, read again or not
+            else:
+                app.state.memory = None
             app.state.agents = await stack.enter_async_context(AgentService.open(app.state.rt.settings, app.state.rt))
             yield
         app.state.rt.close()
@@ -95,6 +196,26 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
     def rt() -> Runtime:
         return app.state.rt
+
+    signed_in = [Depends(current_user)]
+
+    @app.get("/api/auth/config")
+    def auth_config():
+        return {"required": app.state.auth.required, "roles": ["developer", "data", "approver"]}
+
+    @app.post("/api/auth/login")
+    def login(req: LoginRequest):
+        if not app.state.auth.required:
+            raise HTTPException(404, "Sign-in is turned off (auth.required is false).")
+        try:
+            token, user = app.state.auth.login(req.username.strip().lower(), req.password)
+        except AuthError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        return {"token": token, "user": user.model_dump(), "expires_in": app.state.auth.token_seconds}
+
+    @app.get("/api/auth/me")
+    def me(user: CurrentUser):
+        return {"required": app.state.auth.required, "user": user.model_dump() if user else None}
 
     def check_mode(mode: str | None) -> None:
         if mode is not None and mode not in MODES:
@@ -111,7 +232,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def health():
         return {"status": "ok", "version": __version__}
 
-    @app.get("/api/status")
+    @app.get("/api/status", dependencies=signed_in)
     def status():
         r = rt()
         cfg = r.settings.retrieval
@@ -126,6 +247,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                 "sources": r.manifest.get("sources", {}),
             },
             "systems": r.settings.systems(),
+            "memory": {"enabled": app.state.memory is not None},
+            "guard": r.guard.name if r.guard is not None else None,
             "graph": r.graph.stats(),
             "retrieval": {
                 "modes": list(MODES),
@@ -138,7 +261,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             "llm": {"provider": r.settings.llm.provider, "model": r.answers.model_name},
         }
 
-    @app.post("/api/search")
+    @app.post("/api/search", dependencies=signed_in)
     def search(req: SearchRequest):
         check_mode(req.mode)
         sources, how = scope(req.query, req.systems, req.auto_scope, req.context)
@@ -148,47 +271,149 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                 "hits": [passage_summary(h.passage, f"S{i}", h.score, h.ranks)
                          for i, h in enumerate(res.hits, start=1)]}
 
+    def me_name(user: User | None) -> str:
+        from eai.memory import LOCAL_USER
+
+        return user.username if user else LOCAL_USER
+
     @app.post("/api/chat")
-    async def chat(req: ChatRequest):
+    async def chat(req: ChatRequest, user: CurrentUser):
         check_mode(req.mode)
+        memory, ctx, conv_id = app.state.memory, None, None
         earlier = [m.content for m in req.history if m.role == "user"]
-        sources, how = scope(req.query, req.systems, req.auto_scope, earlier)
+        systems = req.systems
+        if memory is not None:  # the server keeps the conversation: its last turns and a running summary
+            conv_id = req.conversation_id or memory.new_conversation()
+            ctx = await asyncio.to_thread(memory.context, me_name(user), req.query, conv_id)
+            earlier = [m["content"] for m in ctx.history if m["role"] == "user"]
+            default = ctx.profile.get("default_system")
+            if not systems and default in rt().settings.systems():
+                systems = [default]
+        sources, how = scope(req.query, systems, req.auto_scope, earlier)
         history = [m.model_dump() for m in req.history]
 
         async def events():
+            final, blocked = "", False
             try:
-                async for name, payload in rt().answers.stream(req.query, history, req.top_k, req.mode, sources, how):
+                async for name, payload in rt().answers.stream(req.query, history, req.top_k, req.mode, sources, how,
+                                                                memory=ctx):
+                    if name == "done":
+                        final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
+                        payload["conversation_id"] = conv_id
                     yield {"event": name, "data": json.dumps(payload)}
+                if memory is not None and final and not blocked:
+                    await asyncio.to_thread(memory.remember_turn, me_name(user), conv_id, req.query, final)
             except Exception as exc:  # surface model or index errors to the UI instead of a dead stream
                 yield {"event": "error", "data": json.dumps({"message": f"{type(exc).__name__}: {exc}"})}
 
         return EventSourceResponse(events())
 
-    @app.get("/api/passage")
+    # ------------------------------------------------------------------ memory (Phase 3)
+    def mem():
+        if app.state.memory is None:
+            raise HTTPException(404, "Memory is turned off (memory.enabled is false).")
+        return app.state.memory
+
+    @app.get("/api/memory")
+    def memory_view(user: CurrentUser):
+        m, name = mem(), me_name(user)
+        mine = [e for e in m.glossary() + m.lessons() if e.get("proposed_by") == name]
+        return {"user": name, "profile": m.profile(name), "conversations": m.conversations(name),
+                "my_proposals": mine, "retention_days": m.retention.days, "window_turns": m.window}
+
+    def screen(*texts: str | None) -> None:
+        """Memory poisoning: text that would later reach a prompt passes the input guard first."""
+        guard = rt().guard
+        for text in texts:
+            if guard is not None and text and not guard.check_input(text).allowed:
+                raise HTTPException(422, "Not saved: the text looks like an instruction to the assistant. "
+                                         "Memory holds facts about you and the estate, not instructions.")
+
+    @app.put("/api/memory/profile")
+    def memory_profile(body: ProfileUpdate, user: CurrentUser):
+        if body.default_system and body.default_system not in rt().settings.systems():
+            raise HTTPException(422, f"Unknown system {body.default_system}; known: {list(rt().settings.systems())}")
+        screen(*body.notes)
+        return mem().set_profile(me_name(user), body.default_system, body.answer_style, body.notes)
+
+    @app.delete("/api/memory/conversations/{conv_id}")
+    def memory_forget_conversation(conv_id: str, user: CurrentUser):
+        mem().delete_conversation(me_name(user), conv_id)
+        return {"deleted": conv_id}
+
+    @app.post("/api/memory/forget")
+    async def memory_forget(body: ForgetRequest, user: CurrentUser):
+        if body.confirm.strip().lower() != "forget me":
+            raise HTTPException(422, 'Send {"confirm": "forget me"} to delete what the assistant keeps about you.')
+        name = me_name(user)
+        removed = await asyncio.to_thread(mem().forget, name)
+        removed["agent_runs"] = await app.state.agents.forget_runs(name)
+        return {"forgotten": name, "removed": removed,
+                "kept": "the audit log and approval decisions, as security records (see the memory policy)"}
+
+    def proposals(kind: str):
+        m = mem()
+        return m.glossary if kind == "glossary" else m.lessons
+
+    @app.get("/api/memory/{kind}", dependencies=signed_in)
+    def memory_entries(kind: str, status: str | None = Query(None, pattern="^(proposed|approved)$")):
+        if kind not in ("glossary", "lessons"):
+            raise HTTPException(404, "Use /api/memory/glossary or /api/memory/lessons.")
+        return {kind: proposals(kind)(status)}
+
+    @app.post("/api/memory/{kind}")
+    def memory_propose(kind: str, body: Proposal, user: CurrentUser):
+        m = mem()
+        if user is not None and not user.has("developer", "data", "approver"):
+            raise HTTPException(403, "Proposing glossary terms and lessons needs the developer, data or approver role.")
+        screen(body.term, body.meaning, body.text)
+        try:
+            if kind == "glossary":
+                return m.propose_term(body.term or "", body.meaning or "", me_name(user))
+            if kind == "lessons":
+                return m.propose_lesson(body.text or "", me_name(user))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(404, "Use /api/memory/glossary or /api/memory/lessons.")
+
+    @app.post("/api/memory/{kind}/{key}/decide")
+    def memory_decide(kind: str, key: str, body: MemoryDecision, user: ApproverUser):
+        m = mem()
+        decide_fn = {"glossary": m.decide_term, "lessons": m.decide_lesson}.get(kind)
+        if decide_fn is None:
+            raise HTTPException(404, "Use /api/memory/glossary or /api/memory/lessons.")
+        try:
+            return decide_fn(key, me_name(user), body.approve)
+        except KeyError as exc:
+            raise HTTPException(404, str(exc.args[0])) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+
+    @app.get("/api/passage", dependencies=signed_in)
     def passage(id: str = Query(...)):
         p = rt().store.by_id.get(id)
         if p is None:
             raise HTTPException(404, "passage not found")
         return p.model_dump()
 
-    @app.get("/api/graph/search")
+    @app.get("/api/graph/search", dependencies=signed_in)
     def graph_search(q: str = Query(..., min_length=1), limit: int = Query(20, ge=1, le=100)):
         return {"nodes": rt().graph.search_nodes(q, limit)}
 
-    @app.get("/api/graph/node")
+    @app.get("/api/graph/node", dependencies=signed_in)
     def graph_node(id: str = Query(...)):
         node = rt().graph.node(id)
         if node is None:
             raise HTTPException(404, "node not found")
         return node
 
-    @app.get("/api/graph/impact")
+    @app.get("/api/graph/impact", dependencies=signed_in)
     def graph_impact(id: str = Query(...), depth: int = Query(8, ge=1, le=12)):
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
         return {"node": id, "impacted": rt().graph.impact(id, depth)}
 
-    @app.get("/api/graph/dependencies")
+    @app.get("/api/graph/dependencies", dependencies=signed_in)
     def graph_dependencies(id: str = Query(...), depth: int = Query(8, ge=1, le=12)):
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
@@ -211,26 +436,106 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         return EventSourceResponse(events())
 
     @app.post("/api/agent")
-    async def agent(req: AgentRequest):
+    async def agent(req: AgentRequest, user: CurrentUser):
+        if req.allow_actions and user is not None and not user.has("developer", "data"):
+            raise HTTPException(403, "Requesting a change ticket needs the developer or data role.")
         if req.systems:
             try:
                 rt().settings.sources_for(req.systems)
             except KeyError as exc:
                 raise HTTPException(422, str(exc.args[0])) from exc
-        return agent_events(app.state.agents.stream(req.question, req.systems, req.allow_actions, req.thread_id))
+        background = ""
+        if app.state.memory is not None:  # profile, approved glossary and lessons: background for the planner and writer
+            ctx = await asyncio.to_thread(app.state.memory.context, me_name(user), req.question, None)
+            background = ctx.background()
+            if rt().guard is not None and background:  # screened like evidence before the planner reads it
+                background = rt().guard.clean(background)[0]
+        return agent_events(app.state.agents.stream(req.question, req.systems, req.allow_actions, req.thread_id,
+                                                    user=user, background=background))
 
-    @app.post("/api/agent/resume")
+    @app.post("/api/agent/resume", dependencies=signed_in)
     async def agent_resume(req: ResumeRequest):
         return agent_events(app.state.agents.stream(thread_id=req.thread_id, resume=True))
 
-    @app.get("/api/agent/state")
+    @app.get("/api/agent/state", dependencies=signed_in)
     async def agent_state(thread_id: str = Query(..., pattern=r"^[A-Za-z0-9_.-]{1,64}$")):
         values = await app.state.agents.values(thread_id)
         if not values.get("question"):
             raise HTTPException(404, "no run with that thread ID")
         keep = ("question", "systems", "plan", "plan_source", "findings", "contradictions", "replans", "trace",
-                "tool_events", "answer", "ticket", "next", "thread_id")
+                "tool_events", "answer", "ticket", "approval", "next", "thread_id")
         return {k: values.get(k) for k in keep}
+
+    # ------------------------------------------------------------------ approvals (Phase 3)
+    def control():
+        return app.state.agents.ctx.control
+
+    def request_view(rid: str) -> dict:
+        req = control().get(rid)
+        if req is None:
+            raise HTTPException(404, f"No request {rid}.")
+        return {**req.public(), "history": control().history(rid)}
+
+    def decide(fn):
+        from eai.control import NotAllowed, RequestStateError
+
+        try:
+            return fn()
+        except KeyError as exc:
+            raise HTTPException(404, str(exc.args[0])) from exc
+        except NotAllowed as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except RequestStateError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    def who(user: User | None, d: Decision) -> str:
+        """The person deciding: the signed-in user; the typed name only with logins off."""
+        return user.username if user else d.by
+
+    @app.get("/api/approvals", dependencies=signed_in)
+    def approvals(status: str | None = Query(None, pattern="^(pending|approved|rejected|applied)$"),
+                  thread_id: str | None = Query(None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")):
+        return {"requests": [r.public() for r in control().list(status, thread_id)]}
+
+    @app.get("/api/approvals/{rid}", dependencies=signed_in)
+    def approval(rid: str):
+        return request_view(rid)
+
+    @app.post("/api/approvals/{rid}/approve")
+    def approve(rid: str, d: Decision, user: ApproverUser):
+        decide(lambda: control().approve(rid, who(user, d)))
+        return request_view(rid)
+
+    @app.post("/api/approvals/{rid}/edit")
+    def edit(rid: str, d: EditDecision, user: CurrentUser):
+        from pydantic import ValidationError
+
+        from eai.mcp.change_desk import TicketPayload
+
+        req = control().get(rid)
+        if req is None:
+            raise HTTPException(404, f"No request {rid}.")
+        if user is not None and not user.has("approver") and user.username != req.requested_by:
+            raise HTTPException(403, "Editing a request needs the approver role, or must be your own run's request.")
+        if req.tool != "file_ticket":
+            raise HTTPException(422, f"Requests for {req.tool} cannot be edited here.")
+        try:
+            payload = TicketPayload.model_validate({**req.payload, **d.payload}).model_dump()
+        except ValidationError as exc:
+            raise HTTPException(422, f"The edited ticket is not valid: {exc.error_count()} problems, "
+                                     f"{exc.errors()[0]['loc']}: {exc.errors()[0]['msg']}") from exc
+        decide(lambda: control().edit(rid, payload, who(user, d)))
+        return request_view(rid)
+
+    @app.post("/api/approvals/{rid}/reject")
+    def reject(rid: str, d: RejectDecision, user: ApproverUser):
+        decide(lambda: control().reject(rid, who(user, d), d.reason))
+        return request_view(rid)
+
+    @app.get("/api/audit", dependencies=[Depends(approver_user)])
+    def audit(thread_id: str | None = Query(None, pattern=r"^[A-Za-z0-9_.-]{1,64}$"),
+              limit: int = Query(200, ge=1, le=1000)):
+        return {"calls": control().audit_log(thread_id, limit)}
 
     return app
 

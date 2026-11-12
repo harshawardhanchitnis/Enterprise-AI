@@ -103,7 +103,7 @@ def test_every_tool_publishes_schemas_and_only_change_desk_writes(servers):
         listed = asyncio.run(tools(servers[0][name]))
         assert listed and all(t.output_schema and t.input_schema for t in listed), name
         writers = {t.name for t in listed if not t.annotations.read_only_hint}
-        assert writers == ({"draft_ticket"} if name == "change-desk" else set()), name
+        assert writers == ({"file_ticket"} if name == "change-desk" else set()), name
 
 
 def test_knowledge_search_tools(servers):
@@ -145,28 +145,42 @@ def test_data_sandbox_tools(servers):
     assert error_of(call(srv, "describe_table", {"name": "secrets"}))["code"] == "not_found"
 
 
-def test_change_desk_drafts_only_and_is_idempotent(servers, tmp_path):
+def test_change_desk_files_only_with_an_approval_for_that_exact_payload(servers, tmp_path):
+    from eai.control.approvals import ApprovalSigner, payload_hash
+    from eai.mcp.change_desk import TicketPayload
+
     srv, rt = servers[0]["change-desk"], servers[1]
+    signer = ApprovalSigner.from_key_file(rt.settings.agents.approval_key)
     pid = rt.store.passages[0].id
-    args = {"title": "Mask customer phone numbers", "summary": "Mask customers.phone in the reporting view, "
-            "which shares it with the BI report.", "priority": "high", "affected": ["data:column:customers.phone"],
-            "evidence": [pid], "idempotency_key": "thread-1:step-3"}
-    first = call(srv, "draft_ticket", args).structured_content
-    again = call(srv, "draft_ticket", args).structured_content  # a resumed workflow repeats the call
-    assert first["status"] == "draft" and first["id"] == again["id"] and first["created_by"] == "action-agent"
+    payload = TicketPayload(title="Mask customer phone numbers", summary="Mask customers.phone in the reporting "
+                            "view, which shares it with the BI report.", priority="high",
+                            affected=["data:column:customers.phone"], evidence=[pid]).model_dump()
+    token = signer.sign(payload_hash(payload), "Asha (approver)", "APR-0001")
+    args = {**payload, "approval": token, "idempotency_key": "thread-1:APR-0001"}
+
+    assert error_of(call(srv, "file_ticket", {**args, "approval": "x.y"}))["code"] == "approval_invalid"
+    forged = ApprovalSigner(b"someone-elses-key-0123456789").sign(payload_hash(payload), "agent", "APR-0001")
+    assert error_of(call(srv, "file_ticket", {**args, "approval": forged}))["code"] == "approval_invalid"
+    edited = {**args, "priority": "low"}  # changed after approval: the hash differs, so the approval is void
+    assert error_of(call(srv, "file_ticket", edited))["code"] == "approval_mismatch"
+    assert call(srv, "list_tickets").structured_content["result"] == []  # nothing was filed
+
+    first = call(srv, "file_ticket", args).structured_content
+    again = call(srv, "file_ticket", args).structured_content  # a resumed workflow repeats the call
+    assert first["status"] == "open" and first["id"] == again["id"] and first["approved_by"] == "Asha (approver)"
+    assert first["approval_hash"] == payload_hash(payload) and first["created_by"] == "action-agent"
     assert [t["id"] for t in call(srv, "list_tickets").structured_content["result"]] == [first["id"]]
-    assert call(srv, "get_ticket", {"id": first["id"]}).structured_content["title"] == args["title"]
+    assert call(srv, "get_ticket", {"id": first["id"]}).structured_content["title"] == payload["title"]
     assert error_of(call(srv, "get_ticket", {"id": "CHG-9999"}))["code"] == "not_found"
-    assert error_of(call(srv, "draft_ticket", {**args, "idempotency_key": None, "evidence": ["made-up"]}))["code"] \
-        == "unknown_evidence"
-    assert error_of(call(srv, "draft_ticket", {**args, "idempotency_key": None, "affected": ["data:table:nope"]}))["code"] \
-        == "unknown_node"
-    # Nothing can approve, change or delete a ticket: the tracker has no such tools.
-    assert {"approve_ticket", "update_ticket", "delete_ticket"}.isdisjoint(
+    bad = {**payload, "evidence": ["made-up"]}
+    assert error_of(call(srv, "file_ticket", {**bad, "approval": signer.sign(payload_hash(bad), "A", "APR-2")}))[
+        "code"] == "unknown_evidence"
+    # Nothing can approve, edit, close or delete a ticket: the tracker has no such tools.
+    assert {"approve_ticket", "update_ticket", "delete_ticket", "close_ticket"}.isdisjoint(
         {t.name for t in asyncio.run(_list(srv))})
     # Without index checks (an IDE using the server alone) it still refuses a ticket with no evidence.
-    bare = build_change_desk(ChangeDesk(tmp_path / "desk.db"))
-    assert call(bare, "draft_ticket", {**args, "evidence": []}).is_error
+    bare = build_change_desk(ChangeDesk(tmp_path / "desk.db"), signer)
+    assert call(bare, "file_ticket", {**args, "evidence": []}).is_error
 
 
 async def _list(server):

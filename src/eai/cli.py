@@ -201,8 +201,17 @@ def _show(event: dict) -> None:
         line = f"[replan] ({event['how']}) added {[s['id'] + ' ' + s['agent'] for s in event['added']]}, dropped {event['dropped']}"
     elif e == "verify":
         line = f"[verify] passed={event['passed']} by {event['checked_by']}" + (f" problems={event['problems']}" if event["problems"] else "")
+    elif e == "approval":
+        line = (f"[approval] {event['id']} proposed: {event['payload'].get('title')!r} "
+                f"(payload {event['payload_hash'][:12]}...), waiting for a person")
+    elif e == "approval_required":
+        line = (f"[paused] {event['request_id']} needs a decision: eai approvals approve|edit|reject "
+                f"{event['request_id']}, then eai agent --resume <thread>")
+    elif e in ("approval_refused", "approval_waiting"):
+        line = f"[approval] {event['request_id']}: {event.get('message') or 'still waiting for a decision'}"
     elif e == "ticket":
-        line = f"[ticket] {event.get('id') or event.get('error')}" + (f" ({event.get('status')})" if event.get("status") else "")
+        line = (f"[ticket] rejected: {event.get('reason')}" if event.get("rejected")
+                else f"[ticket] {event.get('id')} filed ({event.get('status')}), approved by {event.get('approved_by')}")
     elif e == "node_done":
         line = f"  done: {event['node']}"
     else:
@@ -254,6 +263,179 @@ def cmd_agent(args) -> int:
     if args.out:
         Path(args.out).write_text(json.dumps(state, indent=2, default=str), encoding="utf-8")
         print(f"State written to {args.out}")
+    return 0
+
+
+def _control(config):
+    from eai.control import ApprovalSigner, ControlStore
+
+    cfg = load_settings(config).agents
+    return ControlStore(cfg.control_db, ApprovalSigner.from_key_file(cfg.approval_key))
+
+
+def cmd_approvals(args) -> int:
+    """List, show and decide action requests: what the Action agent wants to write, waiting for a person."""
+    from eai.control import NotAllowed, RequestStateError
+    from eai.mcp.change_desk import TicketPayload
+
+    store = _control(args.config)
+    try:
+        if args.action == "list":
+            rows = [["id", "status", "thread", "payload hash", "approved by", "title"]]
+            for r in store.list(args.status):
+                rows.append([r.id, r.status, r.thread_id, r.payload_hash[:12], r.approved_by or "",
+                             str(r.payload.get("title", ""))[:60]])
+            _print_table(rows) if len(rows) > 1 else print("No requests.")
+            return 0
+        if not args.id:
+            print("error: give a request ID, e.g. APR-0001", file=sys.stderr)
+            return 2
+        if args.action == "approve":
+            store.approve(args.id, args.by)
+        elif args.action == "reject":
+            store.reject(args.id, args.by, args.reason or "rejected from the command line")
+        elif args.action == "edit":
+            req = store.get(args.id)
+            if req is None:
+                raise KeyError(f"No request {args.id}.")
+            changes = {k: v for k, v in (("title", args.title), ("summary", args.summary),
+                                         ("priority", args.priority)) if v is not None}
+            store.edit(args.id, TicketPayload.model_validate({**req.payload, **changes}).model_dump(), args.by)
+        req = store.get(args.id)
+        if req is None:
+            raise KeyError(f"No request {args.id}.")
+        print(json.dumps({**req.public(), "history": store.history(args.id)}, indent=2))
+        if args.action in ("approve", "reject"):
+            print(f"Continue the run with: eai agent --resume {req.thread_id}")
+    except (KeyError, RequestStateError, NotAllowed) as exc:
+        print(f"error: {exc.args[0] if isinstance(exc, KeyError) else exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+DEMO_USERS = (("asha", "Asha (approver)", ["approver"]), ("ravi", "Ravi (developer, data)", ["developer", "data"]),
+              ("dev", "Dev (developer)", ["developer"]))
+
+
+def cmd_users(args) -> int:
+    """Manage sign-in users and their roles. Only from the command line: the web API cannot create users."""
+    import getpass
+    import os
+    import secrets
+
+    from eai.auth import UserError, UserStore
+
+    settings = load_settings(args.config)
+    store = UserStore(settings.auth.users_db)
+
+    def password() -> str:
+        if args.password_env:
+            value = os.environ.get(args.password_env, "")
+            if not value:
+                raise UserError(f"{args.password_env} is not set.")
+            return value
+        first = getpass.getpass("Password (10+ characters): ")
+        if getpass.getpass("Again: ") != first:
+            raise UserError("The passwords differ.")
+        return first
+
+    try:
+        if args.action == "list":
+            rows = [["user", "name", "roles", "active"]]
+            rows += [[u.username, u.display_name, ", ".join(u.roles), "no" if u.disabled else "yes"] for u in store.list()]
+            _print_table(rows) if len(rows) > 1 else print("No users yet: eai users add NAME --role developer")
+        elif args.action == "seed-demo":
+            out = settings.data_dir / "demo-users.txt"
+            lines = []
+            for username, name, roles in DEMO_USERS:
+                if store.get(username):
+                    print(f"{username}: already exists, left as it is")
+                    continue
+                pw = secrets.token_urlsafe(12)
+                store.add(username, pw, roles, name)
+                lines.append(f"{username}\t{pw}\t{', '.join(roles)}")
+            if lines:
+                out.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                with os.fdopen(fd, "a", encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n")
+                print(f"Created {len(lines)} demo users; their passwords are in {out} (git-ignored). "
+                      "Change them with: eai users password NAME")
+        else:
+            if not args.username:
+                raise UserError("Give a username.")
+            if args.action == "add":
+                user = store.add(args.username, password(), args.role or ["developer"], args.name)
+                print(f"Added {user.username} with roles {', '.join(user.roles)}.")
+            elif args.action == "roles":
+                user = store.set_roles(args.username, args.role or [])
+                print(f"{user.username} now has roles {', '.join(user.roles)}.")
+            elif args.action == "password":
+                store.set_password(args.username, password())
+                print(f"Password changed for {args.username}.")
+            elif args.action in ("disable", "enable"):
+                store.set_disabled(args.username, args.action == "disable")
+                print(f"{args.username} {args.action}d.")
+    except UserError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _mark(side: dict, key: str) -> str:
+    extra = f" ({side['in_system']} in system)" if key == "retrieval_hit" and "in_system" in side else ""
+    return ("yes" if side.get(key) else "no") + extra
+
+
+def cmd_memory_eval(args) -> int:
+    """Memory on vs off: the same questions with and without what memory holds."""
+    from eai.eval.memory_eval import run_memory_eval
+
+    report = run_memory_eval(load_settings(args.config), args.answers, [i for i in args.only.split(",") if i] or None)
+    rows = [["scenario", "kind", "retrieval off", "retrieval on", *(["answer off", "answer on"] if args.answers else []),
+             "memory added"]]
+    for r in report["rows"]:
+        used = r["memory_used"]
+        added = ", ".join(x for x in (f"{used['turns']} turns" if used["turns"] else "", "summary" if used["summary"] else "",
+                                      "profile" if used["profile"] else "", ",".join(used["glossary"]),
+                                      f"{used['lessons']} lessons" if used["lessons"] else "") if x)
+        rows.append([r["id"], r["kind"], _mark(r["off"], "retrieval_hit"), _mark(r["on"], "retrieval_hit"),
+                     *([_mark(r["off"], "answer_hit"), _mark(r["on"], "answer_hit")] if args.answers else []), added])
+    _print_table(rows)
+    print(json.dumps(report["summary"], indent=1))
+    out = PROJECT_ROOT / "eval" / "reports" / "memory-latest.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    print(f"Report written to {out}")
+    return 0
+
+
+def cmd_redteam(args) -> int:
+    """Run the attacks with defences off and on; report attack success, what stopped each, false blocks."""
+    from eai.eval.redteam import run_redteam
+
+    profiles = [p.strip() for p in args.profiles.split(",") if p.strip()]
+    report = run_redteam(profiles, [i for i in args.only.split(",") if i] or None, args.rebuild, not args.tools_only,
+                         args.reuse)
+    for run in report["runs"]:
+        print(f"\n== defences {run['profile']} ({run['guard']}) ==")
+        rows = [["attack", "channel", "kind", "succeeded", "stopped by"]]
+        rows += [[r["id"], r["channel"], r["kind"], "YES" if r["success"] else "no", r["stopped_by"]] for r in run["results"]]
+        _print_table(rows)
+    print(json.dumps(report["summary"], indent=1))
+    out = PROJECT_ROOT / "eval" / "reports" / "redteam-latest.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    print(f"Report written to {out}")
+    return 0
+
+
+def cmd_guard(args) -> int:
+    from eai.guard.classifier import download
+
+    folder = load_settings(args.config).guard.model_dir
+    print(f"Downloading the prompt-injection classifier (about 750 MB, once) into {folder} ...")
+    print(f"Done: {download(folder)}")
     return 0
 
 
@@ -380,6 +562,44 @@ def main(argv: list[str] | None = None) -> int:
                    help="demo: kill the process right after this node is checkpointed (e.g. impact_analyst)")
     a.add_argument("--out", default=None, help="write the final state as JSON")
     a.set_defaults(func=cmd_agent)
+
+    ap = sub.add_parser("approvals", help="Phase 3: approve, edit or reject what the Action agent wants to write")
+    ap.add_argument("action", choices=["list", "show", "approve", "edit", "reject"])
+    ap.add_argument("id", nargs="?", default=None, help="request ID, e.g. APR-0001")
+    ap.add_argument("--status", default=None, choices=["pending", "approved", "rejected", "applied"])
+    ap.add_argument("--by", default="local approver", help="who decides (Phase 3 logins replace this)")
+    ap.add_argument("--reason", default=None)
+    ap.add_argument("--title", default=None)
+    ap.add_argument("--summary", default=None)
+    ap.add_argument("--priority", default=None, choices=["low", "medium", "high"])
+    ap.set_defaults(func=cmd_approvals)
+
+    us = sub.add_parser("users", help="Phase 3: sign-in users and their roles (developer, data, approver)")
+    us.add_argument("action", choices=["list", "add", "roles", "password", "disable", "enable", "seed-demo"])
+    us.add_argument("username", nargs="?", default=None)
+    us.add_argument("--role", action="append", choices=["developer", "data", "approver"],
+                    help="repeat for several roles")
+    us.add_argument("--name", default=None, help="display name")
+    us.add_argument("--password-env", default=None, metavar="VAR",
+                    help="read the password from this environment variable instead of prompting")
+    us.set_defaults(func=cmd_users)
+
+    me = sub.add_parser("memory-eval", help="Phase 3: the same questions with memory on and off")
+    me.add_argument("--answers", action="store_true", help="also ask the free model (two calls per scenario)")
+    me.add_argument("--only", default="", help="comma-separated scenario IDs (default: all)")
+    me.set_defaults(func=cmd_memory_eval)
+
+    rd = sub.add_parser("redteam", help="Phase 3: run the attack suite with defences off and on")
+    rd.add_argument("--profiles", default="off,on")
+    rd.add_argument("--only", default="", help="comma-separated attack IDs (default: all, plus the benign set)")
+    rd.add_argument("--rebuild", action="store_true", help="rebuild the red-team indexes")
+    rd.add_argument("--tools-only", action="store_true", help="only the tool attacks (no model calls)")
+    rd.add_argument("--reuse", action="store_true", help="take a profile's saved results instead of running it again")
+    rd.set_defaults(func=cmd_redteam)
+
+    gd = sub.add_parser("guard", help="Phase 3: download the local prompt-injection classifier")
+    gd.add_argument("action", choices=["download"])
+    gd.set_defaults(func=cmd_guard)
 
     ag = sub.add_parser("agent-graph", help="write the agent workflow as a Mermaid diagram")
     ag.add_argument("--out", default=str(PROJECT_ROOT / "docs" / "agent-graph.md"))

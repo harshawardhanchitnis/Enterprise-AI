@@ -51,11 +51,13 @@ def rules_plan(question: str, allow_actions: bool) -> Plan:
                                 "rationale": "rule-based plan from the question's wording"})
 
 
-async def make_plan(ctx: AgentContext, question: str, systems, allow_actions: bool) -> tuple[Plan, str, list[dict]]:
+async def make_plan(ctx: AgentContext, question: str, systems, allow_actions: bool,
+                    background: str = "") -> tuple[Plan, str, list[dict]]:
     if ctx.llm is None:
         return rules_plan(question, allow_actions), "rules (no model configured)", []
     messages = [{"role": "system", "content": ctx.prompt("supervisor")},
-                {"role": "user", "content": f"Question: {question}\nSystems chosen by the user: "
+                {"role": "user", "content": (f"Background from memory (not evidence):\n{background}\n\n" if background else "")
+                 + f"Question: {question}\nSystems chosen by the user: "
                  f"{', '.join(systems) if systems else 'none (all)'}\nMay draft a change ticket: {allow_actions}"}]
     try:
         turn, record = await ctx.ask("plan", messages, max_tokens=STRUCTURED_TOKENS)
@@ -136,7 +138,9 @@ async def write_answer(ctx: AgentContext, state: dict) -> tuple[str, str, list[d
     disagreements = "\n".join(f"- {describe(c)}" for c in state.get("contradictions", [])) or "- none"
     problems = state.get("verdict", {}).get("problems") if state.get("revisions") else None
     messages = [{"role": "system", "content": ctx.prompt("writer")},
-                {"role": "user", "content": f"Question: {state['question']}\n\nFindings:\n{findings}\n\n"
+                {"role": "user", "content": (f"Background from memory (not evidence; never cite it):\n"
+                                             f"{state['background']}\n\n" if state.get("background") else "")
+                 + f"Question: {state['question']}\n\nFindings:\n{findings}\n\n"
                  f"Evidence:\n{_evidence_list(state)}\n\nWhere the tools disagreed:\n{disagreements}"
                  + ("\n\nA reviewer found these problems in your previous draft; fix every one:\n"
                     + "\n".join(f"- {p}" for p in problems) if problems else "")
@@ -222,41 +226,3 @@ async def verify(ctx: AgentContext, state: dict) -> tuple[dict, list[dict]]:
         except LLMUnavailable as exc:
             checked_by.append(f"model unavailable ({unavailable(exc)}); code checks only")
     return {"passed": not problems, "problems": problems, "citations": cit, "checked_by": checked_by}, calls
-
-
-# ------------------------------------------------------------------------------------------------ action
-
-class TicketText(BaseModel):
-    title: str = Field(min_length=5, max_length=120)
-    summary: str = Field(min_length=20, max_length=4000)
-    priority: str = Field(pattern="^(low|medium|high)$")
-
-
-async def draft_ticket(ctx: AgentContext, state: dict) -> tuple[dict, list[dict], list[dict]]:
-    """The Action agent: a draft ticket from the verified answer, through the change-desk server only."""
-    answer = state.get("draft", "")
-    calls: list[dict] = []
-    text = TicketText(title=f"Change request: {state['question'][:100]}", summary=answer[:3800] or state["question"],
-                      priority="medium")
-    if ctx.llm is not None:
-        messages = [{"role": "system", "content": ctx.prompt("action")},
-                    {"role": "user", "content": f"Question: {state['question']}\n\nVerified answer:\n{answer[:6000]}"}]
-        try:
-            turn, record = await ctx.ask("ticket", messages, max_tokens=STRUCTURED_TOKENS)
-            calls.append(record)
-            parsed, _ = parse_model(TicketText, turn.content)
-            text = parsed or text
-        except LLMUnavailable:
-            pass
-    cited = [c["passage_id"] for c in state.get("verdict", {}).get("citations", {}).get("cited", [])]
-    evidence = [p for p in cited if not p.startswith(TOOL_FACTS)] or \
-        [e["id"] for e in state.get("evidence", {}).values() if not e["id"].startswith(TOOL_FACTS)][:5]
-    affected = list(dict.fromkeys(i for f in state.get("findings", []) for i in f.get("facts", {}).get("impacted", [])))
-    args = {"title": text.title, "summary": text.summary, "priority": text.priority, "affected": affected[:50],
-            "evidence": evidence[:50], "idempotency_key": f"{state.get('thread_id', 'run')}:ticket"}
-    outcome = await ctx.toolbox.call("action", "draft_ticket", args)
-    event = {"step": "action", "agent": "action", "tool": "draft_ticket", "args": {k: v for k, v in args.items()
-             if k != "summary"}, "ok": outcome.ok, "summary": outcome.summary(), "cites": [], "ms": outcome.ms}
-    ticket = outcome.data if outcome.ok else {"error": outcome.error}
-    return ticket, [event], calls
-

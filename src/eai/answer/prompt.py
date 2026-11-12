@@ -75,13 +75,17 @@ def evidence_block(handles: dict[str, Passage], budget_chars: int) -> str:
 
 
 def build_messages(template: PromptTemplate, question: str, handles: dict[str, Passage],
-                   history: list[dict] | None, context_window_tokens: int) -> list[dict]:
-    budget_chars = int(context_window_tokens * 3.5) - 6000  # leave room for system prompt and answer
+                   history: list[dict] | None, context_window_tokens: int, background: str = "") -> list[dict]:
+    """background: what memory knows (conversation summary, the user's profile, the approved glossary and
+    lessons), fenced and labelled as background: it may guide the answer but is never cited as evidence."""
+    budget_chars = int(context_window_tokens * 3.5) - 6000 - len(background)  # room for the prompt and answer
     messages = [{"role": "system", "content": template.system()}]
     for msg in (history or [])[-HISTORY_TURNS:]:
         if msg.get("role") in ("user", "assistant") and msg.get("content"):
             messages.append({"role": msg["role"], "content": msg["content"][:HISTORY_CHARS]})
-    user = f"{evidence_block(handles, max(budget_chars, 4000))}\n\nQuestion: {question}"
+    memory = (f"<background>\nFrom memory, not evidence: use it to understand the question, never cite it.\n"
+              f"{background}\n</background>\n\n") if background else ""
+    user = f"{memory}{evidence_block(handles, max(budget_chars, 4000))}\n\nQuestion: {question}"
     if template.reminder:
         user += f"\n\n{template.reminder}"
     messages.append({"role": "user", "content": user})

@@ -5,14 +5,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Answer } from "./Answer";
+import { ApprovalCard } from "./ApprovalCard";
 import {
   type AgentAnswer,
   type Contradiction,
   type Evidence,
   type Finding,
   type PlanStep,
+  type Rejection,
   type Ticket,
   type ToolEvent,
+  type User,
   fetchAgentState,
   resumeAgent,
   streamAgent,
@@ -68,7 +71,10 @@ interface Run {
   replans: Replan[];
   verifications: Verification[];
   answer?: AgentAnswer;
-  ticket?: Ticket | { error: unknown } | null;
+  ticket?: Ticket | Rejection | { error: unknown } | null;
+  approvalId?: string;
+  approvalVersion: number; // bumped on every approval event, so the card reloads the request
+  paused?: boolean;
   phase: string;
   running: boolean;
   next?: string[];
@@ -79,7 +85,7 @@ interface Run {
 
 const newRun = (question: string): Run => ({
   question, steps: [], contradictions: [], replans: [], verifications: [], phase: "Planning…", running: true,
-  startedAt: Date.now(),
+  startedAt: Date.now(), approvalVersion: 0,
 });
 
 function updateStep(run: Run, id: string, patch: (s: StepView) => Partial<StepView>): StepView[] {
@@ -131,12 +137,30 @@ function apply(run: Run, event: string, d: any): Run {
     case "verify":
       return { ...run, verifications: [...run.verifications, d],
                phase: d.passed ? "Verified" : d.revise ? "Sent back for one revision…" : "Not verified" };
+    case "approval":
+      return { ...run, approvalId: d.id, approvalVersion: run.approvalVersion + 1, phase: "Ticket proposed: waiting for a person" };
+    case "approval_required":
+      return { ...run, approvalId: d.request_id, paused: true, approvalVersion: run.approvalVersion + 1,
+               phase: "Paused: a person must approve, edit or reject the ticket" };
+    case "approval_waiting":
+      return { ...run, approvalVersion: run.approvalVersion + 1, phase: "Still waiting: the ticket is not approved" };
+    case "approval_refused":
+      return { ...run, approvalVersion: run.approvalVersion + 1, phase: `Approval refused: ${d.message ?? d.code}` };
     case "ticket":
-      return { ...run, ticket: d };
+      return { ...run, ticket: d, paused: false, approvalVersion: run.approvalVersion + 1 };
     case "answer":
       return { ...run, answer: d, ticket: d.ticket ?? run.ticket };
+    case "guard":
+      return d.blocked ? { ...run, phase: "Refused by the input guard" } : run;
     case "done":
-      return { ...run, running: false, answer: run.answer ?? d.answer ?? undefined, next: [],
+      if (d.blocked)
+        return { ...run, running: false, error: d.message, phase: "Refused by the input guard", next: [],
+                 seconds: (Date.now() - run.startedAt) / 1000 };
+      if (d.waiting_for_approval)
+        return { ...run, running: false, paused: true, next: d.next ?? ["await_approval"],
+                 phase: "Paused: a person must approve, edit or reject the ticket",
+                 seconds: (Date.now() - run.startedAt) / 1000 };
+      return { ...run, running: false, answer: run.answer ?? d.answer ?? undefined, next: [], paused: false,
                phase: d.already_finished ? "Already finished" : run.answer?.verified === false ? "Finished, not verified" : "Finished",
                seconds: (Date.now() - run.startedAt) / 1000 };
     case "error":
@@ -167,7 +191,9 @@ async function loadRun(threadId: string): Promise<Run> {
   return {
     threadId, question: s.question, steps, planSource: s.plan_source, contradictions: s.contradictions ?? [],
     replans, verifications: [], answer: s.answer ?? undefined, ticket: s.ticket, running: false, next,
-    phase: next.length ? `Stopped before ${next.join(", ")}: resume to continue`
+    approvalId: s.approval?.request_id, approvalVersion: 0, paused: next.includes("await_approval"),
+    phase: next.includes("await_approval") ? "Paused: a person must approve, edit or reject the ticket"
+      : next.length ? `Stopped before ${next.join(", ")}: resume to continue`
       : s.answer && !s.answer.verified ? "Finished, not verified" : "Finished",
     startedAt: Date.now(),
   };
@@ -181,7 +207,8 @@ function save(threadId?: string) {
   }
 }
 
-export function AgentView({ systems }: { systems: string[] }) {
+export function AgentView({ systems, user, authRequired }: { systems: string[]; user: User | null; authRequired: boolean }) {
+  const mayRequest = !authRequired || !!user?.roles.some((r) => r === "developer" || r === "data");
   const [run, setRun] = useState<Run | null>(null);
   const [input, setInput] = useState("");
   const [system, setSystem] = useState("");
@@ -230,7 +257,7 @@ export function AgentView({ systems }: { systems: string[] }) {
     setHighlight(null);
     setRun(newRun(q));
     follow((onEvent, signal) =>
-      streamAgent({ question: q, systems: system ? [system] : undefined, allow_actions: allowActions }, onEvent, signal));
+      streamAgent({ question: q, systems: system ? [system] : undefined, allow_actions: allowActions && mayRequest }, onEvent, signal));
   }
 
   function stop() {
@@ -301,6 +328,11 @@ export function AgentView({ systems }: { systems: string[] }) {
                                 {t.cites && t.cites.length > 0 && (
                                   <span className="cites">{t.cites.length} source{t.cites.length === 1 ? "" : "s"}</span>
                                 )}
+                                {t.guarded && t.guarded.length > 0 && (
+                                  <span className="guarded" title={t.guarded.map((g) => g.detail).join("\n")}>
+                                    guard removed {t.guarded.length}
+                                  </span>
+                                )}
                               </li>
                             ))}
                           </ul>
@@ -339,6 +371,15 @@ export function AgentView({ systems }: { systems: string[] }) {
                 </div>
               ))}
               {run.answer && <AnswerCard answer={run.answer} seconds={run.seconds} onCite={setHighlight} />}
+              {run.approvalId && (
+                <ApprovalCard
+                  user={authRequired ? user : null}
+                  requestId={run.approvalId}
+                  version={run.approvalVersion}
+                  canContinue={!run.running && (run.next ?? []).includes("await_approval")}
+                  onContinue={resume}
+                />
+              )}
               {run.ticket && <TicketCard ticket={run.ticket} />}
               {run.error && <p className="note error">{run.error}</p>}
             </>
@@ -364,9 +405,10 @@ export function AgentView({ systems }: { systems: string[] }) {
                   </select>
                 </label>
               )}
-              <label title="The Action agent may record a draft change ticket in the mock tracker. Nothing is applied.">
-                <input type="checkbox" checked={allowActions} onChange={(e) => setAllowActions(e.target.checked)} />
-                Allow a draft ticket
+              <label title="The Action agent may propose a change ticket. The run pauses until a person approves, edits or rejects it.">
+                <input type="checkbox" checked={allowActions && mayRequest} disabled={!mayRequest}
+                       onChange={(e) => setAllowActions(e.target.checked)} />
+                Allow a change ticket (needs approval){!mayRequest && " · needs the developer or data role"}
               </label>
             </div>
             <div className="composer-actions">
@@ -418,16 +460,24 @@ function AnswerCard({ answer, seconds, onCite }: { answer: AgentAnswer; seconds?
   );
 }
 
-function TicketCard({ ticket }: { ticket: Ticket | { error: unknown } }) {
-  if ("error" in ticket) return <p className="note error">The ticket was not drafted: {JSON.stringify(ticket.error)}</p>;
+function TicketCard({ ticket }: { ticket: Ticket | Rejection | { error: unknown } }) {
+  if ("error" in ticket) return <p className="note error">The ticket was not filed: {JSON.stringify(ticket.error)}</p>;
+  if ("rejected" in ticket)
+    return (
+      <div className="card warn-card">
+        <h3>No ticket: {ticket.request_id} was rejected</h3>
+        <p>{ticket.reason}</p>
+      </div>
+    );
   return (
     <div className="card ticket">
       <h3>
-        {ticket.id} <span className="badge">{ticket.status}</span> <span className="how">{ticket.priority} priority</span>
+        {ticket.id} <span className="badge ok">filed</span> <span className="how">{ticket.priority} priority</span>
       </h3>
       <p><b>{ticket.title}</b></p>
       <p className="hint">
-        A draft in the mock tracker: nothing is applied. {ticket.affected.length} affected objects, {ticket.evidence.length} cited passages.
+        Filed in the mock tracker after <b>{ticket.approved_by}</b> approved exactly this payload
+        ({ticket.approval_hash.slice(0, 12)}…). {ticket.affected.length} affected objects, {ticket.evidence.length} cited passages.
       </p>
     </div>
   );

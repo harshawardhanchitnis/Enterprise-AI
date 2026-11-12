@@ -23,6 +23,8 @@ class AgentState(TypedDict, total=False):
     systems: list[str] | None
     allow_actions: bool
     thread_id: str
+    requested_by: str | None  # the signed-in user who started the run (None: local, logins off)
+    background: str  # from memory: the user's profile, approved glossary and lessons (never evidence)
     # the plan: replaced on a replan; the next step is the first one still pending
     plan: list[dict]  # {"id", "agent", "goal", "status": pending | done | dropped}
     plan_source: str  # model | rules (and why)
@@ -40,6 +42,7 @@ class AgentState(TypedDict, total=False):
     revisions: int
     answer: dict
     ticket: dict | None
+    approval: dict  # {"request_id", "status"}: the action request waiting for (or past) a person's decision
     llm_calls: Annotated[list[dict], operator.add]
     trace: Annotated[list[dict], operator.add]  # one line per node, for the replan and resume demos
 

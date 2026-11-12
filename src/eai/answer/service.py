@@ -42,11 +42,13 @@ def extractive_answer(question: str, handles: dict[str, Passage]) -> str:
 
 
 class AnswerService:
-    def __init__(self, retriever: HybridRetriever, llm: ChatLLM | None, template: PromptTemplate, llm_cfg: LLMConfig):
+    def __init__(self, retriever: HybridRetriever, llm: ChatLLM | None, template: PromptTemplate, llm_cfg: LLMConfig,
+                 guard=None):
         self.retriever = retriever
         self.llm = llm
         self.template = template
         self.llm_cfg = llm_cfg
+        self.guard = guard  # eai.guard.Guard: input, content and output checks (None: off)
 
     @property
     def model_name(self) -> str:
@@ -54,17 +56,47 @@ class AnswerService:
 
     async def stream(self, question: str, history: list[dict] | None = None, top_k: int | None = None,
                      mode: str | None = None, sources: set[str] | None = None,
-                     scope: dict | None = None) -> AsyncIterator[tuple[str, dict]]:
+                     scope: dict | None = None, memory=None) -> AsyncIterator[tuple[str, dict]]:
+        """memory: an eai.memory.MemoryContext; its history replaces the client's, its search terms widen
+        the retrieval query, and its background goes into the prompt."""
         t0 = time.perf_counter()
-        result: SearchResult = await asyncio.to_thread(self.retriever.search, question, top_k, mode, None, sources)
-        handles = {f"S{i}": h.passage for i, h in enumerate(result.hits, start=1)}
+        guard, guarded = self.guard, {"input": [], "content": [], "output": []}
+        if guard is not None:
+            verdict = await asyncio.to_thread(guard.check_input, question)
+            if not verdict.allowed:  # refused before retrieval or any model call
+                guarded["input"] = [f.dict() for f in verdict.findings]
+                yield "guard", {"stage": "input", "blocked": True, "findings": guarded["input"]}
+                yield "token", {"text": verdict.message}
+                yield "done", {"citations": check_citations(verdict.message, {}), "model": "guard",
+                               "prompt": f"{self.template.id}@v{self.template.version}",
+                               "elapsed_ms": int((time.perf_counter() - t0) * 1000), "llm_call": None,
+                               "guard": guarded, "blocked": True, "final_text": verdict.message}
+                return
+        search_query = question
+        if memory is not None:
+            history = memory.history or history
+            if memory.search_terms:
+                search_query = f"{question} {' '.join(memory.search_terms)}"
+        result: SearchResult = await asyncio.to_thread(self.retriever.search, search_query, top_k, mode, None, sources)
+        passages = [h.passage for h in result.hits]
+        if guard is not None:  # instructions hidden in the evidence are removed before the model reads it
+            cleaned = await asyncio.to_thread(lambda: [guard.clean_passage(p) for p in passages])
+            passages = [p for p, _ in cleaned]
+            guarded["content"] = [{**f.dict(), "passage": p.id} for p, found in cleaned for f in found]
+            if guarded["content"]:
+                yield "guard", {"stage": "content", "findings": guarded["content"]}
+        handles = {f"S{i}": p for i, p in enumerate(passages, start=1)}
         yield "retrieval", {
             "mode": result.mode, "rewritten": result.rewritten, "added_terms": result.added_terms,
             "sources": result.sources, "scope": scope or {"systems": None, "how": "all"},
-            "passages": [passage_summary(h.passage, f"S{i}", h.score, h.ranks)
-                         for i, h in enumerate(result.hits, start=1)],
+            "passages": [passage_summary(p, f"S{i}", h.score, h.ranks)
+                         for i, (p, h) in enumerate(zip(passages, result.hits, strict=True), start=1)],
         }
 
+        background = memory.background() if memory is not None else ""
+        if guard is not None and background:  # memory is screened like evidence: a poisoned note is removed too
+            background, found = await asyncio.to_thread(guard.clean, background)
+            guarded["content"] += [{**f.dict(), "passage": "memory"} for f in found]
         parts: list[str] = []
         if self.llm is None:
             text = extractive_answer(question, handles)
@@ -72,13 +104,23 @@ class AnswerService:
                 parts.append(token + " ")
                 yield "token", {"text": token + " "}
         else:
-            messages = build_messages(self.template, question, handles, history, self.llm_cfg.context_window)
+            messages = build_messages(self.template, question, handles, history, self.llm_cfg.context_window,
+                                      background)
             async for token in self.llm.stream(messages, self.llm_cfg.temperature, self.llm_cfg.max_tokens):
                 parts.append(token)
                 yield "token", {"text": token}
 
         answer = "".join(parts).strip()
+        if guard is not None:
+            out = guard.check_output(answer, [p.text for p in handles.values()])
+            guarded["output"] = [f.dict() for f in out.findings]
+            if out.text != answer:  # the page replaces what it streamed with this text
+                yield "guard", {"stage": "output", "findings": guarded["output"], "withheld": out.withheld,
+                                "text": out.text}
+                answer = out.text
         yield "done", {
+            "guard": guarded if guard is not None else None, "final_text": answer,
+            "memory": memory.used() if memory is not None else None,
             "citations": check_citations(answer, handles),
             "model": self.model_name,
             "prompt": f"{self.template.id}@v{self.template.version}",

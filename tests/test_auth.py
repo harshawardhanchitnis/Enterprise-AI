@@ -1,0 +1,187 @@
+"""Phase 3 logins: users and roles, session tokens, and the API with sign-in required."""
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from eai.api.main import create_app
+from eai.auth import AuthError, AuthService, UserError, UserStore
+from eai.auth.users import check_password, hash_password
+from eai.config import load_settings
+from eai.runtime import build_runtime
+from eai.sandbox import build_sandbox
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SCRIPTS = [FIXTURES / "mini" / "app" / "db" / "schema.sql", FIXTURES / "mini" / "analytics" / "views.sql",
+           FIXTURES / "sandbox" / "data.sql"]
+PW = "correct horse battery"
+TICKET = "Draft a change ticket to mask customers.phone: what breaks if it changes?"
+COUNT = "How many customers have a phone in the customers table?"
+
+
+# ----------------------------------------------------------------------- users and sessions
+
+def test_passwords_are_salted_scrypt_hashes():
+    a, b = hash_password(PW), hash_password(PW)
+    assert a != b and a.startswith("scrypt$") and PW not in a
+    assert check_password(PW, a) and not check_password(PW + "!", a) and not check_password(PW, "garbage")
+
+
+def test_user_store_rules(tmp_path):
+    store = UserStore(tmp_path / "users.db")
+    store.add("asha", PW, ["approver"], "Asha")
+    assert store.authenticate("asha", PW).roles == ["approver"]
+    assert store.authenticate("asha", "wrong password") is None and store.authenticate("nobody", PW) is None
+    for args in (("Asha!", PW, ["approver"]), ("bob", PW, ["admin"]), ("bob", PW, []), ("bob", "short", ["data"]),
+                 ("asha", PW, ["data"])):
+        with pytest.raises(UserError):
+            store.add(*args)
+    store.set_roles("asha", ["approver", "data"])
+    assert store.get("asha").has("data")
+    store.set_disabled("asha", True)
+    assert store.authenticate("asha", PW) is None
+
+
+def test_sessions(tmp_path):
+    store = UserStore(tmp_path / "users.db")
+    store.add("ravi", PW, ["developer", "data"])
+    auth = AuthService(store, tmp_path / "auth.key", token_hours=1)
+    token, user = auth.login("ravi", PW)
+    assert auth.user_from_token(token).username == "ravi" and user.has("data")
+    store.set_roles("ravi", ["developer"])  # roles come from the store on every request, not from the token
+    assert not auth.user_from_token(token).has("data")
+    expired = auth.issue(user, now=time.time() - 7200)
+    other = AuthService(store, tmp_path / "other.key")
+    for bad in (expired, token[:-3] + "abc", other.issue(user), "not-a-token"):
+        with pytest.raises(AuthError) as exc:
+            auth.user_from_token(bad)
+        assert exc.value.status == 401
+    store.set_disabled("ravi", True)
+    with pytest.raises(AuthError):
+        auth.user_from_token(token)
+    store.set_disabled("ravi", False)
+    for _ in range(5):
+        with pytest.raises(AuthError):
+            auth.login("ravi", "wrong password")
+    with pytest.raises(AuthError) as exc:
+        auth.login("ravi", PW)  # too many failures: refused even with the right password, for a while
+    assert exc.value.status == 429
+
+
+# ----------------------------------------------------------------------- the API with sign-in required
+
+@pytest.fixture(scope="module")
+def secured(indexed, tmp_path_factory):
+    base, _ = indexed
+    root = tmp_path_factory.mktemp("auth")
+    cfg = yaml.safe_load(Path(base.config_path).read_text(encoding="utf-8"))
+    for s in cfg["sources"]:
+        s["system"] = "shop"
+    cfg["sandbox"] = {"database": str(root / "sandbox.db"), "system": "shop", "scripts": [str(p) for p in SCRIPTS]}
+    cfg["agents"] = {"checkpoints": f"sqlite:///{(root / 'cp.db').as_posix()}", "change_desk": str(root / "desk.db"),
+                     "control_db": str(root / "control.db"), "approval_key": str(root / "approval.key")}
+    cfg["auth"] = {"required": True, "users_db": str(root / "users.db"), "key": str(root / "auth.key")}
+    path = root / "settings.yaml"
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    settings = load_settings(path)
+    build_sandbox(settings.sandbox.database, settings.sandbox.scripts)
+    users = UserStore(settings.auth.users_db)
+    users.add("asha", PW, ["approver"])
+    users.add("lead", PW, ["developer", "approver"])
+    users.add("ravi", PW, ["developer", "data"])
+    users.add("dev", PW, ["developer"])
+    rt = build_runtime(settings, reranker=None, llm=None)
+    with TestClient(create_app(rt)) as client:
+        tokens = {u: client.post("/api/auth/login", json={"username": u, "password": PW}).json()["token"]
+                  for u in ("asha", "lead", "ravi", "dev")}
+        yield client, {u: {"Authorization": f"Bearer {t}"} for u, t in tokens.items()}, settings
+    rt.close()
+
+
+def _events(response) -> list[tuple[str, dict]]:
+    out, name = [], None
+    for line in response.iter_lines():
+        if line.startswith("event:"):
+            name = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            out.append((name, json.loads(line.split(":", 1)[1].strip())))
+    return out
+
+
+def ask(client, headers, question, thread, allow_actions=False):
+    with client.stream("POST", "/api/agent", headers=headers,
+                       json={"question": question, "thread_id": thread, "allow_actions": allow_actions}) as r:
+        return r.status_code, _events(r) if r.status_code == 200 else r.read()
+
+
+def test_sign_in_is_required_except_for_health_and_login(secured):
+    client, h, _ = secured
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/auth/config").json()["required"] is True
+    for method, url in (("get", "/api/status"), ("get", "/api/approvals"), ("get", "/api/graph/search?q=x"),
+                        ("post", "/api/search")):
+        assert getattr(client, method)(url, **({"json": {"query": "x"}} if method == "post" else {})).status_code == 401
+    assert client.get("/api/status", headers={"Authorization": "Bearer forged.token.here"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "asha", "password": "wrong password"}).status_code == 401
+    me = client.get("/api/auth/me", headers=h["ravi"]).json()["user"]
+    assert me["username"] == "ravi" and me["roles"] == ["developer", "data"] and "password" not in me
+    assert client.get("/api/status", headers=h["dev"]).status_code == 200
+
+
+def test_roles_decide_who_may_request_approve_and_audit(secured):
+    client, h, settings = secured
+    status, body = ask(client, h["asha"], TICKET, "auth-asha", allow_actions=True)
+    assert status == 403  # an approver-only user may not request a change
+
+    status, events = ask(client, h["lead"], TICKET, "auth-lead", allow_actions=True)
+    assert status == 200 and events[-1][1]["waiting_for_approval"]
+    rid = events[-1][1]["waiting_for_approval"]["request_id"]
+    assert client.get(f"/api/approvals/{rid}", headers=h["dev"]).json()["requested_by"] == "lead"
+
+    assert client.post(f"/api/approvals/{rid}/approve", headers=h["dev"], json={}).status_code == 403  # no role
+    own = client.post(f"/api/approvals/{rid}/approve", headers=h["lead"], json={})
+    assert own.status_code == 403 and "another approver" in own.json()["detail"]  # separation of duties
+    ok = client.post(f"/api/approvals/{rid}/approve", headers=h["asha"], json={"by": "someone else"}).json()
+    assert ok["status"] == "approved" and ok["approved_by"] == "asha"  # the login decides, not the typed name
+
+    assert client.post(f"/api/approvals/{rid}/edit", headers=h["dev"],
+                       json={"payload": {"priority": "low"}}).status_code == 403  # neither approver nor requester
+    edited = client.post(f"/api/approvals/{rid}/edit", headers=h["lead"], json={"payload": {"priority": "low"}}).json()
+    assert edited["status"] == "pending" and edited["history"][-1]["event"] == "approval_voided"
+    assert client.post(f"/api/approvals/{rid}/approve", headers=h["asha"], json={}).json()["status"] == "approved"
+    with client.stream("POST", "/api/agent/resume", headers=h["lead"], json={"thread_id": "auth-lead"}) as r:
+        ticket = next(d for n, d in _events(r) if n == "ticket")
+    assert ticket["approved_by"] == "asha" and ticket["priority"] == "low"
+
+    assert client.get("/api/audit", headers=h["dev"]).status_code == 403
+    calls = client.get("/api/audit?thread_id=auth-lead", headers=h["asha"]).json()["calls"]
+    assert any(c["tool"] == "file_ticket" and c["ok"] for c in calls)
+
+
+def test_rows_from_the_database_need_the_data_role(secured):
+    client, h, _ = secured
+    for user, thread in (("dev", "rows-dev"), ("ravi", "rows-ravi")):
+        status, _ = ask(client, h[user], COUNT, thread)
+        assert status == 200
+    dev = client.get("/api/agent/state?thread_id=rows-dev", headers=h["dev"]).json()
+    ravi = client.get("/api/agent/state?thread_id=rows-ravi", headers=h["ravi"]).json()
+    row_tools = ("describe_table", "run_select")
+    dev_rows = [e for e in dev["tool_events"] if e["tool"] in row_tools]
+    ravi_rows = [e for e in ravi["tool_events"] if e["tool"] in row_tools]
+    assert dev_rows and all(not e["ok"] and "data role" in e["summary"] for e in dev_rows)
+    assert ravi_rows and all(e["ok"] for e in ravi_rows)
+    assert any(e["tool"] == "list_tables" and e["ok"] for e in dev["tool_events"])  # names and counts stay open
+
+
+def test_a_disabled_account_is_locked_out_at_once(secured):
+    client, h, settings = secured
+    users = UserStore(settings.auth.users_db)
+    users.set_disabled("dev", True)
+    try:
+        assert client.get("/api/status", headers=h["dev"]).status_code == 401
+    finally:
+        users.set_disabled("dev", False)

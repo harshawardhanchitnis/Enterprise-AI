@@ -181,3 +181,59 @@ details pre { font-size: 11.5px; white-space: pre-wrap; max-height: 260px; overf
 .composer-actions { display: flex; gap: 8px; }
 .composer-row button.secondary { background: var(--panel); color: var(--accent); border: 1px solid var(--accent); }
 .problems { margin: 0 0 10px; padding-left: 18px; font-size: 13px; color: var(--warn); }
+
+/* Approval gate */
+.approval { border-color: var(--warn); }
+.approval.approved { border-color: var(--accent); }
+.approval.applied, .approval.rejected { border-color: var(--line); }
+.badge.status-pending { background: var(--warn); color: #fff; }
+.badge.status-approved { background: var(--accent); color: var(--badge-ink); }
+.badge.status-rejected { background: var(--bad); color: #fff; }
+.ticket-view .summary { white-space: pre-wrap; font-size: 13.5px; max-height: 220px; overflow: auto; }
+.ticket-form { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.ticket-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.ticket-form input, .ticket-form textarea, .ticket-form select, .approval-actions input {
+  font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.approval-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.approval-actions button { padding: 6px 14px; border-radius: 8px; border: none; background: var(--accent); color: #fff; }
+.approval-actions button.secondary { background: var(--panel); color: var(--accent); border: 1px solid var(--accent); }
+.approval-actions button.danger { background: var(--bad); }
+.approval-actions button:disabled { opacity: 0.5; cursor: default; }
+.approval-actions .approver { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.approval-actions .approver input { width: 140px; }
+.approval-actions .reason { flex: 1; min-width: 140px; }
+.history ol { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; }
+.history li.voided { color: var(--warn); font-weight: 600; }
+.history .when { color: var(--muted); font-family: Consolas, monospace; font-size: 11.5px; }
+
+/* Sign-in */
+.signin-page { min-height: 100vh; display: grid; place-items: center; background: var(--bg); padding: 16px; }
+.signin { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.signin h1 { font-size: 20px; margin: 4px 0; }
+.signin label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.signin input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.signin button { padding: 10px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; }
+.signin button:disabled { opacity: 0.5; cursor: default; }
+.pill.user { color: var(--ink); border-color: var(--accent); }
+.signout { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 999px; font-size: 12px; padding: 3px 10px; }
+
+/* Guardrails */
+.guarded { color: var(--warn); font-size: 11.5px; white-space: nowrap; }
+
+/* Memory */
+.tab-panel { flex: 1; display: flex; min-height: 0; }
+.tab-panel[hidden] { display: none; }
+.tab-panel > .chat-layout { flex: 1; }
+.memory { display: flex; flex-direction: column; gap: 12px; }
+.mem-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mem-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+.mem-list li:first-child { border-top: none; }
+.mem-list .name { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.mem-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mem-row input:first-child { flex: 0 1 160px; }
+.mem-row input:last-child { flex: 1 1 260px; }
+.approval-actions.inline { margin-top: 0; }
+.link-button { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-size: 13px; }
+.link-button:hover { text-decoration: underline; }
+.memory-used { color: var(--accent); }

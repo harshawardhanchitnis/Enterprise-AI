@@ -7,6 +7,7 @@ compared on the same questions: what do planning, specialisation, cross-checks a
 from __future__ import annotations
 
 import time
+import uuid
 
 from eai.agents.context import AgentContext, unavailable
 from eai.agents.graph import cost_summary
@@ -18,7 +19,7 @@ from eai.llm.client import LLMUnavailable
 
 async def run_single_agent(ctx: AgentContext, question: str, systems: list[str] | None = None) -> dict:
     t0 = time.perf_counter()
-    run = StepRun(ctx, "single_agent", "c1", {})
+    run = StepRun(ctx, "single_agent", "c1", {}, f"c1-{uuid.uuid4().hex[:10]}")
     text, how = "", "rules (no model configured)"
     if ctx.llm is not None:
         try:

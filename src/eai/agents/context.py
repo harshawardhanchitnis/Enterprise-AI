@@ -59,6 +59,8 @@ class AgentContext:
     graph: GraphStore
     lookup: Callable[[str], Passage | None]
     sandbox_tables: dict[str, set[str]] = field(default_factory=dict)  # table/view (lower) -> columns (lower)
+    control: object | None = None  # eai.control.ControlStore: action requests and approvals
+    guard: object | None = None  # eai.guard.Guard: input, content and output checks
 
     @property
     def cfg(self):
