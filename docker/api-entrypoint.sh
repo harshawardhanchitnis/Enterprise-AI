@@ -15,4 +15,11 @@ fi
 if [ ! -f data/sandbox/petclinic.db ] || [ "${EAI_REINDEX:-0}" = "1" ]; then
   eai sandbox build
 fi
+# Phase 4: the WideWorldImporters sample database is built on the host (it restores Microsoft's backup in a
+# throwaway SQL Server container: `eai sandbox build --system wideworldimporters`) and copied in with
+# `docker compose cp data/sandbox/wideworldimporters.db api:/app/data/sandbox/`. Without it, the data tools
+# and verified data answers cover PetClinic only.
+if [ ! -f data/sandbox/wideworldimporters.db ]; then
+  echo "No WideWorldImporters sample database in data/sandbox: data answers cover PetClinic only."
+fi
 exec eai serve --host 0.0.0.0 --port 8000

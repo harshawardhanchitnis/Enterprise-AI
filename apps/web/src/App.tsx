@@ -1,28 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { AgentView } from "./AgentView";
 import { Answer } from "./Answer";
+import { DataView } from "./DataView";
+import { MapView } from "./MapView";
 import { MemoryView } from "./MemoryView";
 import { SignIn } from "./SignIn";
+import { WorkspaceView } from "./WorkspaceView";
 import {
   type Citations,
-  type GraphNodeRef,
   type GuardReport,
-  type ImpactItem,
   type MemoryUse,
   type PassageSummary,
   type Scope,
   type Status,
   type User,
   fetchAuthConfig,
-  fetchImpact,
   fetchMe,
   fetchStatus,
   hasSession,
   signOut,
   whenSignedOut,
-  searchNodes,
   streamChat,
 } from "./api";
+
+type Tab = "chat" | "workspaces" | "agents" | "map" | "data" | "memory";
+const TABS: [Tab, string][] = [["chat", "Ask"], ["workspaces", "Workspaces"], ["agents", "Agent team"], ["map", "Map"], ["data", "Data"]];
 
 interface Message {
   role: "user" | "assistant";
@@ -51,7 +53,8 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<"chat" | "agents" | "impact" | "memory">("chat");
+  const [tab, setTab] = useState<Tab>("chat");
+  const [seed, setSeed] = useState<{ text: string; n: number } | null>(null); // a question sent from a workspace
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState(false);
   const [auth, setAuth] = useState<{ required: boolean; user: User | null } | null>(null);
@@ -86,15 +89,11 @@ export default function App() {
           <span>Enterprise AI Assistant</span>
         </div>
         <nav className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "on" : ""} onClick={() => setTab("chat")}>
-            Ask
-          </button>
-          <button role="tab" aria-selected={tab === "agents"} className={tab === "agents" ? "on" : ""} onClick={() => setTab("agents")}>
-            Agent team
-          </button>
-          <button role="tab" aria-selected={tab === "impact"} className={tab === "impact" ? "on" : ""} onClick={() => setTab("impact")}>
-            Impact explorer
-          </button>
+          {TABS.map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
           {status?.memory?.enabled && (
             <button role="tab" aria-selected={tab === "memory"} className={tab === "memory" ? "on" : ""} onClick={() => setTab("memory")}>
               Memory
@@ -129,18 +128,36 @@ export default function App() {
           defaultMode={status?.retrieval.default_mode ?? "hybrid_rerank"}
           systems={Object.keys(status?.systems ?? {})}
           memoryOn={!!status?.memory?.enabled}
+          seed={seed}
         />
       </div>
+      {tab === "workspaces" && (
+        <WorkspaceView systems={Object.keys(status?.systems ?? {})} sandboxes={status?.sandboxes ?? []}
+                       onAsk={(q) => { setSeed({ text: q, n: Date.now() }); setTab("chat"); }} />
+      )}
       {tab === "agents" && (
         <AgentView systems={Object.keys(status?.systems ?? {})} user={auth?.user ?? null} authRequired={!!auth?.required} />
       )}
-      {tab === "impact" && <ImpactView />}
+      {tab === "map" && <MapView />}
+      {tab === "data" && (
+        <main className="impact">
+          <h1>Verified data answers</h1>
+          <p className="hint">A question becomes one read-only SELECT, checked before it runs; every number in the answer is traced to its result.</p>
+          <DataView sandboxes={status?.sandboxes ?? []} examples={[
+            "How many customers does Wide World Importers have?",
+            "Which salesperson took the most orders in 2015, and how many?",
+            "How many pets does each owner who lives in Madison have?",
+          ]} />
+        </main>
+      )}
       {tab === "memory" && <MemoryView systems={Object.keys(status?.systems ?? {})} user={auth?.user ?? null} />}
     </div>
   );
 }
 
-function ChatView({ defaultMode, systems, memoryOn }: { defaultMode: string; systems: string[]; memoryOn: boolean }) {
+function ChatView({ defaultMode, systems, memoryOn, seed }: {
+  defaultMode: string; systems: string[]; memoryOn: boolean; seed?: { text: string; n: number } | null;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversation, setConversation] = useState<string | null>(null); // the server's memory of this conversation
   const [input, setInput] = useState("");
@@ -155,6 +172,10 @@ function ChatView({ defaultMode, systems, memoryOn }: { defaultMode: string; sys
   useEffect(() => {
     setMode(defaultMode);
   }, [defaultMode]);
+  useEffect(() => {
+    if (seed) send(seed.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed?.n]);
   useEffect(() => {
     // Block body: newer browsers return a Promise from scrollIntoView, which React must not receive.
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -360,97 +381,5 @@ function SourcesPanel({ message, highlight }: { message?: Message; highlight: st
         </div>
       ))}
     </>
-  );
-}
-
-function ImpactView() {
-  const [query, setQuery] = useState("owners.telephone");
-  const [matches, setMatches] = useState<GraphNodeRef[]>([]);
-  const [target, setTarget] = useState<GraphNodeRef | null>(null);
-  const [items, setItems] = useState<ImpactItem[] | null>(null);
-  const [scope, setScope] = useState<"all" | "schema">("all");
-  const [error, setError] = useState<string | null>(null);
-
-  async function find(e?: React.FormEvent) {
-    e?.preventDefault();
-    setError(null);
-    try {
-      const res = await searchNodes(query);
-      setMatches(res.nodes);
-      if (res.nodes.length) await pick(res.nodes[0]);
-      else { setTarget(null); setItems(null); }
-    } catch (err) {
-      setError(String(err));
-    }
-  }
-
-  async function pick(node: GraphNodeRef) {
-    setTarget(node);
-    const res = await fetchImpact(node.id);
-    setItems(res.impacted);
-  }
-
-  return (
-    <main className="impact">
-      <form onSubmit={find} className="impact-form">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Column, table, class, method or endpoint" />
-        <button type="submit">Find impact</button>
-      </form>
-      {error && <p className="note error">{error}</p>}
-      {matches.length > 1 && (
-        <div className="matches">
-          {matches.map((m) => (
-            <button key={m.id} className={target?.id === m.id ? "on" : ""} onClick={() => pick(m)}>
-              <span className={`layer ${m.layer}`}>{m.kind}</span> {m.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {target && items && (() => {
-        const breaking = items.filter((it) => it.effect === "schema");
-        const shown = scope === "schema" ? breaking : items;
-        const layers = Object.entries(
-          shown.reduce<Record<string, number>>((acc, it) => ({ ...acc, [it.layer]: (acc[it.layer] ?? 0) + 1 }), {}),
-        );
-        return (
-          <section>
-            <h2>
-              Changing <code>{target.name}</code> ({target.kind}) affects {items.length} item{items.length === 1 ? "" : "s"}
-            </h2>
-            {items.length === 0 && <p className="hint">Nothing in the graph depends on it.</p>}
-            {items.length > 0 && (
-              <div className="impact-summary">
-                <span className="scope" role="group" aria-label="Which effects to show">
-                  <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
-                    Everything ({items.length})
-                  </button>
-                  <button className={scope === "schema" ? "on" : ""} onClick={() => setScope("schema")}>
-                    May break ({breaking.length})
-                  </button>
-                </span>
-                {layers.map(([layer, n]) => (
-                  <span key={layer}><span className={`layer ${layer}`}>{layer}</span> {n}</span>
-                ))}
-                <span>
-                  <b>breaks</b>: reads, writes or calls it and may fail. <b>data</b>: only its rows change, through
-                  a job or procedure that copies them on.
-                </span>
-              </div>
-            )}
-            <ul className="impact-list">
-              {shown.map((it) => (
-                <li key={it.id} style={{ paddingLeft: `${Math.min(it.depth - 1, 4) * 16}px` }}>
-                  <span className={`layer ${it.layer}`}>{it.kind}</span>
-                  <span className="name">{it.name}</span>
-                  <span className={`effect ${it.effect}`}>{it.effect === "schema" ? "breaks" : "data"}</span>
-                  <span className={`conf ${it.confidence}`}>{it.confidence}</span>
-                  <span className="via">via {it.via.map((v) => v.type).join(" → ")}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })()}
-    </main>
   );
 }

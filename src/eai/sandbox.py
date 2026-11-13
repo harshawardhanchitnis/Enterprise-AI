@@ -59,7 +59,33 @@ def _sqlite_compat(tree: exp.Expression) -> exp.Expression:
             node.replace(exp.Anonymous(this="DATE", expressions=[target, exp.Literal.string(_TRUNC_UNITS[unit])]))
         elif unit == "day":
             node.replace(exp.Anonymous(this="DATE", expressions=[target]))
+    # YEAR(d), MONTH(d), DAY(d), EXTRACT(part FROM d) and T-SQL's DATEPART(part, d): SQLite has strftime only
+    for node in list(tree.find_all(exp.Year, exp.Month, exp.Day, exp.Extract)):
+        if isinstance(node, exp.Extract):
+            part, target = node.this.name.lower(), node.expression
+        else:
+            part, target = type(node).__name__.lower(), node.this
+        part = _PART_ALIASES.get(part, part)
+        if part == "quarter":
+            month = _strftime_int("%m", target)
+            third = exp.Div(this=exp.Paren(this=exp.Add(this=month, expression=exp.Literal.number(2))),
+                            expression=exp.Literal.number(3))
+            node.replace(exp.Cast(this=third, to=exp.DataType.build("INTEGER")))
+        elif part in _PART_FORMATS:
+            node.replace(_strftime_int(_PART_FORMATS[part], target))
     return tree
+
+
+_PART_FORMATS = {"year": "%Y", "month": "%m", "day": "%d", "hour": "%H", "minute": "%M", "second": "%S",
+                 "dow": "%w", "doy": "%j", "week": "%W"}
+_PART_ALIASES = {"yy": "year", "yyyy": "year", "mm": "month", "m": "month", "dd": "day", "d": "day",
+                 "weekday": "dow", "dw": "dow", "dayofyear": "doy", "dy": "doy", "wk": "week", "ww": "week",
+                 "qq": "quarter", "q": "quarter", "hh": "hour", "mi": "minute", "ss": "second"}
+
+
+def _strftime_int(fmt: str, target: exp.Expression) -> exp.Expression:
+    return exp.Cast(this=exp.Anonymous(this="STRFTIME", expressions=[exp.Literal.string(fmt), target]),
+                    to=exp.DataType.build("INTEGER"))
 
 
 def _to_sqlite(sql: str) -> str | None:
@@ -127,12 +153,14 @@ class QueryResult:
 
 
 class SandboxDB:
-    def __init__(self, database: Path, max_rows: int = 200, timeout_ms: int = 2000):
+    def __init__(self, database: Path, max_rows: int = 200, timeout_ms: int = 2000, dialect: str = "postgres"):
         if not database.exists():
             raise SandboxError("unavailable", f"The sandbox database {database} does not exist; run `eai sandbox build`.")
         self.database = database
         self.max_rows = max_rows
         self.timeout_ms = timeout_ms
+        self.dialect = dialect  # queries are read in this dialect first (T-SQL for a SQL Server sample), then SQLite's
+        self._objects: list[dict] | None = None
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(f"file:{self.database.as_posix()}?mode=ro", uri=True)
@@ -140,7 +168,12 @@ class SandboxDB:
         return conn
 
     def objects(self) -> list[dict]:
-        """Tables and views, with their columns and row counts."""
+        """Tables and views, with their columns and row counts (read once: the file never changes)."""
+        if self._objects is None:
+            self._objects = self._read_objects()
+        return [dict(o) for o in self._objects]
+
+    def _read_objects(self) -> list[dict]:
         with self._connect() as conn:
             names = conn.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
                                  "AND name NOT LIKE 'sqlite_%' ORDER BY type, name").fetchall()
@@ -163,10 +196,15 @@ class SandboxDB:
 
     def check(self, sql: str) -> str:
         """The statement as SQLite, if it may run; raises SandboxError otherwise."""
-        try:
-            statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
-        except sqlglot.errors.ParseError as exc:
-            raise SandboxError("invalid_sql", f"The SQL could not be parsed: {str(exc).splitlines()[0]}") from exc
+        statements, error = None, None
+        for dialect in dict.fromkeys((self.dialect, "sqlite")):
+            try:
+                statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
+                break
+            except sqlglot.errors.ParseError as exc:
+                error = error or exc
+        if statements is None:
+            raise SandboxError("invalid_sql", f"The SQL could not be parsed: {str(error).splitlines()[0]}") from error
         if len(statements) != 1:
             raise SandboxError("unsafe_sql", "Exactly one statement is allowed.")
         tree = statements[0]

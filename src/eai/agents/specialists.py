@@ -151,11 +151,17 @@ async def rules_code(run: StepRun, question: str, goal: str, systems) -> None:
 
 
 async def rules_data(run: StepRun, question: str, goal: str, systems) -> None:
-    catalog = await run.tool("list_tables", {})
-    if not catalog.ok:
+    boxes = list(run.ctx.sandbox_catalogs) or [None]
+    scoped = [s for s in boxes if s in (systems or [])] or boxes
+    tables: dict[str, tuple[str, str | None]] = {}  # lower-case name -> (name, system)
+    for system in scoped[:2]:
+        catalog = await run.tool("list_tables", {"system": system} if system else {})
+        if catalog.ok:
+            for t in catalog.data["tables"]:
+                tables.setdefault(t["name"].lower(), (t["name"], catalog.data.get("system")))
+    if not tables:
         return
-    tables = {t["name"].lower(): t["name"] for t in catalog.data["tables"]}
-    wanted = []
+    wanted: list[tuple[str, str | None]] = []
     for name in object_names(goal, question):
         parts = [p.lower() for p in name.split(".")]
         hit = next((tables[p] for p in reversed(parts) if p in tables), None)
@@ -164,15 +170,16 @@ async def rules_data(run: StepRun, question: str, goal: str, systems) -> None:
     words = {w.strip("?,.()`'\"").lower() for w in f"{goal} {question}".split()}
     wanted += [tables[w] for w in words if w in tables and tables[w] not in wanted]
     counting = bool(COUNT_WORDS.search(question))
-    for name in wanted[:2]:
-        described = await run.tool("describe_table", {"name": name})
+    for name, system in wanted[:2]:
+        where = {"system": system} if system else {}
+        described = await run.tool("describe_table", {"name": name, **where})
         if not (counting and described.ok):
             continue
         named_cols = [c["name"] for c in described.data["columns"] if c["name"].lower() in words
                       or f"{name}.{c['name']}".lower() in question.lower()]
         if named_cols:  # how many rows have a value in the columns the question names
             counts = ", ".join(f"COUNT(NULLIF(TRIM(CAST({c} AS TEXT)), '')) AS with_{c}" for c in named_cols[:3])
-            await run.tool("run_select", {"sql": f"SELECT COUNT(*) AS total_rows, {counts} FROM {name}"})
+            await run.tool("run_select", {"sql": f"SELECT COUNT(*) AS total_rows, {counts} FROM {name}", **where})
 
 
 async def rules_impact(run: StepRun, question: str, goal: str, systems) -> None:

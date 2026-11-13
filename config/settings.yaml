@@ -17,6 +17,8 @@ sources:
       - README.md
       - src/main/java/**/*.java
       - src/main/resources/db/postgres/schema.sql
+      - src/main/resources/db/postgres/data.sql      # Phase 4: the sample-data script (which columns it writes)
+      - src/main/resources/templates/**/*.html       # Phase 4: Thymeleaf views (which properties each page uses)
     exclude:
       - "**/package-info.java"
     sql_dialect: postgres
@@ -113,6 +115,23 @@ sandbox:
     - demo-estate/analytics/views.sql
   max_rows: 200
   timeout_ms: 2000
+  dialect: postgres
+
+# Phase 4: more read-only sample databases, one per system, queried the same way (SQLite copies).
+# WideWorldImporters (Microsoft, MIT): built once by `eai sandbox build --system wideworldimporters`, which
+# restores Microsoft's backup in a throwaway SQL Server 2022 Developer container (licence terms accepted by
+# the owner; development and testing only), copies the tables, and removes the container.
+more_sandboxes:
+  - system: wideworldimporters
+    database: data/sandbox/wideworldimporters.db
+    dialect: tsql
+    backup: data/wwi-backup/WideWorldImporters-Full.bak  # releases/wide-world-importers-v1.0, SHA-256 e842bad6...
+    image: mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd
+    db_name: WideWorldImporters
+    schemas: [Application, Purchasing, Sales, Warehouse]
+    sources: [wwi-oltp]  # the OLTP database only; the warehouse (wwi-dw) has no sample rows here
+    max_rows: 200
+    timeout_ms: 5000
 
 # Phase 2 agents: a supervisor plans, specialists use the MCP tools, a verifier checks the evidence.
 agents:

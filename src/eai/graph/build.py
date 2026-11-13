@@ -14,6 +14,7 @@ The model never decides any of this: it is plain, tested code, as the capstone's
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from eai.connectors.base import node_id, snake_case
@@ -74,6 +75,11 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
         cands = index.get(name, [])
         if not cands and name.count(".") == 2:  # db.schema.name from another database's point of view
             cands = index.get(name.split(".", 1)[1], [])
+        if not cands and name.startswith("public."):  # PostgreSQL's default schema, as Power Query names it
+            for kind in kinds:
+                rid = node_id("data", kind, name.removeprefix("public."))
+                if rid in by_id:
+                    return rid
         return cands[0] if len(cands) == 1 else None
 
     def resolve_relation(name: str) -> str | None:
@@ -113,20 +119,30 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
         if e.type in ("extends", "implements"):
             supertypes[e.src].append(target)
 
-    def find_method(class_id: str, name: str, seen: set[str] | None = None) -> str | None:
+    def find_member(class_id: str, name: str, kind: str = "method", seen: set[str] | None = None) -> str | None:
+        """A method or field of the class, or the nearest supertype that declares it."""
         seen = seen or set()
         if class_id in seen:
             return None
         seen.add(class_id)
         qualified = class_id.split(":", 2)[2]
-        mid = node_id("code", "method", f"{qualified}.{name}")
+        mid = node_id("code", kind, f"{qualified}.{name}")
         if mid in by_id:
             return mid
         for sup in supertypes.get(class_id, []):
-            found = find_method(sup, name, seen)
+            found = find_member(sup, name, kind, seen)
             if found:
                 return found
         return None
+
+    def find_method(class_id: str, name: str) -> str | None:
+        return find_member(class_id, name, "method")
+
+    def find_property(class_id: str, prop: str) -> str | None:
+        """A JavaBeans property: its field, else its getter (getX, isX)."""
+        cap = prop[:1].upper() + prop[1:]
+        return (find_member(class_id, prop, "field") or find_member(class_id, f"get{cap}")
+                or find_member(class_id, f"is{cap}"))
 
     # Pass 2: everything else.
     for e in rest:
@@ -144,9 +160,21 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
             if cls:
                 method = find_method(cls, mname)
                 if method:
+                    declared = node_id("code", "class", method.split(":", 2)[2].rpartition(".")[0])
+                    if declared != cls:  # an inherited method: keep the class it was called on
+                        e = e.model_copy(update={"props": {**(e.props or {}), "receiver": cls}})
                     keep(e, method)
                 else:  # inherited from a library type (for example Spring Data's findById)
                     keep(e, cls, "possible")
+        elif kind == "field" and e.dst.startswith("code:"):  # a property named by a template (Owner.lastName)
+            type_q, _, prop = rest_id.rpartition(".")
+            cls = resolve_class(type_q)
+            target = find_property(cls, prop) if cls else None
+            if target:
+                declared = node_id("code", "class", target.split(":", 2)[2].rpartition(".")[0])
+                if declared != cls:  # an inherited property: keep the class the template used it on
+                    e = e.model_copy(update={"props": {**(e.props or {}), "receiver": cls}})
+                keep(e, target)
         elif kind in ("table", "view"):
             target = resolve_relation(rest_id)
             if target:
@@ -169,7 +197,42 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
         # unresolved fields or methods on library types carry no project knowledge: dropped
 
     _link_jpa(facts, by_id, resolve_relation, keep)
+    _link_derived_queries(by_id, resolved, find_property, keep)
     return list(by_id.values()), list(resolved.values())
+
+
+_DERIVED = re.compile(r"^(?:find|read|get|query|search|stream|count|exists|delete|remove)\w*?By([A-Z]\w*)$")
+_DERIVED_SPLIT = re.compile(r"(?<=[a-z0-9])(?:And|Or)(?=[A-Z])")
+_DERIVED_OPS = sorted(["StartingWith", "EndingWith", "NotContaining", "Containing", "AllIgnoreCase", "IgnoreCase",
+                       "Between", "LessThanEqual", "LessThan", "GreaterThanEqual", "GreaterThan", "After", "Before",
+                       "IsNotNull", "NotNull", "IsNull", "Null", "NotIn", "In", "IsTrue", "True", "IsFalse", "False",
+                       "NotLike", "Like", "IsNotEmpty", "IsEmpty", "Not", "Is", "Equals"], key=len, reverse=True)
+
+
+def _link_derived_queries(by_id, resolved, find_property, keep) -> None:
+    """Spring Data derives a repository method's query from its name (findByLastNameStartingWith reads the
+    managed entity's lastName), so the method depends on that property: renaming it breaks the method."""
+    managed = {e.src: e.dst for e in resolved.values() if e.type == "manages" and e.dst in by_id}
+    for mid, node in list(by_id.items()):
+        if node.kind != "method" or not mid.startswith("code:method:"):
+            continue
+        owner, _, mname = mid.split(":", 2)[2].rpartition(".")
+        entity = managed.get(node_id("code", "class", owner))
+        m = _DERIVED.match(mname)
+        if not entity or not m:
+            continue
+        for piece in _DERIVED_SPLIT.split(m.group(1).split("OrderBy")[0]):
+            changed = True
+            while changed:
+                changed = False
+                for op in _DERIVED_OPS:
+                    if piece.endswith(op) and len(piece) > len(op):
+                        piece, changed = piece[: -len(op)], True
+                        break
+            target = find_property(entity, piece[:1].lower() + piece[1:])
+            if target:
+                keep(Edge(src=mid, dst=target, type="uses", evidence=node.passage_id, props={"via": "derived query"}),
+                     target, "verified")
 
 
 def _link_jpa(facts, by_id, resolve_relation, keep) -> None:

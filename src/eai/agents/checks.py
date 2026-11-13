@@ -28,15 +28,15 @@ def _graph_lookup(ctx: AgentContext, name: str) -> dict | None:
     return None
 
 
-def _in_sandbox(ctx: AgentContext, node: dict) -> bool:
+def _in_sandbox(tables: dict[str, set[str]], node: dict) -> bool:
     parts = (node.get("name") or "").lower().split(".")
     if node.get("kind") == "column" and len(parts) >= 2:
-        return parts[-1] in ctx.sandbox_tables.get(parts[-2], set())
-    return parts[-1] in ctx.sandbox_tables
+        return parts[-1] in tables.get(parts[-2], set())
+    return parts[-1] in tables
 
 
 def find_contradictions(ctx: AgentContext, state: dict, finding: dict) -> list[dict]:
-    if not ctx.sandbox_tables:
+    if not ctx.sandbox_catalogs:
         return []  # no sandbox built: nothing to compare against
     earlier = state.get("contradictions", [])
     known = {(c["kind"], c["subject"].lower()) for c in earlier}
@@ -64,20 +64,23 @@ def find_contradictions(ctx: AgentContext, state: dict, finding: dict) -> list[d
         if node is None:
             continue
         system = ctx.system_of(node["id"])
-        if system == ctx.sandbox_system:
-            if not _in_sandbox(ctx, node):
+        box = ctx.sandbox_for(node["id"])
+        if box is not None:
+            if not _in_sandbox(ctx.sandbox_catalogs[box], node):
                 add("missing_in_db", name, graph=f"{node['kind']} {node['id']} (from {node.get('path')})",
-                    sandbox=f"no {node['kind']} named {node['name'].split('.')[-1]} in the {ctx.sandbox_system} "
-                            "sample database", system=system, node_id=node["id"])
+                    sandbox=f"no {node['kind']} named {node['name'].split('.')[-1]} in the {box} "
+                            "sample database", system=box, node_id=node["id"])
         elif was_asked and needs_data and system and system not in systems_reported:
             systems_reported.add(system)
-            add("not_in_sandbox", name, graph=f"{node['kind']} {node['id']} in the {system} system",
-                sandbox=f"the sample database holds the {ctx.sandbox_system} system only, so it has no rows for "
-                        f"{system}", system=system, node_id=node["id"])
+            source = ctx.graph.graph.nodes[node["id"]].get("source")
+            add("not_in_sandbox", name, graph=f"{node['kind']} {node['id']} in the {system} system ({source})",
+                sandbox=f"the sample databases hold {ctx.sandbox_system} ({', '.join(ctx.sandbox_sources())}) "
+                        f"only, so they have no rows for {source}", system=system, node_id=node["id"])
     for table in facts.get("sandbox_used", []):
-        if table.lower() in ctx.sandbox_tables and _graph_lookup(ctx, table) is None:
+        holding = [s for s, tables in ctx.sandbox_catalogs.items() if table.lower() in tables]
+        if holding and _graph_lookup(ctx, table) is None:
             add("missing_in_graph", table, graph="no table or view of that name in the dependency graph",
-                sandbox=f"{table} exists in the {ctx.sandbox_system} sample database", system=ctx.sandbox_system)
+                sandbox=f"{table} exists in the {holding[0]} sample database", system=holding[0])
     return out
 
 
@@ -85,18 +88,21 @@ def cite_contradictions(ctx: AgentContext, state: dict, found: list[dict]) -> di
     """Make each contradiction citable: the graph node's passage and the database's catalog become evidence.
     Returns the new evidence entries; each contradiction gets its handles under 'cites'."""
     ev = Evidence(state.get("evidence"), ctx.lookup)
-    listed = "; ".join(sorted(ctx.sandbox_tables))
-    catalog = {"source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "catalog",
-               "symbol": ctx.sandbox_system, "start_line": 0, "end_line": 0,
-               "text": f"The {ctx.sandbox_system} sample database holds these tables and views: {listed}"[:1500]}
     for c in found:
         cites = []
         node = ctx.graph.graph.nodes.get(c.get("node_id") or "", {})
         if node.get("passage_id") and (h := ev.handle(node["passage_id"], None, "check")):
             cites.append(h)
-        if c["kind"] == "missing_in_graph" and (h := ev.handle(f"sandbox:table-{c['subject']}", None, "check")):
+        box = c.get("system") if c.get("system") in ctx.sandbox_catalogs else None
+        if c["kind"] == "missing_in_graph" and box and (
+                h := ev.handle(f"sandbox:{box}:table-{c['subject']}", None, "check")):
             cites.append(h)
-        cites.append(ev.handle("sandbox:catalog", catalog, "check"))
+        for name in [box] if box else list(ctx.sandbox_catalogs):
+            listed = "; ".join(sorted(ctx.sandbox_catalogs[name]))
+            catalog = {"source": "data-sandbox", "path": f"sandbox/{name}", "layer": "data", "kind": "catalog",
+                       "symbol": name, "start_line": 0, "end_line": 0,
+                       "text": f"The {name} sample database holds these tables and views: {listed}"[:1500]}
+            cites.append(ev.handle(f"sandbox:catalog:{name}", catalog, "check"))
         c["cites"] = cites
     return ev.new
 

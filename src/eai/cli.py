@@ -20,6 +20,14 @@ def cmd_ingest(args) -> int:
     from eai.ingest import run_ingest
 
     settings = load_settings(args.config)
+    if args.graph_only:
+        from eai.ingest.pipeline import rebuild_graph
+
+        nodes, edges, report = rebuild_graph(settings)
+        print(f"Rebuilt the graph: {nodes} nodes and {edges} edges (passages and vectors left as they were).")
+        for where, err in report.errors:
+            print(f"  ERROR {where}: {err}", file=sys.stderr)
+        return 1 if report.errors else 0
     report = run_ingest(settings)
     print(f"Indexed {report.passages} passages, {report.nodes} graph nodes and {report.edges} edges "
           f"in {report.seconds}s with {report.embedder}.")
@@ -64,9 +72,7 @@ def cmd_impact(args) -> int:
         return 1
     target = matches[0]
     print(f"Impact of changing {target['id']} ({target['kind']}):")
-    items = g.impact(target["id"], args.depth)
-    if args.schema_only:
-        items = [it for it in items if it["effect"] == "schema"]
+    items = g.impact(target["id"], args.depth, data_lineage=not args.schema_only)
     if not items:
         print("  nothing depends on it")
     for it in items:
@@ -165,7 +171,21 @@ def cmd_c0_check(args) -> int:
 def cmd_sandbox_build(args) -> int:
     from eai.sandbox import build_sandbox
 
-    cfg = load_settings(args.config).sandbox
+    boxes = load_settings(args.config).sandboxes()
+    if args.system not in boxes:
+        print(f"No sandbox for system '{args.system}'. Configured: {', '.join(boxes)}")
+        return 2
+    cfg = boxes[args.system]
+    if cfg.backup is not None:  # restored from a SQL Server backup in a throwaway container
+        from eai.sandbox_restore import restore_backup_to_sqlite
+
+        if not (cfg.image and cfg.db_name and cfg.schemas):
+            print(f"The {cfg.system} sandbox needs image, db_name and schemas in config/settings.yaml.")
+            return 2
+        rep = restore_backup_to_sqlite(cfg.backup, cfg.database, cfg.image, cfg.db_name, cfg.schemas)
+        print(f"Built the {cfg.system} sandbox at {rep.database} in {rep.seconds} s: {len(rep.counts)} tables, "
+              f"{sum(rep.counts.values())} rows; {len(rep.blanked)} binary columns kept empty.")
+        return 0
     report = build_sandbox(cfg.database, cfg.scripts)
     print(f"Built the {cfg.system} sandbox at {report.database}: {report.statements} statements run, "
           f"{len(report.skipped)} left out ({', '.join(sorted(set(report.skipped))) or 'none'}).")
@@ -387,6 +407,61 @@ def _mark(side: dict, key: str) -> str:
     return ("yes" if side.get(key) else "no") + extra
 
 
+def cmd_impact_eval(args) -> int:
+    """Signature challenge A: the graph's impact walk (and optionally the team's answer) against hand-traced cases."""
+    from eai.eval.impact_eval import run_impact_eval
+
+    settings = load_settings(args.config)
+    ids = [x for x in args.only.split(",") if x] or None
+    report = run_impact_eval(settings, ids, args.depth, args.answers)
+    rows = [["case", "must", "found", "recall", "precision", "verified recall", "verified precision", "missed", "false +"]]
+    for r in report["rows"]:
+        if "error" in r:
+            rows.append([r["id"], "-", "-", "-", "-", "-", "-", r["error"], "-"])
+            continue
+        a, v = r["all"], r["verified"]
+        rows.append([r["id"], str(a["must"]), str(a["found"]), str(a["recall"]), str(a["precision"]), str(v["recall"]),
+                     str(v["precision"]), str(len(r["missed"])), str(a["false_positives"])])
+    _print_table(rows)
+    print(json.dumps(report["summary"], indent=1))
+    if args.answers:
+        print("Team answers name", report["answers"]["recall"], "of the must objects.")
+    out = PROJECT_ROOT / "eval" / "reports" / "impact-latest.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    print(f"Ground truth sha256 {report['cases_sha256'][:16]}; report written to {out}")
+    return 0
+
+
+def cmd_data_eval(args) -> int:
+    """Signature challenge B: answers to data questions against hand-written SQL and its frozen results."""
+    import os
+
+    from eai.eval.c0 import _spend, _usage_snapshot
+    from eai.eval.data_eval import run_data_eval
+
+    settings = load_settings(args.config)
+    ids = [x for x in args.only.split(",") if x] or None
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()  # read only to check usage before and after; never shown
+    before = _usage_snapshot(key) if key else {"error": "OPENROUTER_API_KEY is not set"}
+    report = run_data_eval(settings, args.runner, ids)
+    report["key_usage"] = _spend(before, _usage_snapshot(key) if key else before)
+    rows = [["case", "result", "answer", "refused", "traced", "queries", "model calls", "s"]]
+    for r in report["rows"]:
+        def yes(v) -> str:
+            return "-" if v is None else "yes" if v else "no"
+        rows.append([r["id"], yes(r.get("result_match")), yes(r.get("answer_hit")), yes(r.get("refused")),
+                     str(r.get("traced")), str(r["queries"]), str(r.get("model_calls", "-")), str(r["seconds"])])
+    _print_table(rows)
+    print(json.dumps(report["summary"], indent=1))
+    print(f"OpenRouter key usage: {report['key_usage']}")
+    out = Path(args.out) if args.out else PROJECT_ROOT / "eval" / "reports" / f"data-{args.runner}-latest.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
+    print(f"Ground truth sha256 {report['cases_sha256'][:16]}; report written to {out}")
+    return 0
+
+
 def cmd_memory_eval(args) -> int:
     """Memory on vs off: the same questions with and without what memory holds."""
     from eai.eval.memory_eval import run_memory_eval
@@ -496,7 +571,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=None, help="path to settings.yaml")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("ingest", help="index every configured source").set_defaults(func=cmd_ingest)
+    ing = sub.add_parser("ingest", help="index every configured source")
+    ing.add_argument("--graph-only", action="store_true", help="rebuild the dependency graph only (no embedding)")
+    ing.set_defaults(func=cmd_ingest)
 
     s = sub.add_parser("search", help="search the index")
     s.add_argument("query")
@@ -544,6 +621,7 @@ def main(argv: list[str] | None = None) -> int:
 
     b = sub.add_parser("sandbox", help="the read-only demo database the data tools query")
     b.add_argument("action", choices=["build"])
+    b.add_argument("--system", default="petclinic", help="which system's sandbox (default petclinic)")
     b.set_defaults(func=cmd_sandbox_build)
 
     from eai.mcp.servers import SERVERS
@@ -583,6 +661,19 @@ def main(argv: list[str] | None = None) -> int:
     us.add_argument("--password-env", default=None, metavar="VAR",
                     help="read the password from this environment variable instead of prompting")
     us.set_defaults(func=cmd_users)
+
+    ie = sub.add_parser("impact-eval", help="Phase 4: signature challenge A against hand-traced impact cases")
+    ie.add_argument("--only", default="", help="comma-separated case IDs (default: all)")
+    ie.add_argument("--depth", type=int, default=8)
+    ie.add_argument("--answers", action="store_true", help="also ask the agent team each case's question (free model)")
+    ie.set_defaults(func=cmd_impact_eval)
+
+    de = sub.add_parser("data-eval", help="Phase 4: signature challenge B against hand-written SQL and its results")
+    de.add_argument("--runner", choices=["team", "verified"], default="team",
+                    help="team: the agent team (C2); verified: the verified data-answer service")
+    de.add_argument("--only", default="", help="comma-separated case IDs (default: all)")
+    de.add_argument("--out", default="", help="report path (default: eval/reports/data-<runner>-latest.json)")
+    de.set_defaults(func=cmd_data_eval)
 
     me = sub.add_parser("memory-eval", help="Phase 3: the same questions with memory on and off")
     me.add_argument("--answers", action="store_true", help="also ask the free model (two calls per scenario)")

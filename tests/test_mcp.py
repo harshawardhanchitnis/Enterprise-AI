@@ -69,7 +69,7 @@ def test_sandbox_build_translates_postgres(sandbox):
     ("SELECT * INTO copy FROM customers", "unsafe_sql"),
     ("CREATE TABLE t AS SELECT * FROM customers", "unsafe_sql"),
     ("PRAGMA writable_schema = 1", "unsafe_sql"),
-    ("ATTACH DATABASE 'other.db' AS other", "invalid_sql"),
+    ("ATTACH DATABASE 'other.db' AS other", "unsafe_sql"),  # read as SQLite: ATTACH is refused by name
     ("SELECT * FROM sqlite_master", "not_found"),
     ("SELECT * FROM secrets", "not_found"),
     ("SELECT load_extension('evil')", "invalid_sql"),
@@ -208,3 +208,52 @@ def test_models_may_send_lists_as_json_text_and_filter_nodes_by_system(servers):
     assert error_of(call(srv, "find_nodes", {"query": "x", "systems": ["nope"]}))["code"] == "unknown_system"
     hits = call(servers[0]["knowledge-search"], "search", {"query": "phone", "systems": '["shop"]'})
     assert not hits.is_error and hits.structured_content["systems"] == ["shop"]
+
+
+# ------------------------------------------------------------------ Phase 4: several sample databases
+@pytest.fixture
+def two_sandboxes(sandbox, tmp_path):
+    """The shop sandbox plus a small T-SQL-style one (a WideWorldImporters stand-in)."""
+    import sqlite3
+
+    db = tmp_path / "wwi.db"
+    conn = sqlite3.connect(db)
+    conn.execute('CREATE TABLE "Invoices" (InvoiceID INTEGER, CustomerID INTEGER, InvoiceDate TEXT)')
+    conn.executemany("INSERT INTO Invoices VALUES (?, ?, ?)",
+                     [(1, 1, "2015-01-10"), (2, 1, "2015-04-02"), (3, 2, "2016-07-30"), (4, 2, "2016-12-31")])
+    conn.execute('CREATE TABLE "Orders" (OrderID INTEGER)')  # the shop sandbox has an orders table too
+    conn.commit()
+    conn.close()
+    wwi = SandboxConfig(database=db, system="wwi", dialect="tsql", max_rows=50, timeout_ms=2000)
+    return [sandbox[0], wwi]
+
+
+def test_tsql_date_parts_and_top_run_in_sqlite(two_sandboxes):
+    db = SandboxDB(two_sandboxes[1].database, dialect="tsql")
+    assert db.select("SELECT YEAR(InvoiceDate) y, COUNT(*) n FROM Sales.Invoices GROUP BY YEAR(InvoiceDate) ORDER BY y").rows \
+        == [[2015, 2], [2016, 2]]
+    assert db.select("SELECT DATEPART(quarter, InvoiceDate) q FROM [Sales].[Invoices] ORDER BY InvoiceID").rows \
+        == [[1], [2], [3], [4]]
+    assert db.select("SELECT TOP 1 InvoiceID FROM Sales.Invoices ORDER BY InvoiceDate DESC").rows == [[4]]
+    assert db.select("SELECT EXTRACT(MONTH FROM InvoiceDate) FROM Invoices WHERE InvoiceID = 3").rows == [[7]]
+    with pytest.raises(SandboxError) as exc:
+        db.select("SELECT * INTO Copy FROM Sales.Invoices")  # T-SQL's SELECT INTO writes: refused
+    assert exc.value.code == "unsafe_sql"
+
+
+def test_data_sandbox_picks_the_database_that_holds_the_tables(two_sandboxes):
+    from eai.mcp import data_sandbox
+
+    srv = data_sandbox.build(two_sandboxes)
+    first = call(srv, "list_tables").structured_content
+    assert first["system"] == "shop" and first["other_systems"] == ["wwi"]
+    assert call(srv, "list_tables", {"system": "wwi"}).structured_content["dialect"] == "tsql"
+    rows = call(srv, "run_select", {"sql": "SELECT COUNT(*) FROM Sales.Invoices"}).structured_content
+    assert rows["system"] == "wwi" and rows["rows"] == [[4]]  # no system given: the one holding Invoices
+    assert error_of(call(srv, "run_select", {"sql": "SELECT COUNT(*) FROM orders"}))["code"] == "ambiguous_system"
+    assert call(srv, "run_select", {"sql": "SELECT COUNT(*) FROM orders", "system": "wwi"}).structured_content["rows"] == [[0]]
+    shop = call(srv, "run_select", {"sql": "SELECT COUNT(*) FROM customers"}).structured_content
+    assert shop["system"] == "shop" and shop["rows"] == [[3]]
+    assert call(srv, "describe_table", {"name": "Sales.Invoices"}).structured_content["system"] == "wwi"
+    assert error_of(call(srv, "run_select", {"sql": "SELECT * FROM Invoices JOIN customers ON 1=1"}))["code"] == "not_found"
+    assert error_of(call(srv, "list_tables", {"system": "nope"}))["code"] == "unknown_system"

@@ -263,6 +263,61 @@ def m_sources(m: str) -> list[str]:
     return out
 
 
+def m_column_lineage(m: str) -> tuple[dict[str, list[tuple[str, str]]], list[tuple[str, str]]]:
+    """Column lineage of the native SQL query in a Power Query expression.
+
+    Returns (outputs, used): each output column (lower case) -> the (table, column) pairs it is computed
+    from, and every (table, column) the query names anywhere (joins, filters, grouping). A column the query
+    does not qualify could come from any of its tables, so every table is listed; the graph build keeps
+    only the pairs that exist. A qualifier that names no table (T-SQL ``Location.Lat`` on a geography
+    column) is taken as the column. Navigation-only sources return nothing: their columns map one to one.
+    """
+    if not m:
+        return {}, []
+    db_match = _SQL_SERVER_DB.search(m)
+    dialect = "tsql" if db_match else "postgres"
+    database = m_unescape(db_match.group(1)) if db_match and db_match.group(1) else None
+
+    def q(name: str) -> str:
+        return qualify(name, database, dialect) if dialect == "tsql" else name
+
+    for lit in _M_STRING.finditer(m):
+        sql = m_unescape(lit.group(1))
+        if not _SQL_START.match(sql):
+            continue
+        try:
+            tree = sqlglot.parse_one(sql, read=dialect)
+        except Exception:
+            continue
+        ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+        aliases: dict[str, str] = {}
+        tables: list[str] = []
+        for t in tree.find_all(exp.Table):
+            if table_name(t) in ctes:
+                continue
+            name = q(table_name(t))
+            tables.append(name)
+            aliases[(t.alias or t.name).lower()] = name
+            aliases[t.name.lower()] = name
+
+        def sources(col: exp.Column, aliases=aliases, tables=tables) -> list[tuple[str, str]]:
+            qual = (col.table or "").lower()
+            if qual and qual in aliases:
+                return [(aliases[qual], col.name.lower())]
+            name = qual or col.name.lower()  # unknown qualifier: a property of the column it names
+            return [(t, name) for t in dict.fromkeys(tables)]
+
+        select = tree if isinstance(tree, exp.Select) else tree.find(exp.Select)
+        outputs: dict[str, list[tuple[str, str]]] = {}
+        for proj in (select.expressions if select is not None else []):
+            pairs = [p for c in proj.find_all(exp.Column) for p in sources(c)]
+            if proj.alias_or_name and pairs:
+                outputs[proj.alias_or_name.lower()] = list(dict.fromkeys(pairs))
+        used = list(dict.fromkeys(p for c in tree.find_all(exp.Column) for p in sources(c)))
+        return outputs, used
+    return {}, []
+
+
 # A .pbix is a zip from outside the team: refuse parts that would decompress to more than this
 # (a "zip bomb"), before pbixray or this module reads them.
 MAX_PART_BYTES = 512 * 1024 * 1024
@@ -373,9 +428,12 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
         tid = bi_id("table", model, t.name)
         t_pid = pid(t.span, f"table={t.name}")
         sources = m_sources(t.m_expression)
+        outputs, used = m_column_lineage(t.m_expression) if len(sources) > 1 else ({}, [])
         result.edges.append(Edge(src=mid, dst=tid, type="contains", evidence=t_pid))
         for rel in sources:
             result.edges.append(Edge(src=tid, dst=node_id("data", "table", rel), type="reads", evidence=t_pid))
+        for rel, col in used:  # the native query names these columns (joins, filters, grouping): it breaks without them
+            result.edges.append(Edge(src=tid, dst=node_id("data", "column", f"{rel}.{col}"), type="reads", evidence=t_pid))
 
         for c in t.columns:
             cid = bi_id("column", model, t.name, c.name)
@@ -387,6 +445,9 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
             if c.source_column and len(sources) == 1:
                 result.edges.append(Edge(src=cid, dst=node_id("data", "column", f"{sources[0]}.{c.source_column.lower()}"),
                                          type="maps_to", evidence=t_pid))
+            for rel, col in outputs.get((c.source_column or c.name).lower(), []):  # through the native query
+                result.edges.append(Edge(src=cid, dst=node_id("data", "column", f"{rel}.{col}"), type="maps_to",
+                                         evidence=t_pid))
             for ref_table, ref_name in dax_references(c.expression or ""):
                 result.edges.append(Edge(src=cid, dst=bi_ref(model, ref_table or t.name, ref_name), type="uses",
                                          evidence=t_pid))

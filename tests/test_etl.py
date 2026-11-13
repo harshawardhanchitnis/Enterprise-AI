@@ -158,7 +158,7 @@ def etl_graph(tmp_path_factory):
 
 
 def test_impact_follows_data_from_oltp_through_ssis_into_power_bi(etl_graph):
-    items = {i["id"]: i for i in etl_graph.impact(f"data:table:{OLTP}.application.cities")}
+    items = {i["id"]: i for i in etl_graph.impact(f"data:table:{OLTP}.application.cities", data_lineage=True)}
     proc = items[f"data:procedure:{OLTP}.integration.getcityupdates"]
     assert proc["effect"] == "schema" and proc["confidence"] == "verified"
     flow = items["etl:data_flow:etl/DailyLoad/Load City Dimension/Extract City Data to Staging"]
@@ -173,6 +173,13 @@ def test_impact_follows_data_from_oltp_through_ssis_into_power_bi(etl_graph):
     assert f"data:table:{DW}.fact.sale" not in items
 
 
+def test_without_data_lineage_impact_lists_only_what_may_break(etl_graph):
+    items = {i["id"]: i for i in etl_graph.impact(f"data:table:{OLTP}.application.cities")}
+    assert f"data:procedure:{OLTP}.integration.getcityupdates" in items  # reads the table: may break
+    assert all(i["effect"] == "schema" for i in items.values())
+    assert f"data:table:{DW}.dimension.city" not in items  # its rows change, but nothing in it breaks
+
+
 def test_dependencies_walk_upstream_through_writers(etl_graph):
     deps = {i["id"] for i in etl_graph.dependencies(f"data:table:{DW}.dimension.city")}
     assert {f"data:procedure:{DW}.integration.migratestagedcitydata", f"data:table:{DW}.integration.city_staging",
@@ -183,12 +190,16 @@ def test_dependencies_walk_upstream_through_writers(etl_graph):
 def test_schema_change_to_a_warehouse_table_reaches_its_foreign_keys_once(etl_graph):
     items = {i["id"]: i for i in etl_graph.impact(f"data:table:{DW}.dimension.city")}
     assert items[f"data:table:{DW}.fact.sale"]["effect"] == "schema"
-    assert items["etl:sql_task:etl/DailyLoad/Load City Dimension/Migrate Staged City Data"]["via"][-1]["type"] == "calls"
+    # the load procedure writes the table, so its body must change; the SSIS task that runs it calls the same
+    # procedure with the same parameters afterwards, so it needs no change (Phase 4: callers of a routine
+    # whose body changes are not affected)
+    assert f"data:procedure:{DW}.integration.migratestagedcitydata" in items
+    assert "etl:sql_task:etl/DailyLoad/Load City Dimension/Migrate Staged City Data" not in items
 
 
 def test_column_impact_includes_table_level_readers_as_possible(etl_graph):
     # procedures and SSIS steps are linked to tables, not columns: asking about one column must not hide them
-    items = {i["id"]: i for i in etl_graph.impact(f"data:column:{OLTP}.application.cities.cityname")}
+    items = {i["id"]: i for i in etl_graph.impact(f"data:column:{OLTP}.application.cities.cityname", data_lineage=True)}
     proc = items[f"data:procedure:{OLTP}.integration.getcityupdates"]
     assert proc["confidence"] == "possible" and proc["effect"] == "schema"
     assert items[f"data:table:{DW}.dimension.city"]["confidence"] == "possible"

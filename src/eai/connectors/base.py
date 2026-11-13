@@ -51,6 +51,14 @@ def anchor_passage_id(source: str, commit: str | None, path: str, anchor: str) -
     return f"{source}@{rev}:{path}#{anchor}"
 
 
+def classpath_path(path: str) -> str | None:
+    """A Java resource's classpath path (src/main/resources/db/data.sql -> db/data.sql), as Spring names it
+    (classpath:db/data.sql, the view templates/owners/ownerDetails.html); None outside a resources folder."""
+    marker = "src/main/resources/"
+    i = path.find(marker)
+    return path[i + len(marker):] if i >= 0 else None
+
+
 def line_slice(text: str, start: int, end: int) -> str:
     """Return lines start..end (1-based, inclusive)."""
     lines = text.splitlines()

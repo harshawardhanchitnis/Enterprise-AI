@@ -84,6 +84,13 @@ class SandboxConfig:
     scripts: list[Path] = field(default_factory=list)  # PostgreSQL scripts it is built from, in order
     max_rows: int = 200
     timeout_ms: int = 2000
+    dialect: str = "postgres"  # the SQL dialect queries are read in (sqlglot name); SQLite also works
+    # Built from a SQL Server backup instead of scripts (eai/sandbox_restore.py):
+    backup: Path | None = None
+    image: str | None = None  # SQL Server container image, pinned by digest
+    db_name: str | None = None
+    schemas: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)  # the indexed sources whose database it copies (empty: its system)
 
 
 @dataclass
@@ -150,10 +157,16 @@ class Settings:
     prompts: dict[str, Path]
     cors_origins: list[str]
     sandbox: SandboxConfig = field(default_factory=SandboxConfig)
+    extra_sandboxes: list[SandboxConfig] = field(default_factory=list)
     agents: AgentConfig = field(default_factory=AgentConfig)
     auth: AuthConfig = field(default_factory=AuthConfig)
     guard: GuardConfig = field(default_factory=GuardConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+
+    def sandboxes(self, built_only: bool = False) -> dict[str, SandboxConfig]:
+        """System name -> its read-only sample database: the PetClinic sandbox first, then the others."""
+        out = {c.system: c for c in [self.sandbox, *self.extra_sandboxes]}
+        return {k: c for k, c in out.items() if c.database.exists()} if built_only else out
 
     def systems(self) -> dict[str, list[str]]:
         """System name -> its source names, in config order."""
@@ -271,14 +284,24 @@ def load_settings(path: str | Path | None = None) -> Settings:
     prompts = {k: _resolve(v) for k, v in raw.get("prompts", {}).items()}
     cors = raw.get("api", {}).get("cors_origins", ["http://localhost:5173"])
 
-    sb = dict(raw.get("sandbox") or {})
-    sandbox = SandboxConfig(
-        database=_resolve(sb.get("database") or data_dir / "sandbox" / "petclinic.db"),
-        system=sb.get("system", "petclinic"),
-        scripts=[_resolve(x) for x in sb.get("scripts", [])],
-        max_rows=int(sb.get("max_rows", 200)),
-        timeout_ms=int(sb.get("timeout_ms", 2000)),
-    )
+    def sandbox_config(sb: dict, default_db: Path, default_system: str) -> SandboxConfig:
+        return SandboxConfig(
+            database=_resolve(sb.get("database") or default_db),
+            system=sb.get("system", default_system),
+            scripts=[_resolve(x) for x in sb.get("scripts", [])],
+            max_rows=int(sb.get("max_rows", 200)),
+            timeout_ms=int(sb.get("timeout_ms", 2000)),
+            dialect=sb.get("dialect", "postgres"),
+            backup=_resolve(sb["backup"]) if sb.get("backup") else None,
+            image=sb.get("image"),
+            db_name=sb.get("db_name"),
+            schemas=list(sb.get("schemas", [])),
+            sources=list(sb.get("sources", [])),
+        )
+
+    sandbox = sandbox_config(dict(raw.get("sandbox") or {}), data_dir / "sandbox" / "petclinic.db", "petclinic")
+    extra_sandboxes = [sandbox_config(dict(x), data_dir / "sandbox" / f"{x['system']}.db", x["system"])
+                       for x in raw.get("more_sandboxes") or []]
     ag = dict(raw.get("agents") or {})
     checkpoints = os.environ.get("EAI_CHECKPOINTS") or ag.get("checkpoints") or ""
     if not checkpoints:
@@ -336,6 +359,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
         prompts=prompts,
         cors_origins=cors,
         sandbox=sandbox,
+        extra_sandboxes=extra_sandboxes,
         agents=agents,
         auth=auth,
         guard=guard,

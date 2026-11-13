@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sqlite3
@@ -58,7 +59,8 @@ class AgentContext:
     prompts: dict[str, AgentPrompt]
     graph: GraphStore
     lookup: Callable[[str], Passage | None]
-    sandbox_tables: dict[str, set[str]] = field(default_factory=dict)  # table/view (lower) -> columns (lower)
+    # system -> {table/view (lower) -> columns (lower)}, for each built sample database
+    sandbox_catalogs: dict[str, dict[str, set[str]]] = field(default_factory=dict)
     control: object | None = None  # eai.control.ControlStore: action requests and approvals
     guard: object | None = None  # eai.guard.Guard: input, content and output checks
 
@@ -68,7 +70,17 @@ class AgentContext:
 
     @property
     def sandbox_system(self) -> str:
-        return self.settings.sandbox.system
+        """The systems with a sample database, for prompts: "petclinic" or "petclinic, wideworldimporters"."""
+        return ", ".join(self.sandbox_catalogs) or self.settings.sandbox.system
+
+    @property
+    def sandbox_tables(self) -> dict[str, set[str]]:
+        """Every sample database's tables and views together (lower-case name -> columns)."""
+        out: dict[str, set[str]] = {}
+        for tables in self.sandbox_catalogs.values():
+            for name, cols in tables.items():
+                out.setdefault(name, set()).update(cols)
+        return out
 
     def prompt(self, name: str) -> str:
         return self.prompts[name].system(systems=", ".join(self.settings.systems()), sandbox_system=self.sandbox_system,
@@ -81,18 +93,55 @@ class AgentContext:
         source = data.get("source")
         return next((s.system for s in self.settings.sources if s.name == source), source)
 
+    def sandbox_for(self, node_id: str) -> str | None:
+        """The built sample database that holds this graph node's database, if any. A sandbox lists the
+        sources it copies (WideWorldImporters: the OLTP project, not the warehouse); without a list it
+        covers its whole system."""
+        data = self.graph.graph.nodes.get(node_id)
+        if not data:
+            return None
+        source = data.get("source")
+        system = self.system_of(node_id)
+        for name, cfg in self.settings.sandboxes(built_only=True).items():
+            if name not in self.sandbox_catalogs or not (source in cfg.sources if cfg.sources else name == system):
+                continue
+            if cfg.schemas:  # restored copy: only its schemas, minus what it left out on purpose
+                parts = (data.get("name") or "").lower().split(".")
+                obj = parts[-3:-1] if data.get("kind") == "column" else parts[-2:]
+                schemas, left_out = self._restored(name)
+                if len(obj) < 2 or obj[0] not in schemas or ".".join(obj) in left_out:
+                    continue
+            return name
+        return None
+
+    def _restored(self, system: str) -> tuple[set[str], set[str]]:
+        """A restored sandbox's copied schemas and the objects it left out (from the JSON written beside it)."""
+        cache = self.__dict__.setdefault("_restored_meta", {})
+        if system not in cache:
+            cfg = self.settings.sandboxes()[system]
+            meta = {}
+            try:
+                meta = json.loads(cfg.database.with_suffix(".json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+            cache[system] = ({s.lower() for s in cfg.schemas}, {x.lower() for x in meta.get("left_out", [])})
+        return cache[system]
+
+    def sandbox_sources(self) -> list[str]:
+        boxes = self.settings.sandboxes(built_only=True)
+        return [src for name in self.sandbox_catalogs for src in (boxes[name].sources or [name])] if boxes else []
+
     def load_sandbox_catalog(self) -> None:
-        db = self.settings.sandbox.database
-        if not db.exists():
-            return
-        conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
-        try:
-            names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') "
-                                                "AND name NOT LIKE 'sqlite_%'")]
-            self.sandbox_tables = {n.lower(): {r[1].lower() for r in conn.execute(f'PRAGMA table_info("{n}")')}
-                                   for n in names}
-        finally:
-            conn.close()
+        self.sandbox_catalogs = {}
+        for system, cfg in self.settings.sandboxes(built_only=True).items():
+            conn = sqlite3.connect(f"file:{cfg.database.as_posix()}?mode=ro", uri=True)
+            try:
+                names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') "
+                                                    "AND name NOT LIKE 'sqlite_%'")]
+                self.sandbox_catalogs[system] = {
+                    n.lower(): {r[1].lower() for r in conn.execute(f'PRAGMA table_info("{n}")')} for n in names}
+            finally:
+                conn.close()
 
     async def ask(self, purpose: str, messages: list[dict], tools: list[dict] | None = None,
                   tool_choice: str = "auto", max_tokens: int | None = None) -> tuple[ChatTurn, dict]:

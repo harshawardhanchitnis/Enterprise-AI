@@ -1,0 +1,129 @@
+"""Phase 4, signature challenge B: the verified data-answer service, with a scripted model (no network)."""
+
+import asyncio
+import json
+import sqlite3
+from dataclasses import replace
+
+import pytest
+
+from eai.config import SandboxConfig
+from eai.data_answers import DataAnswerService, link_schema, untraced_numbers
+from eai.eval.data_eval import refused
+from eai.llm.client import LLMUnavailable
+from eai.sandbox import SandboxDB
+
+
+class ScriptedLLM:
+    """Replies in order; a reply that is an exception is raised instead."""
+
+    def __init__(self, replies):
+        self.replies, self.seen, self.last_call = list(replies), [], {}
+
+    async def complete(self, messages, temperature, max_tokens):
+        self.seen.append(messages)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        self.last_call = {"served_by": "test:free", "cost_reported": 0}
+        return reply
+
+
+@pytest.fixture
+def shop(mini_settings, tmp_path):
+    db = tmp_path / "shop.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE Customers (CustomerID INTEGER, CustomerName TEXT, City TEXT)")
+    conn.execute("CREATE TABLE Orders (OrderID INTEGER, CustomerID INTEGER, OrderDate TEXT, Total REAL)")
+    conn.executemany("INSERT INTO Customers VALUES (?, ?, ?)", [(1, "Ada", "Paris"), (2, "Bo", "Oslo"), (3, "Cy", "Paris")])
+    conn.executemany("INSERT INTO Orders VALUES (?, ?, ?, ?)", [(1, 1, "2015-02-01", 100.5), (2, 1, "2015-03-01", 20.0),
+                                                                 (3, 2, "2016-01-05", 7.25)])
+    conn.commit()
+    conn.close()
+    box = SandboxConfig(database=db, system="shop", dialect="tsql", max_rows=50, timeout_ms=2000)
+    return replace(mini_settings, sandbox=box, extra_sandboxes=[])
+
+
+def ask(settings, replies, question="How much did each customer order in 2015?"):
+    llm = ScriptedLLM(replies)
+    return asyncio.run(DataAnswerService(settings, llm).ask(question, "shop")), llm
+
+
+SQL_2015 = ("SELECT c.CustomerName, ROUND(SUM(o.Total), 2) AS total FROM Orders o JOIN Customers c "
+            "ON c.CustomerID = o.CustomerID WHERE o.OrderDate >= '2015-01-01' AND o.OrderDate < '2016-01-01' "
+            "GROUP BY c.CustomerName")
+
+
+def test_a_question_becomes_one_checked_select_and_a_traced_answer(shop):
+    a, llm = ask(shop, [json.dumps({"answerable": True, "sql": SQL_2015, "reason": "sums 2015 orders"}),
+                        "Ada ordered 120.50 in 2015 [Q1]."])
+    assert a.status == "verified" and a.rows == [["Ada", 120.5]] and a.sql == SQL_2015
+    assert "Customers" in a.schema_tables and len(a.calls) == 2 and a.calls[0]["served_by"] == "test:free"
+    assert "Result [Q1]" in llm.seen[1][1]["content"]  # the writer sees the result, cited as Q1
+
+
+def test_a_refused_query_goes_back_to_the_model_with_the_error(shop):
+    a, llm = ask(shop, [json.dumps({"answerable": True, "sql": "SELECT * FROM Payments"}),
+                        json.dumps({"answerable": True, "sql": SQL_2015}), "Ada: 120.5 [Q1]."])
+    assert [x["ok"] for x in a.attempts] == [False, True] and a.attempts[0]["code"] == "not_found"
+    assert "did not run it (not_found)" in llm.seen[1][-1]["content"]
+    assert a.status == "verified"
+
+
+def test_writes_are_never_run(shop):
+    before = shop.sandbox.database.read_bytes()
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": "DELETE FROM Orders"})] * 3)
+    assert a.status == "error" and all(not x["ok"] and x["code"] == "unsafe_sql" for x in a.attempts)
+    assert shop.sandbox.database.read_bytes() == before
+
+
+def test_an_answer_with_a_number_the_result_lacks_is_not_verified(shop):
+    a, llm = ask(shop, [json.dumps({"answerable": True, "sql": SQL_2015}),
+                        "Ada ordered 120.5, which is 94% of all 2015 orders [Q1].",  # 94 is not in the result
+                        "Ada ordered 120.5, about 94% of the total [Q1]."])
+    assert a.status == "not_verified" and a.untraced == [94.0]
+    assert "not in the result: 94" in llm.seen[2][-1]["content"]
+
+
+def test_a_revised_answer_that_drops_the_made_up_number_is_verified(shop):
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": SQL_2015}), "Ada: 120.5, 94% of the total [Q1].",
+                      "Ada ordered 120.5 in 2015 [Q1]."])
+    assert a.status == "verified" and a.untraced == []
+
+
+def test_data_the_database_does_not_hold_is_refused(shop):
+    a, _ = ask(shop, [json.dumps({"answerable": False, "sql": "", "reason": "no table records satisfaction"})],
+               "What is each customer's satisfaction score?")
+    assert a.status == "unanswerable" and a.sql == "" and "does not record" in a.text
+    assert refused(a.text, a.status)
+
+
+def test_an_empty_answer_is_asked_for_again_then_written_by_code(shop):
+    a, llm = ask(shop, [json.dumps({"answerable": True, "sql": SQL_2015}), "", ""])
+    assert a.status == "verified" and a.how == "rules (no answer text)" and "CustomerName: Ada" in a.text
+    assert "reply was empty" in llm.seen[2][-1]["content"]
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": SQL_2015}), "", "Ada ordered 120.5 in 2015 [Q1]."])
+    assert a.status == "verified" and a.how == "model"
+
+
+def test_without_a_model_for_the_answer_code_writes_it_from_the_result(shop):
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": SQL_2015}), LLMUnavailable("all free models busy")])
+    assert a.status == "verified" and a.how == "rules" and "CustomerName: Ada" in a.text
+
+
+def test_numbers_are_traced_as_people_write_them():
+    rows = [["Laszlo", 172076.47], ["Knut", 165127.94]]
+    assert untraced_numbers("Laszlo: $172,076.47; Knut: 165,128 [Q1]", "top customers?", rows) == []
+    assert untraced_numbers("about 0.172 million", "q", [[172076.47]]) == []
+    assert untraced_numbers("about 0.17 million", "q", [[172076.47]]) == [170000.0]  # too coarse to trace
+    assert untraced_numbers("2 customers [Q1]", "q", rows) == []  # the row count is part of the result
+    assert untraced_numbers("in 2015, 3 rows", "orders in 2015?", rows) == [3.0]
+    tape = [["Black and orange fragile despatch tape 48mmx75m", 64224]]
+    assert untraced_numbers('"despatch tape 48mmx75m": 64,224 units [Q1]', "q", tape) == []  # 48 is in the name
+
+
+def test_schema_linking_shows_matching_tables_and_their_join_keys(shop):
+    db = SandboxDB(shop.sandbox.database, dialect="tsql")
+    linked = link_schema(db, "orders per customer", [("Orders", "CustomerID", "Customers", "CustomerID")])
+    assert set(linked.tables) == {"Customers", "Orders"}
+    assert "Orders.CustomerID = Customers.CustomerID" in linked.text and "e.g." in linked.text

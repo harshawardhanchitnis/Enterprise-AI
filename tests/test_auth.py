@@ -185,3 +185,36 @@ def test_a_disabled_account_is_locked_out_at_once(secured):
         assert client.get("/api/status", headers=h["dev"]).status_code == 401
     finally:
         users.set_disabled("dev", False)
+
+
+# ----------------------------------------------------------------------- Phase 4 endpoints
+def test_verified_data_answers_need_the_data_role(secured):
+    client, h, _ = secured
+    body = {"question": "How many customers are there?", "system": "shop"}
+    assert client.post("/api/data/ask", json=body, headers=h["dev"]).status_code == 403
+    r = client.post("/api/data/ask", json=body, headers=h["ravi"])
+    assert r.status_code == 200 and r.json()["status"] == "error"  # no model in this test: nothing is run
+    assert client.post("/api/data/ask", json={**body, "system": "nope"}, headers=h["ravi"]).status_code == 422
+    assert client.post("/api/data/ask", json=body).status_code == 401
+
+
+def test_map_and_workspace_endpoints(secured):
+    client, h, _ = secured
+    near = client.get("/api/graph/neighbourhood?id=data:table:customers&depth=1", headers=h["dev"]).json()
+    assert near["center"]["id"] == "data:table:customers" and near["nodes"] and near["edges"]
+    only_data = client.get("/api/graph/neighbourhood?id=data:table:customers&layers=data", headers=h["dev"]).json()
+    assert {n["layer"] for n in only_data["nodes"]} == {"data"}
+    assert client.get("/api/graph/neighbourhood?id=nope", headers=h["dev"]).status_code == 404
+    impact = client.get("/api/graph/impact?id=data:column:customers.phone&lineage=false", headers=h["dev"]).json()
+    assert impact["impacted"] and all(i["effect"] == "schema" for i in impact["impacted"])
+    spring = client.get("/api/workspace/spring-map", headers=h["dev"]).json()["rows"]
+    assert any(r["endpoint"].startswith("GET ") for r in spring)
+    inv = client.get("/api/workspace/ai-inventory", headers=h["dev"]).json()
+    assert any(a["agent"] == "action" and a["writes"] == ["file_ticket"] for a in inv["agents"])
+    assert all(":free" in m or m.startswith(("gemini:", "ollama:")) or m.endswith("openrouter/free")
+               for m in inv["models"]["chain"])
+    assert "models" in client.get("/api/workspace/bi-models", headers=h["dev"]).json()
+    schema = client.get("/api/workspace/schema?system=shop", headers=h["dev"]).json()
+    assert schema["sample_database"] and any(o["name"] == "customers" and o["sample_rows"] == 3 for o in schema["objects"])
+    assert client.get("/api/workspace/schema?system=nope", headers=h["dev"]).status_code == 404
+    assert client.get("/api/workspace/spring-map").status_code == 401

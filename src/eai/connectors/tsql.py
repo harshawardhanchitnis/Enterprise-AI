@@ -102,6 +102,14 @@ class Scan:
     writes: set[str] = field(default_factory=set)
     calls: set[str] = field(default_factory=set)  # procedures (EXEC)
     functions: set[str] = field(default_factory=set)  # schema.function(...) and table-valued functions
+    # Every name the code uses (lower case, including names inside string literals: dynamic SQL), and
+    # whether it takes whole rows (SELECT *, x.*, INSERT without a column list). The graph uses these to
+    # tell whether code that reads a table can depend on one of its columns.
+    names: set[str] = field(default_factory=set)
+    star: bool = False
+    star_tables: set[str] = field(default_factory=set)  # the tables it takes whole rows from or into
+    # Tables and routines named only inside string literals that read as SQL (dynamic SQL): possible.
+    dynamic: Scan | None = None
 
 
 def _read_name(toks: list[Token], i: int) -> tuple[list[str], int]:
@@ -136,7 +144,11 @@ def _alias_after(toks: list[Token], j: int) -> str | None:
     return None
 
 
-def scan(sql: str) -> Scan:
+_DYNAMIC_SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|CREATE|ALTER|FROM|JOIN)\b", re.I)
+_STRING_WORDS = re.compile(r"\[([^\]]+)\]|([A-Za-z_][\w]*)")
+
+
+def scan(sql: str, depth: int = 0) -> Scan:
     toks = lex(sql)
     n = len(toks)
     up = [t.upper if t.kind == "word" else "" for t in toks]
@@ -167,10 +179,23 @@ def scan(sql: str) -> Scan:
         return None
 
     out = Scan()
+    obj_idx: set[int] = set()  # tokens that spell a table or routine name, not a column
+
+    def read(j: int) -> tuple[list[str], int]:
+        parts, k = _read_name(toks, j)
+        if parts:
+            obj_idx.update(range(j, k))
+        return parts, k
 
     def add(bucket: set[str], parts: list[str]) -> None:
         if parts and not _is_local(parts) and not (len(parts) == 1 and parts[0].lower() in local):
             bucket.add(".".join(p.lower() for p in parts))
+
+    def star_at(k: int) -> None:
+        """SELECT * (or x.*) at token k: every table its statement reads takes whole rows."""
+        for j in range(k, stmt_end(k)):
+            if up[j] in ("FROM", "JOIN"):
+                add(out.star_tables, _read_name(toks, j + 1)[0])
 
     i = 0
     while i < n:
@@ -179,7 +204,7 @@ def scan(sql: str) -> Scan:
             if i > 0 and up[i - 1] in ("DELETE", "NEXT", "PRIOR", "FIRST", "LAST"):  # DELETE FROM / FETCH NEXT FROM
                 i += 1
                 continue
-            parts, j = _read_name(toks, i + 1)
+            parts, j = read(i + 1)
             while parts:
                 if j < n and toks[j].text == "(":
                     add(out.functions, parts)
@@ -192,7 +217,7 @@ def scan(sql: str) -> Scan:
                 if _alias_after(toks, k):
                     k += 2 if up[k] == "AS" else 1
                 if k < n and toks[k].text == ",":
-                    parts, j = _read_name(toks, k + 1)
+                    parts, j = read(k + 1)
                 else:
                     break
             i = max(j, i + 1)
@@ -201,12 +226,19 @@ def scan(sql: str) -> Scan:
             j = i + 1
             if j < n and up[j] == "INTO":
                 j += 1
-            parts, j = _read_name(toks, j)
+            parts, j = read(j)
+            add(out.writes, parts)
+            if u == "INSERT" and parts and not (j < n and toks[j].text == "("):  # no column list: every column
+                add(out.star_tables, parts)
+            i = max(j, i + 1)
+            continue
+        if u == "ALTER" and i + 1 < n and up[i + 1] == "TABLE":  # changes the table's definition (versioning, periods)
+            parts, j = read(i + 2)
             add(out.writes, parts)
             i = max(j, i + 1)
             continue
         if u == "INTO" and i > 0 and up[i - 1] not in ("INSERT", "MERGE"):  # SELECT ... INTO x
-            parts, j = _read_name(toks, i + 1)
+            parts, j = read(i + 1)
             add(out.writes, parts)
             i = max(j, i + 1)
             continue
@@ -222,7 +254,7 @@ def scan(sql: str) -> Scan:
                 while j < n and toks[j].text != ")":
                     j += 1
                 j += 1
-            parts, k = _read_name(toks, j)
+            parts, k = read(j)
             if len(parts) == 1:
                 target = resolve_alias(parts[0].lower(), i)
                 if target:
@@ -231,12 +263,12 @@ def scan(sql: str) -> Scan:
             i = max(k, i + 1)
             continue
         if u == "REFERENCES":  # ALTER TABLE ... ADD CONSTRAINT ... REFERENCES other (col)
-            parts, j = _read_name(toks, i + 1)
+            parts, j = read(i + 1)
             add(out.reads, parts)
             i = max(j, i + 1)
             continue
         if u == "TRUNCATE" and i + 1 < n and up[i + 1] == "TABLE":
-            parts, j = _read_name(toks, i + 2)
+            parts, j = read(i + 2)
             add(out.writes, parts)
             i = max(j, i + 1)
             continue
@@ -247,19 +279,44 @@ def scan(sql: str) -> Scan:
                 continue
             if j + 1 < n and toks[j].text.startswith("@") and toks[j + 1].text == "=":  # EXEC @rc = proc
                 j += 2
-            parts, k = _read_name(toks, j)
+            parts, k = read(j)
             if parts and not parts[-1].lower().startswith(("sp_", "xp_")):
                 add(out.calls, parts)
             i = max(k, i + 1)
             continue
         # schema.function( ... ) anywhere in an expression
         if toks[i].kind in ("word", "ident") and i + 1 < n and toks[i + 1].text == ".":
-            parts, j = _read_name(toks, i)
+            parts, j = _read_name(toks, i)  # alias.column too: only a function call names an object
             if len(parts) >= 2 and j < n and toks[j].text == "(":
+                obj_idx.update(range(i, j))
                 add(out.functions, parts)
             i = max(j, i + 1)
             continue
         i += 1
+
+    # The names the code uses (columns, variables, aliases), and whole-row reads. Inside a string literal,
+    # dynamic SQL is scanned like code (its tables are kept apart: possible); any other string counts only
+    # for its [bracketed] names, such as a column list built into dynamic SQL.
+    dyn = Scan()
+    for k, t in enumerate(toks):
+        if k in obj_idx:
+            continue
+        if t.kind == "ident" or (t.kind == "word" and t.upper not in RESERVED):
+            out.names.add(t.text.lower())
+        elif t.kind == "string":
+            if depth < 2 and _DYNAMIC_SQL.search(t.text):
+                inner = scan(t.text, depth + 1)
+                for attr in ("reads", "writes", "calls", "functions", "names", "star_tables"):
+                    getattr(dyn, attr).update(getattr(inner, attr))
+            else:
+                out.names.update(a.lower() for a, _ in _STRING_WORDS.findall(t.text) if a)
+        elif t.text == "*" and k > 0 and (up[k - 1] in ("SELECT", "DISTINCT") or toks[k - 1].text == "."
+                                          or (toks[k - 1].kind == "number" and k > 1 and up[k - 2] == "TOP")):
+            star_at(k)
+    out.names |= dyn.names
+    out.star = bool(out.star_tables)
+    if any((dyn.reads, dyn.writes, dyn.calls, dyn.functions)):
+        out.dynamic = dyn
     return out
 
 

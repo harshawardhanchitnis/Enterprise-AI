@@ -135,6 +135,7 @@ def _connections_in(root: XNode) -> dict[str, Connection]:
 
 
 _BRACKET = re.compile(r"\[([^\]]+)\]")
+_HAS_SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE)\b", re.I)
 
 
 def _lookup(conns: dict[str, Connection], *refs: str | None) -> Connection | None:
@@ -329,10 +330,19 @@ class SsisConnector:
             reads, writes = set(), writes | reads
         calls, funcs = {q(n) for n in s.calls}, {q(n) for n in s.functions}
         props = {"method": "token-scan", **({"role": role} if role else {})}
+        stars = {q(n) for n in s.star_tables}
+
+        def table_props(t: str) -> dict:
+            # only real SQL says which columns it names; a bare destination table takes every mapped column
+            if as_write or not _HAS_SQL.search(sql):
+                return props
+            return {**props, "idents": sorted(s.names), "star": t in stars}
         for t in sorted(writes):
-            result.edges.append(Edge(src=src, dst=node_id("data", "table", t), type="writes", evidence=pid, props=props))
+            result.edges.append(Edge(src=src, dst=node_id("data", "table", t), type="writes", evidence=pid,
+                                     props=table_props(t)))
         for t in sorted(reads - writes):
-            result.edges.append(Edge(src=src, dst=node_id("data", "table", t), type="reads", evidence=pid, props=props))
+            result.edges.append(Edge(src=src, dst=node_id("data", "table", t), type="reads", evidence=pid,
+                                     props=table_props(t)))
         for p in sorted(calls):  # a data flow source that runs a procedure reads its result set
             result.edges.append(Edge(src=src, dst=node_id("data", "procedure", p),
                                      type="reads" if role == "source" else "calls", evidence=pid, props=props))

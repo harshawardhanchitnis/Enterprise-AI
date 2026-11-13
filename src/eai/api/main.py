@@ -91,6 +91,11 @@ class AgentRequest(BaseModel):
     thread_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
 
 
+class DataQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    system: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+
 class Decision(BaseModel):
     by: str = Field(default="local approver", min_length=1, max_length=80)  # used only with logins off
 
@@ -248,6 +253,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             },
             "systems": r.settings.systems(),
             "memory": {"enabled": app.state.memory is not None},
+            "sandboxes": sorted(r.settings.sandboxes(built_only=True)),
             "guard": r.guard.name if r.guard is not None else None,
             "graph": r.graph.stats(),
             "retrieval": {
@@ -320,6 +326,27 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         mine = [e for e in m.glossary() + m.lessons() if e.get("proposed_by") == name]
         return {"user": name, "profile": m.profile(name), "conversations": m.conversations(name),
                 "my_proposals": mine, "retention_days": m.retention.days, "window_turns": m.window}
+
+    # ------------------------------------------------------------------ verified data answers (Phase 4)
+    @app.post("/api/data/ask")
+    async def data_ask(req: DataQuestion, user: CurrentUser):
+        """A question about the sample data, answered by one checked SELECT; the answer's numbers are traced
+        to the query result. Rows from the databases need the data role, as for the agents' data tools."""
+        if user is not None and not user.has("data"):
+            raise HTTPException(403, f"Answers from the sample databases need the data role; you have {', '.join(user.roles)}.")
+        guard = rt().guard
+        if guard is not None:
+            verdict = await asyncio.to_thread(guard.check_input, req.question)
+            if not verdict.allowed:
+                raise HTTPException(422, "The question looks like an instruction to the assistant, so it was not run.")
+        from eai.data_answers import DataAnswerService
+
+        svc = DataAnswerService(rt().settings, rt().answers.llm, rt().graph)
+        try:
+            ans = await svc.ask(req.question, req.system)
+        except KeyError as exc:
+            raise HTTPException(422, str(exc.args[0])) from exc
+        return ans.public()
 
     def screen(*texts: str | None) -> None:
         """Memory poisoning: text that would later reach a prompt passes the input guard first."""
@@ -408,10 +435,55 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         return node
 
     @app.get("/api/graph/impact", dependencies=signed_in)
-    def graph_impact(id: str = Query(...), depth: int = Query(8, ge=1, le=12)):
+    def graph_impact(id: str = Query(...), depth: int = Query(8, ge=1, le=12), lineage: bool = Query(True)):
+        """What may break if the node changes, plus (lineage=true, the default here) who sees its rows change."""
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
-        return {"node": id, "impacted": rt().graph.impact(id, depth)}
+        return {"node": id, "impacted": rt().graph.impact(id, depth, data_lineage=lineage)}
+
+    @app.get("/api/graph/neighbourhood", dependencies=signed_in)
+    def graph_neighbourhood(id: str = Query(..., max_length=600), depth: int = Query(1, ge=1, le=3),
+                            layers: str | None = Query(None, pattern=r"^[a-z,]{1,60}$"), limit: int = Query(80, ge=5, le=200)):
+        """The map explorer: a node and its neighbours (edges either way), filtered by layer."""
+        from eai.workspaces import neighbourhood
+
+        if rt().graph.node(id) is None:
+            raise HTTPException(404, "node not found")
+        return neighbourhood(rt().graph, id, depth, [x for x in (layers or "").split(",") if x] or None, limit)
+
+    # ------------------------------------------------------------------ audience workspaces (Phase 4)
+    @app.get("/api/workspace/spring-map", dependencies=signed_in)
+    def ws_spring_map():
+        from eai.workspaces import spring_map
+
+        return {"rows": spring_map(rt().graph)}
+
+    @app.get("/api/workspace/api-map", dependencies=signed_in)
+    def ws_api_map():
+        from eai.workspaces import api_map
+
+        return {"rows": api_map(rt().graph)}
+
+    @app.get("/api/workspace/ai-inventory", dependencies=signed_in)
+    def ws_ai_inventory():
+        from eai.workspaces import ai_inventory
+
+        return ai_inventory(rt().settings, rt().settings.agents.prompts)
+
+    @app.get("/api/workspace/bi-models", dependencies=signed_in)
+    def ws_bi_models():
+        from eai.workspaces import bi_models
+
+        return {"models": bi_models(rt().graph, rt().store.by_id.get)}
+
+    @app.get("/api/workspace/schema", dependencies=signed_in)
+    def ws_schema(system: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,64}$")):
+        from eai.workspaces import schema
+
+        if system not in rt().settings.systems():
+            raise HTTPException(404, f"No system {system}.")
+        return {"system": system, "sample_database": system in rt().settings.sandboxes(built_only=True),
+                "objects": schema(rt().settings, rt().graph, system)}
 
     @app.get("/api/graph/dependencies", dependencies=signed_in)
     def graph_dependencies(id: str = Query(...), depth: int = Query(8, ge=1, le=12)):

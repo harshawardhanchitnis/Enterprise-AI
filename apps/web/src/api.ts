@@ -44,6 +44,7 @@ export interface Status {
   systems: Record<string, string[]>;
   memory?: { enabled: boolean };
   guard?: string | null;
+  sandboxes?: string[];
 }
 
 export interface GraphNodeRef {
@@ -499,3 +500,102 @@ export const proposeEntry = (kind: MemoryKind, body: { term?: string; meaning?: 
   sendJson<MemoryEntry>("POST", `/api/memory/${kind}`, body);
 export const decideEntry = (kind: MemoryKind, key: string, approve: boolean) =>
   sendJson<MemoryEntry | { key: string; status: "rejected" }>("POST", `/api/memory/${kind}/${encodeURIComponent(key)}/decide`, { approve });
+
+// ---------------------------------------------------------------- Phase 4: map explorer, data answers, workspaces
+export interface MapNode {
+  id: string;
+  kind: string;
+  layer: Layer;
+  name: string;
+  path: string | null;
+  source: string | null;
+}
+export interface MapEdge {
+  src: string;
+  dst: string;
+  type: string;
+  confidence: string;
+}
+export interface Neighbourhood {
+  center: MapNode | null;
+  nodes: MapNode[];
+  edges: MapEdge[];
+  truncated: boolean;
+}
+export const fetchNeighbourhood = (id: string, depth = 1, layers?: string[]) =>
+  getJson<Neighbourhood>(
+    `/api/graph/neighbourhood?id=${encodeURIComponent(id)}&depth=${depth}` + (layers?.length ? `&layers=${layers.join(",")}` : ""),
+  );
+export const fetchImpactWith = (id: string, lineage: boolean, depth = 8) =>
+  getJson<{ node: string; impacted: ImpactItem[] }>(
+    `/api/graph/impact?id=${encodeURIComponent(id)}&depth=${depth}&lineage=${lineage}`,
+  );
+export const fetchDependencies = (id: string, depth = 8) =>
+  getJson<{ node: string; dependencies: ImpactItem[] }>(`/api/graph/dependencies?id=${encodeURIComponent(id)}&depth=${depth}`);
+
+export interface DataAnswer {
+  question: string;
+  system: string;
+  status: "verified" | "not_verified" | "unanswerable" | "error";
+  text: string;
+  sql: string;
+  columns: string[];
+  rows: unknown[][];
+  truncated: boolean;
+  untraced: number[];
+  attempts: { sql: string; ok: boolean; code?: string; error?: string; rows?: number }[];
+  schema_tables: string[];
+  calls: { purpose: string; ms: number; served_by: string | null; cost_reported: number | null }[];
+  seconds: number;
+  how: string;
+}
+export const askData = (question: string, system?: string) =>
+  postJson<DataAnswer>("/api/data/ask", { question, system: system || undefined });
+
+export interface SpringRow {
+  endpoint: string;
+  id: string;
+  handler: string[];
+  calls: string[];
+  repositories: string[];
+  entities: string[];
+  tables: string[];
+}
+export interface ApiRow {
+  operation: string;
+  operation_id: string | null;
+  api: string | null;
+  schemas: string[];
+  code_endpoints: string[];
+  id: string;
+}
+export interface AiInventory {
+  prompts: { id: string; version: number; file: string; role: string; constraints: number; examples: number }[];
+  models: { provider: string; chain: string[]; temperature: number; max_tokens: number; free_only: boolean };
+  agents: { agent: string; tools: string[]; writes: string[] }[];
+  mcp_servers: string[];
+}
+export interface BiModel {
+  model: string;
+  id: string;
+  tables: { table: string; id: string; reads: string[]; columns: number }[];
+  measures: { measure: string; table: string; id: string; dax: string; uses: string[] }[];
+  visuals: { visual: string; id: string; fields: string[] }[];
+}
+export interface SchemaObject {
+  name: string;
+  id: string;
+  kind: string;
+  source: string;
+  columns: string[];
+  sample_rows: number | null;
+  used_by: number;
+}
+export const fetchSpringMap = () => getJson<{ rows: SpringRow[] }>("/api/workspace/spring-map");
+export const fetchApiMap = () => getJson<{ rows: ApiRow[] }>("/api/workspace/api-map");
+export const fetchAiInventory = () => getJson<AiInventory>("/api/workspace/ai-inventory");
+export const fetchBiModels = () => getJson<{ models: BiModel[] }>("/api/workspace/bi-models");
+export const fetchSchema = (system: string) =>
+  getJson<{ system: string; sample_database: boolean; objects: SchemaObject[] }>(
+    `/api/workspace/schema?system=${encodeURIComponent(system)}`,
+  );

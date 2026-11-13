@@ -237,3 +237,71 @@ details pre { font-size: 11.5px; white-space: pre-wrap; max-height: 260px; overf
 .link-button { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-size: 13px; }
 .link-button:hover { text-decoration: underline; }
 .memory-used { color: var(--accent); }
+
+/* ---------------------------------------------------------------- Phase 4: map explorer */
+.map { flex: 1; overflow-y: auto; padding: 24px; width: 100%; max-width: 1400px; margin: 0 auto; }
+.map.compact { padding: 12px 0; max-width: none; overflow: visible; }
+.map-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; font-size: 13px; }
+.map-controls input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.map-controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.lane-filter { display: inline-flex; gap: 4px; }
+.layer-toggle { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 2px 4px; opacity: 0.45; }
+.layer-toggle.on { opacity: 1; border-color: var(--accent); }
+.map-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 8px; }
+.map-canvas h2 { font-size: 16px; }
+.lanes-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); max-height: 70vh; }
+.lanes .lane-bg { fill: var(--bg); stroke: var(--line); }
+.lanes .lane-title { font-size: 12px; font-weight: 600; fill: var(--muted); }
+.lanes .edge { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: 0.7; }
+.lanes .edge.possible { stroke-dasharray: 4 3; }
+.lanes .arrowhead { fill: var(--muted); }
+.map-box { cursor: pointer; }
+.map-box rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.map-box text { font-size: 12px; fill: var(--ink); font-family: Consolas, monospace; }
+.map-box .box-kind { fill: var(--muted); font-family: system-ui, sans-serif; font-size: 10px; }
+.map-box.schema rect { stroke: var(--accent); }
+.map-box.data rect { stroke-dasharray: 4 3; }
+.map-box.possible rect { stroke: var(--warn); }
+.map-box.center rect { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-soft); }
+.map-box.selected rect { stroke: var(--ink); stroke-width: 2; }
+.map-box:focus { outline: none; }
+.map-box:focus rect { stroke: var(--ink); stroke-width: 2; }
+.map-side { border-left: 1px solid var(--line); padding-left: 16px; min-width: 0; }
+.map-node h3 { font-family: Consolas, monospace; font-size: 14px; word-break: break-all; margin: 6px 0; }
+.row-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.row-buttons button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+.impact-list.small li { font-size: 12px; cursor: pointer; flex-wrap: wrap; }
+.check { display: inline-flex; gap: 6px; align-items: center; }
+@media (max-width: 900px) { .map-body { grid-template-columns: 1fr; } .map-side { border-left: 0; padding-left: 0; } }
+
+/* ---------------------------------------------------------------- Phase 4: verified data answers */
+.data-view .impact-form select { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.data-answer { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; background: var(--panel); }
+.data-status { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.badge.ok { color: var(--accent); }
+.badge.warn { color: var(--warn); }
+.badge.bad { color: var(--bad); }
+.badge.muted { color: var(--muted); }
+.note.warn { color: var(--warn); }
+pre.sql { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; font-size: 12px; }
+.table-scroll { overflow: auto; max-height: 420px; }
+table.result { border-collapse: collapse; font-size: 13px; width: 100%; }
+table.result th, table.result td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+table.result th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
+.data-answer h3 { font-size: 13px; margin: 12px 0 4px; color: var(--muted); }
+
+/* ---------------------------------------------------------------- Phase 4: audience workspaces */
+.workspaces { flex: 1; overflow-y: auto; padding: 24px; max-width: 1400px; width: 100%; margin: 0 auto; }
+.workspaces h1 { font-size: 22px; margin: 4px 0; }
+.workspaces h2 { font-size: 16px; margin-top: 24px; }
+.audience-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 16px; }
+.audience { text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.audience:hover, .audience:focus-visible { border-color: var(--accent); }
+.audience span { font-size: 13px; color: var(--muted); }
+.ws-head .examples { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; }
+.bi-model { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: var(--panel); }
+.bi-model h3 { font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+.measure { margin: 6px 0; }

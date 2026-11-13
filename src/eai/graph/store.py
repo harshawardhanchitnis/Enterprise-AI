@@ -117,9 +117,13 @@ class GraphStore:
         return [{"id": nid, **{k: data.get(k) for k in ("kind", "layer", "name", "path", "passage_id")}}
                 for _, _, nid, data in scored[:limit]]
 
-    def impact(self, nid: str, max_depth: int = 8) -> list[dict]:
-        """Everything that depends on nid, directly or transitively (reverse traversal plus lineage)."""
-        return self._walk(nid, max_depth, reverse=True)
+    def impact(self, nid: str, max_depth: int = 8, data_lineage: bool = False) -> list[dict]:
+        """What may break if nid changes: everything that depends on it, directly or transitively.
+
+        data_lineage=True also follows the data: whatever reads nid and writes a table changes that table's
+        rows, and readers of those rows see the change (effect "data"). A rename or a dropped column changes
+        no rows, so the default answers "what may break" only."""
+        return self._walk(nid, max_depth, reverse=True, lineage=data_lineage)
 
     def dependencies(self, nid: str, max_depth: int = 8) -> list[dict]:
         return self._walk(nid, max_depth, reverse=False)
@@ -143,7 +147,7 @@ class GraphStore:
     # Edges through which a dependent takes in data from what it depends on.
     _DATA_EDGES = frozenset({"reads", "uses", "maps_to"})
 
-    def _walk(self, start: str, max_depth: int, reverse: bool) -> list[dict]:
+    def _walk(self, start: str, max_depth: int, reverse: bool, lineage: bool = True) -> list[dict]:
         """Best-first walk: a node is reported through its path with the fewest ``possible`` steps,
         then the fewest steps, so a verified chain always wins over a guessed one.
 
@@ -165,21 +169,24 @@ class GraphStore:
         # state: (whole, data_only, flows, expand)
         #   whole: affected as a whole object (enter its used columns); data_only: affected through its
         #   rows only; flows: lineage continues into what it writes; expand: walk on from it at all
-        heap: list = [(0, 0, next(seq), start, [], (True, False, True, True))]
+        # scope: the entity whose mapping the walk entered through an inherited field (a @MappedSuperclass
+        #   field such as NamedEntity.name, mapped once per entity). Calls made on an unrelated sibling
+        #   entity (pet.getName() when the walk came in through PetType's mapping) are not followed.
+        heap: list = [(0, 0, next(seq), start, [], (True, False, True, True), None)]
 
-        def push(n_possible: int, depth: int, nxt: str, path: list[dict], state: tuple) -> None:
-            heapq.heappush(heap, (n_possible, depth, next(seq), nxt, path, state))
+        def push(n_possible: int, depth: int, nxt: str, path: list[dict], state: tuple, scope: str | None) -> None:
+            heapq.heappush(heap, (n_possible, depth, next(seq), nxt, path, state, scope))
 
-        expanded: set[tuple[str, tuple]] = set()
+        expanded: set[tuple[str, tuple, str | None]] = set()
         while heap:
-            n_possible, depth, _, cur, path, state = heapq.heappop(heap)
+            n_possible, depth, _, cur, path, state, scope = heapq.heappop(heap)
             whole, data_only, flows, expand = state
             # A node is reported once, through its best path, but walked on from once per way it is
             # affected: reached first through a foreign key (a dead end), it may later be reached by
             # data lineage, and its readers must not be lost.
-            if (cur, state) in expanded:
+            if (cur, state, scope) in expanded:
                 continue
-            expanded.add((cur, state))
+            expanded.add((cur, state, scope))
             first = cur not in done
             done.add(cur)
             if cur != start and first:
@@ -195,14 +202,19 @@ class GraphStore:
             # the readers of a table are already linked to the table itself).
             if reverse and whole and self._is_whole_container(cur) and (not data_only or g.nodes[cur].get("layer") == "bi"):
                 for child, data in self._used_parts(cur, data_only):
-                    if (child, (False, data_only, True, True)) not in expanded:
+                    if (child, (False, data_only, True, True), scope) not in expanded:
                         step = {**self._edge(cur, child, data), "confidence": "possible"}
-                        push(n_possible + 1, depth, child, [*path, step], (False, data_only, True, True))
+                        push(n_possible + 1, depth, child, [*path, step], (False, data_only, True, True), scope)
             if depth >= max_depth:
                 continue
             cur_whole = self._is_whole_container(cur)
             cur_function = g.nodes[cur].get("kind") == "function"
             steps: list[tuple[str, str, dict, str, tuple]] = []
+            # A SQL routine reached through what its body reads or writes must change inside, but its callers
+            # depend on its interface (parameters, result), which stays: they are not affected. Its readers
+            # (an SSIS source consuming its result set) still are, and so are callers of the changed routine.
+            body_only = cur != start and g.nodes[cur].get("layer") == "data" and \
+                g.nodes[cur].get("kind") in ("procedure", "function")
             if reverse:
                 for s, d, data in g.in_edges(cur, data=True):
                     t = data["type"]
@@ -211,10 +223,12 @@ class GraphStore:
                     takes_data = t in self._DATA_EDGES or (t == "calls" and cur_function)
                     if data_only and not takes_data:
                         continue
+                    if t == "calls" and body_only and not data_only:
+                        continue
                     steps.append((s, d, data, s, (whole and cur_whole, data_only, takes_data, t != "references")))
                 if cur == start and g.nodes[cur].get("kind") == "column":
                     steps.extend(self._table_level_dependents(cur))
-                if flows:
+                if flows and lineage:
                     for s, d, data in g.out_edges(cur, data=True):
                         if data["type"] in FLOW_EDGES:
                             steps.append((s, d, data, d, (True, True, False, True)))
@@ -227,11 +241,34 @@ class GraphStore:
                     if data["type"] in FLOW_EDGES:
                         steps.append((s, d, data, s, (False, False, False, True)))
             for s, d, data, nxt, nxt_state in steps:
-                if (nxt, nxt_state) in expanded or nxt == start:
+                nxt_scope = scope
+                props = data.get("props") or {}
+                inherited = s.split(":", 2)[-1].rpartition(".")[0] != props.get("entity")
+                if reverse and data["type"] == "maps_to" and props.get("entity") and nxt == s and inherited:
+                    nxt_scope = f"code:class:{props['entity']}"  # an inherited field, as this entity maps it
+                receiver = props.get("receiver")  # a call, or a template's property, on an inherited member
+                if reverse and scope and receiver and not self._related(receiver, scope):
+                    continue
+                if (nxt, nxt_state, nxt_scope) in expanded or nxt == start:
                     continue
                 step = self._edge(s, d, data)
-                push(n_possible + (step["confidence"] == "possible"), depth + 1, nxt, [*path, step], nxt_state)
+                push(n_possible + (step["confidence"] == "possible"), depth + 1, nxt, [*path, step], nxt_state,
+                     nxt_scope)
         return out
+
+    def _supertypes(self, cls: str) -> set[str]:
+        g, out, todo = self.graph, set(), [cls]
+        while todo:
+            c = todo.pop()
+            for _, sup, data in g.out_edges(c, data=True):
+                if data["type"] in ("extends", "implements") and sup not in out:
+                    out.add(sup)
+                    todo.append(sup)
+        return out
+
+    def _related(self, a: str, b: str) -> bool:
+        """Can a value typed a also be a b? (the same class, or one extends the other)"""
+        return a == b or a in self._supertypes(b) or b in self._supertypes(a)
 
     def _table_level_dependents(self, column: str) -> list[tuple[str, str, dict, str, tuple]]:
         """Dependents of a column's table that the graph only links at table level.
@@ -240,10 +277,12 @@ class GraphStore:
         they never link to a column. Without this, asking about one column would silently leave
         them out. Anything that links to some column of the table (a view's column lineage, an
         entity's fields, a foreign key) is known not to use this one, unless it links to it directly.
-        Steps added here are ``possible``.
+        So is scanned code that never names the column (its edge lists the names the code uses) and takes
+        no whole rows (no SELECT *, no INSERT without a column list). Steps added here are ``possible``.
         """
         g = self.graph
         out = []
+        short = (g.nodes[column].get("name") or column).split(".")[-1].lower()
         for parent, _, pdata in g.in_edges(column, data=True):
             if pdata["type"] != "contains" or not self._is_whole_container(parent):
                 continue
@@ -252,6 +291,9 @@ class GraphStore:
                 t = data["type"]
                 if t in STRUCTURAL_EDGES or self._links_any(s, columns):
                     continue
+                props = data.get("props") or {}
+                if "idents" in props and not props.get("star") and short not in props["idents"]:
+                    continue  # the code reads the table but never names this column
                 step = {**data, "confidence": "possible"}
                 out.append((s, d, step, s, (False, False, t in self._DATA_EDGES, t != "references")))
         return out
@@ -260,8 +302,15 @@ class GraphStore:
         """Does node, or a part it contains (an entity's field, a view's or BI table's column), link to targets?"""
         g = self.graph
         owners = [node, *(c for _, c, d in g.out_edges(node, data=True) if d["type"] == "contains")]
-        return any(d in targets for o in owners for _, d, data in g.out_edges(o, data=True)
-                   if data["type"] not in STRUCTURAL_EDGES)
+        if any(d in targets for o in owners for _, d, data in g.out_edges(o, data=True)
+               if data["type"] not in STRUCTURAL_EDGES):
+            return True
+        # an entity's inherited fields (from a @MappedSuperclass) map its columns on its behalf
+        if g.nodes[node].get("kind") == "class":
+            qualified = node.split(":", 2)[-1]
+            return any(data["type"] == "maps_to" and (data.get("props") or {}).get("entity") == qualified
+                       for t in targets for _, _, data in g.in_edges(t, data=True))
+        return False
 
     @staticmethod
     def _edge(s: str, d: str, data: dict) -> dict:

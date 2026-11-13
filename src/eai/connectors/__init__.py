@@ -10,10 +10,11 @@ from eai.connectors.powerbi_model import PbixConnector, TmdlConnector
 from eai.connectors.powerbi_report import ReportConnector
 from eai.connectors.sql import SqlConnector
 from eai.connectors.ssis import SsisConnector
+from eai.connectors.thymeleaf import ThymeleafConnector
 
 CONNECTORS: list[Connector] = [
     JavaConnector(), SqlConnector(), DocsConnector(), TmdlConnector(), ReportConnector(), PbixConnector(),
-    SsisConnector(), OpenApiConnector(),
+    SsisConnector(), OpenApiConnector(), ThymeleafConnector(),
 ]
 
 

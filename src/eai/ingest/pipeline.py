@@ -77,6 +77,14 @@ def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
     return combined, report
 
 
+def rebuild_graph(settings: Settings) -> tuple[int, int, IngestReport]:
+    """Parse every source and rebuild only the dependency graph (no passages saved, nothing embedded)."""
+    raw, report = collect(settings)
+    nodes, edges = build_graph(raw.nodes, raw.edges, raw.facts)
+    GraphStore(settings.graph_db_url).replace_all(nodes, edges)
+    return len(nodes), len(edges), report
+
+
 def run_ingest(settings: Settings, embedder: Embedder | None = None, vector_location: str | None = None) -> IngestReport:
     from eai.runtime import open_vector_index
 

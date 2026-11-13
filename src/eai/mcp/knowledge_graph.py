@@ -99,17 +99,21 @@ def build(graph: GraphStore, system_of_source: dict[str, str] | None = None) -> 
                           used_by=[EdgeRef(**e) for e in ins[:EDGE_LIMIT]],
                           truncated=len(outs) > EDGE_LIMIT or len(ins) > EDGE_LIMIT)
 
-    def walk(nid: str, depth: int, direction: Literal["impact", "dependencies"]) -> Walk:
+    def walk(nid: str, depth: int, direction: Literal["impact", "dependencies"], lineage: bool = True) -> Walk:
         need(nid)
-        items = graph.impact(nid, depth) if direction == "impact" else graph.dependencies(nid, depth)
+        items = graph.impact(nid, depth, data_lineage=lineage) if direction == "impact" else graph.dependencies(nid, depth)
         return Walk(node=nid, direction=direction, total=len(items), truncated=len(items) > WALK_LIMIT,
                     items=[Reached(**{**i, "via": [EdgeRef(**e) for e in i["via"]]}) for i in items[:WALK_LIMIT]])
 
     @mcp.tool(annotations=READ_ONLY)
     def impact(id: Annotated[str, Field(min_length=1, max_length=600)],
-               depth: Annotated[int, Field(ge=1, le=12)] = 8) -> Walk:
-        """What may break if this node changes, directly or downstream, with the path that links each one."""
-        return walk(id, depth, "impact")
+               depth: Annotated[int, Field(ge=1, le=12)] = 8,
+               include_data_lineage: Annotated[bool, Field(description=(
+                   "Also list what sees changed rows (effect 'data'). Set false for a rename or a dropped "
+                   "column, which change no rows."))] = True) -> Walk:
+        """What may break if this node changes (effect 'schema'), directly or downstream, with the path that links
+        each one; with include_data_lineage, also whoever sees its rows change (effect 'data')."""
+        return walk(id, depth, "impact", include_data_lineage)
 
     @mcp.tool(annotations=READ_ONLY)
     def dependencies(id: Annotated[str, Field(min_length=1, max_length=600)],

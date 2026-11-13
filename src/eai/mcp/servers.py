@@ -26,7 +26,7 @@ def build_server(name: str, settings: Settings, runtime=None) -> FastMCP:
     if name == "data-sandbox":
         from eai.mcp import data_sandbox
 
-        return data_sandbox.build(settings.sandbox)
+        return data_sandbox.build(settings.sandboxes())
     if name == "change-desk":
         from eai.control.approvals import ApprovalSigner
         from eai.mcp import change_desk

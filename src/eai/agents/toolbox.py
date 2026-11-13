@@ -213,7 +213,7 @@ class ToolBox:
                         f"{' (first 40 listed)' if d['total'] > 40 else ''}: {listed}"[:1500]})
         elif outcome.tool == "list_tables":
             listed = "; ".join(f"{t['kind']} {t['name']} ({t['rows']} rows)" for t in d["tables"])
-            mark(d, "sandbox:catalog", {
+            mark(d, f"sandbox:catalog:{d['system']}", {
                 "source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "catalog", "symbol": d["system"],
                 "start_line": 0, "end_line": 0,
                 "text": f"The {d['system']} sample database holds: {listed}"[:1500]})
@@ -221,13 +221,14 @@ class ToolBox:
             self.queries += 1
             preview = json.dumps({"columns": d["columns"], "rows": d["rows"][:20]}, default=str)
             mark(d, f"sandbox:query-{len(evidence.items) + 1}", {
-                "source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "query_result",
-                "symbol": d["executed_sql"][:200], "start_line": 0, "end_line": 0,
-                "text": f"SQL: {outcome.args.get('sql', '')}\nResult ({d['row_count']} rows"
+                "source": "data-sandbox", "path": f"sandbox/{d.get('system', '')}", "layer": "data",
+                "kind": "query_result", "symbol": d["executed_sql"][:200], "start_line": 0, "end_line": 0,
+                "text": f"SQL ({d.get('system', '')}): {outcome.args.get('sql', '')}\nResult ({d['row_count']} rows"
                         f"{', more not shown' if d['truncated'] else ''}): {preview}"[:1500]})
         elif outcome.tool == "describe_table":
             preview = json.dumps({"columns": d["columns"], "sample_rows": d["sample_rows"]}, default=str)
-            mark(d, f"sandbox:table-{d['name']}", {
-                "source": "data-sandbox", "path": "sandbox", "layer": "data", "kind": "table_profile",
+            mark(d, f"sandbox:{d.get('system', '')}:table-{d['name']}", {
+                "source": "data-sandbox", "path": f"sandbox/{d.get('system', '')}", "layer": "data",
+                "kind": "table_profile",
                 "symbol": d["name"], "start_line": 0, "end_line": 0,
                 "text": f"{d['kind']} {d['name']}: {d['rows']} rows; {preview}"[:1500]})

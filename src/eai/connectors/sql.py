@@ -26,7 +26,7 @@ from collections import defaultdict
 import sqlglot
 from sqlglot import exp
 
-from eai.connectors.base import FileContext, node_id, passage_id
+from eai.connectors.base import FileContext, classpath_path, node_id, passage_id
 from eai.connectors.tsql import lex, module_header, qualify, scan
 from eai.models import ConnectorResult, Edge, Node, Passage
 
@@ -141,6 +141,7 @@ def _title(kind: str, written: str | None, name: str) -> str:
 # --------------------------------------------------------------------------- T-SQL CREATE TABLE
 
 _CREATE_TABLE = re.compile(r"\s*CREATE\s+TABLE\b", re.IGNORECASE)
+_HISTORY_TABLE = re.compile(r"HISTORY_TABLE\s*=\s*(\[[^\]]+\]|\w+)\s*\.\s*(\[[^\]]+\]|\w+)", re.IGNORECASE)
 _TSQL_TABLE_EXTRAS = [
     # dynamic data masking: MASKED WITH (FUNCTION = 'default()')
     (re.compile(r"\bMASKED\s+WITH\s*\(\s*FUNCTION\s*=\s*'[^']*'\s*\)", re.IGNORECASE), ""),
@@ -235,7 +236,7 @@ class SqlConnector:
 
     def parse(self, ctx: FileContext) -> ConnectorResult:
         result = ConnectorResult()
-        script_id = node_id("data", "script", f"{ctx.source}/{ctx.path}")
+        script_id = node_id("data", "script", classpath_path(ctx.path) or f"{ctx.source}/{ctx.path}")
         script_used = False
         statements = split_statements(ctx.text, ctx.sql_dialect)
         tsql = ctx.sql_dialect == "tsql"
@@ -291,6 +292,9 @@ class SqlConnector:
                     result.edges.append(Edge(src=script_id, dst=node_id("data", "table", t), type="writes", evidence=pid))
                 for t in sorted(reads - writes):
                     result.edges.append(Edge(src=script_id, dst=node_id("data", "table", t), type="reads", evidence=pid))
+                for t, col in _written_columns(tree, q):  # INSERT (a, b) and UPDATE ... SET a = ...: the columns named
+                    result.edges.append(Edge(src=script_id, dst=node_id("data", "column", f"{t}.{col}"), type="writes",
+                                             evidence=pid))
                 head = [f"SQL {type(tree).__name__.upper()} in {ctx.path}"]
                 if writes:
                     head.append("Writes: " + ", ".join(sorted(writes)))
@@ -299,8 +303,8 @@ class SqlConnector:
                 result.passages.append(self._passage(ctx, pid, start, end, "statement", ctx.path, head, sql,
                                                      node=script_id))
         if script_used:
-            result.nodes.append(Node(id=script_id, kind="script", layer="data", name=ctx.path, source=ctx.source,
-                                     path=ctx.path))
+            result.nodes.append(Node(id=script_id, kind="script", layer="data",
+                                     name=classpath_path(ctx.path) or ctx.path, source=ctx.source, path=ctx.path))
         return result
 
     # ---------------------------------------------------------------- objects
@@ -367,6 +371,13 @@ class SqlConnector:
                                      source=ctx.source, path=ctx.path, passage_id=pid,
                                      props={"table": name, "type": ctype.sql() if ctype else None}))
             result.edges.append(Edge(src=tid, dst=cid, type="contains", evidence=pid))
+        history = _HISTORY_TABLE.search(sql)
+        if history:  # a system-versioned table: its history table keeps the same columns, so it changes with it
+            hist = q(".".join(p.strip("[]") for p in history.groups()).lower())
+            result.edges.append(Edge(src=node_id("data", "table", hist), dst=tid, type="versions", evidence=pid))
+            for cname in col_names:
+                result.edges.append(Edge(src=node_id("data", "column", f"{hist}.{cname}"),
+                                         dst=node_id("data", "column", f"{name}.{cname}"), type="versions", evidence=pid))
         for src_t, ref_name, local_cols, ref_cols in ref_edges:
             result.edges.append(Edge(src=src_t, dst=node_id("data", "table", ref_name), type="references",
                                      evidence=pid))
@@ -485,19 +496,40 @@ class SqlConnector:
         extra: list[str] = []
         end = self._described(name, end, descs, extra)
         pid = passage_id(ctx.source, ctx.commit, ctx.path, start, end)
+        # lets the graph tell which columns this code can touch: the names it uses, and where it takes whole rows
+        stars = {q(n) for n in s.star_tables} | ({q(n) for n in s.dynamic.star_tables} if s.dynamic else set())
+        uses = {"idents": sorted(s.names), "star_tables": stars}
         self._emit_module(kind, name, rid, pid, reads, writes, calls, functions, sql, ctx, start, end, result,
-                          extra, method="token-scan", written=raw)
+                          extra, method="token-scan", written=raw, uses=uses)
+        if s.dynamic is not None:  # names found only inside dynamic SQL strings: possible, not parsed
+            d = s.dynamic
+
+            def props(t: str) -> dict:
+                return {"method": "dynamic-sql", "idents": uses["idents"], "star": t in stars}
+            for t in sorted({q(n) for n in d.writes} - own - writes):
+                result.edges.append(Edge(src=rid, dst=node_id("data", "table", t), type="writes", evidence=pid,
+                                         confidence="possible", props=props(t)))
+            for t in sorted({q(n) for n in d.reads} - own - reads - writes - {q(n) for n in d.writes}):
+                result.edges.append(Edge(src=rid, dst=node_id("data", "table", t), type="reads", evidence=pid,
+                                         confidence="possible", props=props(t)))
+            for p in sorted({q(n) for n in d.calls} - own - calls):
+                result.edges.append(Edge(src=rid, dst=node_id("data", "procedure", p), type="calls", evidence=pid,
+                                         confidence="possible", props=props(p)))
 
     def _emit_module(self, kind, name, rid, pid, reads, writes, calls, functions, sql, ctx, start, end,
                      result: ConnectorResult, extra: list[str], method: str = "parser",
-                     written: str | None = None) -> None:
+                     written: str | None = None, uses: dict | None = None) -> None:
         props = {"method": method}
+        stars = (uses or {}).get("star_tables", set())
+
+        def table_props(t: str) -> dict:
+            return {**props, "idents": uses["idents"], "star": t in stars} if uses else props
         for t in sorted(writes):
             result.edges.append(Edge(src=rid, dst=node_id("data", "table", t), type="writes", evidence=pid,
-                                     props=props))
+                                     props=table_props(t)))
         for t in sorted(reads - writes):
             result.edges.append(Edge(src=rid, dst=node_id("data", "table", t), type="reads", evidence=pid,
-                                     props=props))
+                                     props=table_props(t)))
         for p in sorted(calls):
             result.edges.append(Edge(src=rid, dst=node_id("data", "procedure", p), type="calls", evidence=pid,
                                      props=props))
@@ -522,6 +554,23 @@ class SqlConnector:
         return Passage(id=pid, source=ctx.source, path=ctx.path, layer="data", language="sql", kind=kind,
                        symbol=symbol, start_line=start, end_line=end, commit=ctx.commit,
                        commit_date=ctx.commit_date, text="\n".join(head) + "\n\n" + sql, node_id=node)
+
+
+def _written_columns(tree: exp.Expression, q=lambda n: n) -> list[tuple[str, str]]:
+    """(table, column) pairs a DML statement names as it writes: INSERT INTO t (a, b), UPDATE t SET a = ..."""
+    out: list[tuple[str, str]] = []
+    for node in tree.find_all(exp.Insert, exp.Update):
+        target = node.this
+        cols: list[str] = []
+        if isinstance(node, exp.Insert) and isinstance(target, exp.Schema):
+            cols = [c.name.lower() for c in target.expressions if isinstance(c, exp.Identifier | exp.Column)]
+            target = target.this
+        elif isinstance(node, exp.Update):
+            cols = [eq.this.name.lower() for eq in node.expressions if isinstance(eq, exp.EQ)
+                    and isinstance(eq.this, exp.Column)]
+        if isinstance(target, exp.Table) and not table_name(target).split(".")[-1].startswith(("#", "@")):
+            out += [(q(table_name(target)), c) for c in cols if c]
+    return list(dict.fromkeys(out))
 
 
 def _reads_writes(tree: exp.Expression, q=lambda n: n) -> tuple[set[str], set[str]]:
