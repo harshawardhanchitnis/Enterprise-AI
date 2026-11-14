@@ -31,6 +31,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "data_analyst": ("search", "get_passage", "find_nodes", "get_node", "list_tables", "describe_table", "run_select"),
     "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "search", "get_passage"),
     "single_agent": READ_TOOLS,  # the C1 baseline: every read tool, no write tool
+    "single_agent_text": ("search", "get_passage"),  # experiment E4: no graph and no database, text only
     "action": ("get_passage", "list_tickets", "get_ticket", "file_ticket"),
 }
 assert all(not (WRITE_TOOLS & set(tools)) for role, tools in ROLE_TOOLS.items() if role != "action")

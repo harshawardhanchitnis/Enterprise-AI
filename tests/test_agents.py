@@ -339,21 +339,25 @@ def test_the_data_step_is_one_checked_select_cited_as_evidence(team):
     assert state["answer"]["verified"] and state["answer"]["llm"]["model_calls"] == len(llm.seen)
 
 
-def test_a_data_step_the_data_cannot_answer_runs_no_query(team):
+def test_a_data_step_the_data_cannot_answer_runs_no_query_and_looks_in_the_sources(team):
     settings, rt = team
     llm = ScriptedLLM({
         "supervisor": [ChatTurn(json.dumps({"steps": [{"agent": "data_analyst", "goal": "Average customer age?"}]}), [])],
         "data_sql": [ChatTurn(json.dumps({"answerable": False, "sql": "", "reason": "no column records an age"}), [])],
+        # the same step may be about an ETL job or a report: the analyst is asked once more, with the verdict
+        "data": [lambda m: ChatTurn("No source records a customer's age either; the sample database does not "
+                                    "record it " + re.search(r"\[S\d+\]", m[-1]["content"]).group(0), [])],
         "writer": [ChatTurn("The sample database does not record customers' ages.", [])] * 2,  # may be revised once
         "verifier": [ChatTurn('{"supported": true, "problems": []}', [])] * 2,
     })
     state = run(_run(settings, rt, "What is the average customer age?", llm=llm))
     data = [e for e in state["tool_events"] if e["agent"] == "data_analyst"]
-    assert [e["tool"] for e in data] == ["list_tables"]  # no query and no fallback recipe: only the catalog, cited
+    assert [e["tool"] for e in data] == ["list_tables"]  # no query: only the catalog, cited
     finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
-    assert finding["how"] == "verified data answer: not in the data" and "does not record" in finding["text"]
+    assert finding["how"].startswith("model (after the data step found nothing") and "does not record" in finding["text"]
     assert data[0]["cites"][0] in finding["text"]
-    assert not any(r == "data" for r, _, _ in llm.seen)  # the ReAct analyst was not asked either
+    asked = next(m for m in llm.prompts if "The sample database was checked first" in m[-1]["content"])
+    assert "no column records an age" in asked[-1]["content"]
 
 
 def _one_data_step(goal=COUNT_PHONES):

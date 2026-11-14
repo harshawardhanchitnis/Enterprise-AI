@@ -1,0 +1,6 @@
+# E4 (roadmap): impact verified on the graph against impact a model infers from text alone.
+id: E4
+compares: the single agent with text tools only against the team with the graph tools
+arms: [c1_text, c2]
+kinds: [impact]
+runs: 3

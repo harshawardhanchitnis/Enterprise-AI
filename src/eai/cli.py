@@ -556,6 +556,115 @@ def cmd_agent_eval(args) -> int:
     return 0
 
 
+def cmd_golden(args) -> int:
+    from eai.eval import golden_run
+
+    if args.action == "log":
+        print(f"Wrote {golden_run.write_log()}")
+        return 0
+    if args.action == "report":
+        report = golden_run.experiment_report(args.experiment, args.split, args.runs)
+        out = golden_run.REPORTS / args.split / f"{args.experiment}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        rows = [["arm", "runs", "pass rate", "min-max", "facts", "cited", "model calls", "s/case"]]
+        for arm, e in report["arms"].items():
+            if "pass_rate" not in e:
+                rows.append([arm, f"{e['complete_runs']}/{e['wanted_runs']}", "-", "-", "-", "-", "-", "-"])
+                continue
+            pr = e["pass_rate"]
+            rows.append([arm, f"{e['complete_runs']}/{e['wanted_runs']}", str(pr["mean"]), f"{pr['min']}-{pr['max']}",
+                         str(e.get("facts", {}).get("mean")), str(e["cited"]["mean"]),
+                         str(e["model_calls_per_case"]["mean"]), str(e["seconds_per_case"]["mean"])])
+        print(f"{report['experiment']}: {report['compares']} ({report['cases']} {args.split} cases)")
+        _print_table(rows)
+        print(f"Report written to {out}")
+        return 0
+    if args.split == "heldout" and not args.final:
+        print("The held-out cases are run only at the end, after the playbook is frozen. Add --final to confirm.")
+        return 2
+    report = golden_run.run_arm(load_settings(args.config), args.arm, args.split, args.run,
+                                [i for i in args.only.split(",") if i] or None,
+                                [k for k in args.kinds.split(",") if k] or None, args.limit or None)
+    print(json.dumps({k: v for k, v in report.items() if k != "file"}, indent=1))
+    print(f"Answers in {report['file']}")
+    return 1 if report["stopped"] else 0
+
+
+def cmd_judge(args) -> int:
+    from eai.eval import golden, golden_run
+    from eai.eval import judge as J
+
+    settings = load_settings(args.config)
+    cases = {c["id"]: c for c in golden.load_cases()}
+    if args.action == "sample":  # the calibration sample: development answers only
+        if J.ITEMS.exists() and not args.force:
+            print(f"{J.ITEMS} exists: the sample is fixed once labelling starts. --force replaces it.")
+            return 2
+        rows = [r for arm in args.arms.split(",") for r in golden_run.read_rows(golden_run.run_file("dev", arm, 1))]
+        items = J.sample_items(J.run_items(rows, cases), args.n)
+        J.ITEMS.parent.mkdir(parents=True, exist_ok=True)
+        J.ITEMS.write_text(json.dumps(items, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
+        print(f"{len(items)} answers sampled into {J.ITEMS}; labelling page: {J.write_page(items)}")
+        return 0
+    if args.action == "run":
+        if args.split:  # judge an arm's answers of one run
+            rows = golden_run.read_rows(golden_run.run_file(args.split, args.arm, args.run))
+            items = J.run_items(rows, cases)
+            out = golden_run.REPORTS / args.split / args.arm / f"run{args.run}-judged.json"
+        else:  # judge the calibration sample
+            items, out = json.loads(J.ITEMS.read_text(encoding="utf-8")), J.JUDGED
+        report = J.judge_items(settings, items, out, args.limit or None)
+        print(json.dumps(report, indent=1))
+        return 1 if report["stopped"] else 0
+    items = json.loads(J.ITEMS.read_text(encoding="utf-8"))
+    if not J.HUMAN.exists():
+        print(f"No labels yet: open {J.PAGE}, label the answers and save the download as {J.HUMAN}.")
+        return 2
+    human = J.human_labels(items)
+    judged = json.loads(J.JUDGED.read_text(encoding="utf-8")) if J.JUDGED.exists() else {}
+    report = {"sample": len(items), "human_labelled": len(human), "judge_labelled": len(judged),
+              **J.agreement(human, judged)}
+    out = J.JUDGE_DIR / "kappa.json"
+    out.write_text(json.dumps(report, indent=1), encoding="utf-8", newline="\n")
+    print(json.dumps(report, indent=1))
+    print(f"Written to {out}")
+    return 0
+
+
+def cmd_reflexion(args) -> int:
+    from eai.eval import reflexion as R
+
+    settings = load_settings(args.config)
+    if args.action == "propose":
+        report = R.propose(settings, args.arm, args.run)
+        out = PROJECT_ROOT / "eval" / "reports" / "golden" / "dev" / "reflexion-proposals.json"
+        out.write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"{sum(p['status'] == 'proposed' for p in report['proposals'])} lesson(s) proposed from "
+              f"{report['failed_cases']} failed answers; details in {out}")
+        return 1 if report["stopped"] else 0
+    if args.action == "list":
+        for e in R.pending(settings):
+            print(f"{e['key']}\n    {e['text']}")
+        return 0
+    if args.action == "decide":
+        if not (args.key and args.by) or args.approve == args.reject:
+            print("decide needs --key, --by <your name> and one of --approve or --reject.")
+            return 2
+        try:
+            print(json.dumps(R.decide(settings, args.key, args.by, args.approve, args.reason), indent=1))
+        except (KeyError, PermissionError) as exc:
+            print(exc)
+            return 2
+        return 0
+    try:
+        print(json.dumps(R.freeze(settings), indent=1))
+    except RuntimeError as exc:
+        print(exc)
+        return 2
+    return 0
+
+
 def cmd_serve(args) -> int:
     import uvicorn
 
@@ -674,6 +783,41 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument("--only", default="", help="comma-separated case IDs (default: all)")
     de.add_argument("--out", default="", help="report path (default: eval/reports/data-<runner>-latest.json)")
     de.set_defaults(func=cmd_data_eval)
+
+    go = sub.add_parser("golden", help="Phase 5: run an arm on the golden set, or report an experiment")
+    go.add_argument("action", choices=["run", "report", "log"])
+    go.add_argument("--arm", default="c2", help="an arm from eval/experiments/arms.yaml")
+    go.add_argument("--split", choices=["dev", "heldout"], default="dev")
+    go.add_argument("--run", type=int, default=1, help="run number (held-out: 1 to 3)")
+    go.add_argument("--only", default="", help="comma-separated case IDs")
+    go.add_argument("--kinds", default="", help="comma-separated case kinds")
+    go.add_argument("--limit", type=int, default=0, help="answer at most this many cases now")
+    go.add_argument("--final", action="store_true", help="confirm a held-out run")
+    go.add_argument("--experiment", default="E1", help="report: E1 to E4")
+    go.add_argument("--runs", type=int, default=3, help="report: runs wanted per arm")
+    go.set_defaults(func=cmd_golden)
+
+    jd = sub.add_parser("judge", help="Phase 5: the model judge and its agreement with a person's labels")
+    jd.add_argument("action", choices=["sample", "run", "kappa"])
+    jd.add_argument("--arms", default="c1,c2", help="sample: the development arms to draw answers from")
+    jd.add_argument("--n", type=int, default=30, help="sample: how many answers to label")
+    jd.add_argument("--force", action="store_true", help="sample: replace an existing sample")
+    jd.add_argument("--split", choices=["dev", "heldout"], default=None, help="run: judge an arm's run, not the sample")
+    jd.add_argument("--arm", default="c2")
+    jd.add_argument("--run", type=int, default=1)
+    jd.add_argument("--limit", type=int, default=0, help="run: judge at most this many answers now")
+    jd.set_defaults(func=cmd_judge)
+
+    rf = sub.add_parser("reflexion", help="Phase 5: lessons from failed development answers, approved by a person")
+    rf.add_argument("action", choices=["propose", "list", "decide", "freeze"])
+    rf.add_argument("--arm", default="c2")
+    rf.add_argument("--run", type=int, default=1)
+    rf.add_argument("--key", default="", help="decide: the lesson's key (from list)")
+    rf.add_argument("--by", default="", help="decide: your name")
+    rf.add_argument("--approve", action="store_true")
+    rf.add_argument("--reject", action="store_true")
+    rf.add_argument("--reason", default="", help="decide: why (kept in the decision log)")
+    rf.set_defaults(func=cmd_reflexion)
 
     me = sub.add_parser("memory-eval", help="Phase 3: the same questions with memory on and off")
     me.add_argument("--answers", action="store_true", help="also ask the free model (two calls per scenario)")

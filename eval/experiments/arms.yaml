@@ -1,0 +1,16 @@
+# Phase 5: the ways of answering that the experiments compare. One file, so an arm means the same in
+# every experiment. Everything not listed here is the project's config/settings.yaml, unchanged.
+arms:
+  c1:
+    runner: single            # one ReAct agent with every read tool; no supervisor, checks or verifier
+  c1_text:
+    runner: single
+    role: single_agent_text   # search and get_passage only: no graph tools, no database
+  c2:
+    runner: team              # supervisor, specialists, cross-checks, verifier; hybrid retrieval + reranker
+  c2_bm25:
+    runner: team
+    retrieval_mode: bm25      # every search by BM25 alone, whatever mode a model asks for
+  c2_playbook:
+    runner: team
+    playbook: true            # eval/golden/playbook.md given as background (approved Reflexion lessons)

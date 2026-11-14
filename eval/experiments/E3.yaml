@@ -1,0 +1,6 @@
+# E3 (defined in docs/phase5-plan.md): the team before and after the Reflexion playbook.
+id: E3
+compares: the team without and with the approved Reflexion playbook
+arms: [c2, c2_playbook]
+kinds: []          # all held-out cases
+runs: 3

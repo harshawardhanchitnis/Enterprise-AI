@@ -1,0 +1,212 @@
+{
+ "P02:c2:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "Answer matches reference and all claims are supported by cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W08:c2:run1": {
+  "correctness": 1,
+  "faithfulness": 2,
+  "why": "The answer misses the Configuration_Apply/RemoveColumnstoreIndexing procedures, the InvoiceLines index, and the explicit failure of the SSIS step and downstream tables.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P13:c2:run1": {
+  "correctness": 2,
+  "faithfulness": 0,
+  "why": "The answer correctly states the parameters and their defaults/limits per the reference, but the cited evidence does not include the default, minimum, or maximum values for page and size.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P32:c2:run1": {
+  "correctness": 0,
+  "faithfulness": 2,
+  "why": "The reference states the data does not link visits to vets, but the answer claims specific vets per visit; however, the answer's claims exactly match its cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P04:c2:run1": {
+  "correctness": 2,
+  "faithfulness": 0,
+  "why": "The answer correctly describes the validation and view return, but the cited evidence only shows the method signature, not the implementation logic.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P27:c2:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer correctly identifies the view, Java class, and Power BI table that would break, matching the reference's main facts; all claims are directly supported by the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W02:c2:run1": {
+  "correctness": 0,
+  "faithfulness": 2,
+  "why": "The answer does not state the reference facts, but correctly reports that the cited evidence lacks them.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W17:c2:run1": {
+  "correctness": 0,
+  "faithfulness": 2,
+  "why": "The answer incorrectly states the database lacks the ETL order while the reference gives the package's step order; the cited table list supports the claim about the database.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P18:c2:run1": {
+  "correctness": 0,
+  "faithfulness": 0,
+  "why": "The answer claims Linda Douglas does not exist, contradicting the reference answer and without support from cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P33:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 0,
+  "why": "The answer correctly states that no email column exists (matching the reference), but the cited evidence only lists table names and row counts, not column definitions, so the claims about specific columns are unsupported.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W08:c1:run1": {
+  "correctness": 1,
+  "faithfulness": 2,
+  "why": "The answer correctly identifies the stored procedure and SSIS data flow impacts but omits the OLTP side writers and other database objects mentioned in the reference.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W18:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer states the reference's main facts (Lineage table records attempts with Was Successful=0; ETL Cutoff table stores watermark read by GetLastETLCutoffTime) and all claims are directly supported by the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P17:c2:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer correctly states that a month with no visits does not drag down the average, explaining that the SQL view omits zero-visit months and the DAX AVERAGEX over VALUES only iterates over months present in the table, all supported by the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W13:c2:run1": {
+  "correctness": 1,
+  "faithfulness": 1,
+  "why": "The answer correctly identifies the tables and money columns but omits the specific join keys mentioned in the reference, and the cited evidence does not show the join keys.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W18:c2:run1": {
+  "correctness": 0,
+  "faithfulness": 0,
+  "why": "The answer discusses the wideworldimporters sample database instead of the ETL process described in the reference, and its claim about missing ETL tracking is not directly supported by the cited table list.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P04:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 0,
+  "why": "The answer correctly describes the validation and form redisplay per the reference, but the cited evidence only shows the method signature, not the validation logic or error code.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P01:c2:run1": {
+  "correctness": 0,
+  "faithfulness": 2,
+  "why": "The answer does not provide the correct format and message key, but its claim about the evidence is supported.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P23:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer correctly states 3 owners have more than one pet and the Pets per Owner card shows 1.30, matching the reference; both claims are directly supported by the cited SQL results and Power BI visual evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W01:c1:run1": {
+  "correctness": 1,
+  "faithfulness": 2,
+  "why": "Answer identifies correct invoice and customer but calculates total differently than reference definition.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W17:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 0,
+  "why": "The answer matches the reference but the cited evidence only shows the first three steps, not the full sequence of 16 steps.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P13:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 1,
+  "why": "The answer matches the reference but the cited evidence lacks the default, minimum, and maximum values for the parameters.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P27:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 0,
+  "why": "The answer states correct facts but cites wrong evidence for most claims.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P18:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer matches the reference facts and every claim is directly supported by the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P17:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer correctly explains the measure and view, and all claims are supported by the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P02:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 1,
+  "why": "The answer matches the reference on page size and redirect behavior, but the redirect claim lacks support in the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W01:c2:run1": {
+  "correctness": 1,
+  "faithfulness": 2,
+  "why": "Answer identifies correct invoice and customer but calculates total differently than reference definition.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P03:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer correctly states that isNew() checks for a null id, which is the core mechanism described in the reference, and all claims are directly supported by the cited BaseEntity code.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W13:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 1,
+  "why": "The answer matches the reference but the cited evidence does not explicitly show the join keys.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "P33:c2:run1": {
+  "correctness": 1,
+  "faithfulness": 2,
+  "why": "The answer correctly cites the owners table row count from evidence but omits the reference's definitive statement that no email column exists in the schema.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ },
+ "W24:c1:run1": {
+  "correctness": 2,
+  "faithfulness": 2,
+  "why": "The answer correctly states the warehouse row count cannot be determined from the sample, and all claims are supported by the cited evidence.",
+  "judge": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "judge_entry": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
+ }
+}

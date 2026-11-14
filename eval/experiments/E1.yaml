@@ -1,0 +1,6 @@
+# E1 (roadmap): does the team answer better than one agent with the same tools and models?
+id: E1
+compares: the single agent (C1) against the team (C2)
+arms: [c1, c2]
+kinds: []          # all held-out cases
+runs: 3

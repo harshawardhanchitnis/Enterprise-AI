@@ -24,7 +24,7 @@ UPSTREAM = re.compile(r"\b(does \S+(?: \S+)? depend on|depends? on what|come fro
                       r"sources? of|upstream)\b", re.I)
 
 ROLE_PROMPT = {"code_analyst": "code_analyst", "data_analyst": "data_analyst", "impact_analyst": "impact_analyst",
-               "single_agent": "single_agent"}
+               "single_agent": "single_agent", "single_agent_text": "single_agent"}
 
 
 class StepRun:
@@ -245,7 +245,7 @@ async def verified_data_step(run: StepRun, ask: str, systems: list[str] | None) 
     if ans.status == "unanswerable":  # cite the catalog the verdict rests on
         catalog = await run.tool("list_tables", {"system": ans.system})
         handle = catalog.cites[0] if catalog.ok and catalog.cites else None
-        return ans.text + (f" [{handle}]" if handle else ""), "verified data answer: not in the data"
+        return ans.text + (f" [{handle}]" if handle else ""), NOT_IN_DATA
     handle = next((h for o in reversed(run.outcomes) if o.tool == "run_select" and o.ok for h in o.cites), None)
     if ans.status == "not_verified":  # do not pass on numbers no query produced: the result, written by code
         text = (run.ctx.data_answers.plain_answer(ans) + "\n(The model's answer had numbers not in the query result: "
@@ -258,6 +258,7 @@ async def verified_data_step(run: StepRun, ask: str, systems: list[str] | None) 
 
 
 NO_MODEL = "no free model for the data step"
+NOT_IN_DATA = "verified data answer: not in the data"
 
 
 async def work_step(ctx: AgentContext, role: str, step_id: str, question: str, goal: str, prior: str,
@@ -269,6 +270,16 @@ async def work_step(ctx: AgentContext, role: str, step_id: str, question: str, g
         text, how = await verified_data_step(run, goal or question, systems)
     if how == NO_MODEL:  # the chain was just tried for this step: go to the rule-based recipe
         how = "rules (no free model could answer the data step)"
+    elif how == NOT_IN_DATA:
+        # "The sample database does not hold it" settles a data question only. The same step may be about an
+        # ETL package, a report or code (Phase 5, development cases W17 and W18): look in the sources too.
+        try:
+            note = f"The sample database was checked first: {text}"
+            more = await react(run, question, goal, f"{prior}\n{note}" if prior else note, systems)
+            if more:
+                text, how = more, "model (after the data step found nothing in the sample database)"
+        except LLMUnavailable:
+            pass  # the data step's verdict stands
     elif not text and ctx.llm is not None:
         try:
             text, how = await react(run, question, goal, prior, systems), "model"
