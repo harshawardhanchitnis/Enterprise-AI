@@ -285,7 +285,8 @@ class JavaConnector:
         if body is not None:
             for member in body.named_children:
                 if member.type in ("method_declaration", "constructor_declaration"):
-                    methods.append(self._parse_method(member, qualified, name, prefix, fields, res, ctx, result, cid))
+                    methods.append(self._parse_method(member, qualified, name, prefix, fields, res, ctx, result, cid,
+                                                      rest="RestController" in ann_names))
                 elif member.type in TYPE_DECLS:
                     self._parse_type(member, qualified, res, ctx, result)
 
@@ -320,7 +321,7 @@ class JavaConnector:
 
     # ---------------------------------------------------------------- methods
     def _parse_method(self, m, cls_q: str, cls_name: str, prefix: str, fields: dict, res: _Resolver,
-                      ctx: FileContext, result: ConnectorResult, cid: str) -> dict:
+                      ctx: FileContext, result: ConnectorResult, cid: str, rest: bool = False) -> dict:
         is_ctor = m.type == "constructor_declaration"
         mname = cls_name if is_ctor else _text(m.child_by_field_name("name"))
         mods = _child(m, "modifiers")
@@ -353,6 +354,14 @@ class JavaConnector:
                     edges.append(Edge(src=mid, dst=node_id("code", "class", target),
                                       type="injects" if is_ctor else "uses", evidence=pid,
                                       props={"hint": _simple(ref)}))
+
+        # What it returns (project types only): a getter's value type, or what a @ResponseBody endpoint sends as JSON.
+        for ref in [] if is_ctor else _type_refs(m.child_by_field_name("type")):
+            target = res.qualify(ref)
+            if target:
+                edges.append(Edge(src=mid, dst=node_id("code", "class", target), type="returns", evidence=pid,
+                                  props={"hint": _simple(ref)}))
+        response_body = rest or any(a["name"] == "ResponseBody" for a in anns)
 
         # Spring endpoints.
         endpoints: list[str] = []
@@ -393,7 +402,8 @@ class JavaConnector:
             text="\n".join(header) + "\n\n" + line_slice(ctx.text, start, end), node_id=mid,
         ))
         result.nodes.append(Node(id=mid, kind="method", layer="code", name=f"{cls_name}.{mname}", source=ctx.source,
-                                 path=ctx.path, passage_id=pid, props={"signature": signature}))
+                                 path=ctx.path, passage_id=pid,
+                                 props={"signature": signature, **({"response_body": True} if response_body and endpoints else {})}))
         result.edges.extend(edges)
         return {"name": mname, "signature": signature}
 

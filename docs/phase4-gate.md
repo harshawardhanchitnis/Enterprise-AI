@@ -63,9 +63,9 @@ The eight cases hold 60 *must* objects across:
 | | Recall | Precision | Verified-only recall | Verified-only precision | False positives |
 |---|---|---|---|---|---|
 | **At the freeze** (`f483fc0`) | 0.683 (41/60) | 0.25 | 0.417 | 0.49 | 123 |
-| **Now** | **0.983 (59/60)** | **1.0** | 0.633 | 1.0 | 0 |
+| **Now** (14 November 2026) | **1.0 (60/60)** | **1.0** | 0.65 | 1.0 | 0 |
 
-Recall by layer now: code 15/16, database 25/25, Power BI 18/18, ETL 1/1.
+Recall by layer now: code 16/16, database 25/25, Power BI 18/18, ETL 1/1.
 
 **How it got there.** Each step is a general rule for the graph, not a patch for a case. The table
 shows the measure after each one:
@@ -81,6 +81,7 @@ shows the measure after each one:
 | 6 | The walk remembers which entity's mapping it entered through an inherited field. Calls on an unrelated sibling class are not followed: `pet.getName()` when `types.name` changed. | 0.817 | 1.0 |
 | 7 | New sources: Thymeleaf templates (which properties each page shows or binds) and the PetClinic data script (which columns it writes). Spring Data derived queries (`findByLastNameStartingWith` depends on `lastName`). | 0.983 | 0.983 |
 | 8 | A template's property on an inherited field gets the same sibling check as a call | 0.983 | 1.0 |
+| 9 | A `@ResponseBody` endpoint depends on the getters of the type it returns, and of the project types those getters return, two levels deep: Spring writes them as JSON fields (added 14 November 2026, after the first gate record) | 1.0 | 1.0 |
 
 **Changed after the freeze, said plainly:**
 - **Resource file IDs.** Java resource files now get IDs from their classpath path
@@ -91,8 +92,8 @@ shows the measure after each one:
   to be affected by a change to the table the procedure writes. Under rule 4 it is not; the test now
   says so.
 
-**The one miss:** `GET /vets` returns `Vet` objects as JSON. Renaming the `lastName` property renames a
-JSON field, but the graph does not model what a `@ResponseBody` endpoint serialises.
+**The last miss, now found:** `GET /vets` returns `Vet` objects as JSON, so renaming the `lastName`
+property renames a JSON field. Rule 9 models what a `@ResponseBody` endpoint sends.
 
 **Limits:**
 - **Tuned on these cases.** Eight development cases, written and tuned on by the same person. A
@@ -123,6 +124,39 @@ The service (`src/eai/data_answers.py`, `POST /api/data/ask`, the Data tab) work
 - **Answer hit:** the answer states the expected values.
 - **Traced:** the share of the answer's numbers found in the run's results.
 - **Refused:** whether the two unanswerable questions were refused.
+
+**Re-measured on 14 November 2026, after the Phase 4 fixes.** Both runners ran on the same Gemini free
+chain (`EAI_LLM_CHAIN=gemini:gemini-3.6-flash,gemini:gemini-3.5-flash-lite`). The team's Data & BI Analyst
+now answers data steps with the verified service, its queries still passing through the team's tool hooks:
+
+| Runner | Result match | Answer hit | Refused | Traced (mean) | Answers with untraced numbers | Model calls | Time |
+|---|---|---|---|---|---|---|---|
+| **Agent team (C2), with the verified data step** | **14/16** (10/16 before) | **16/16** (14/16) | **2/2** (1/2) | 0.933 (0.831) | 2 (4) | **90** (141) | 430 s (703 s) |
+| **Verified data-answer service** | 14/16 | 16/16 | 2/2 | 0.933 | 2 | 34 | 469 s |
+
+Model calls by provider, today:
+- **The team:** all 90 calls on Gemini 3.5 Flash-Lite.
+- **The service:** Gemini 3.6 Flash answered 12 cases and 3.5 Flash-Lite 7.
+
+Gemini reports no cost, so these calls are counted as calls without cost information, as before. The
+OpenRouter key was not used (0 of its 50 free daily requests).
+
+**What changed for the team:**
+- **Fixed:** B03 and B06 (yesterday no query ran), B05 and B07 (yesterday the last query was a check),
+  B14 (yesterday the name came back as two columns), and B18 (yesterday's refusal wording was not
+  recognised).
+- **Regressed:** B15. Yesterday's query read the specialty count from the view; today's returns the name
+  only, so the result match fails although the answer names the right vet.
+
+**The four cases both runners miss today:**
+- **B05:** right labels and counts. The frozen scorer reads the month digits in "2016-01" as numbers.
+- **B06:** right answer. The scorer reads the "48" in the product name as a number.
+- **B08:** right counts. The no-group row is labelled "None", or left empty, instead of "(none)".
+- **B15:** the right vet, without the count column.
+
+None is a wrong number. The service's own check accepts B05 and B06.
+
+**The first measurement, 13 November 2026** (before the fixes), is kept below.
 
 Measured on 13 November 2026, on all 18 cases. The two runners first used different free models (the
 pinned OpenRouter model's 50 free daily requests ran out partway through the day), so the service was

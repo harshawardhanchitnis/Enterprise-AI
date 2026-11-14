@@ -30,6 +30,9 @@ from eai.sandbox import QueryResult, SandboxDB, SandboxError
 
 PROMPTS = PROJECT_ROOT / "prompts" / "agents"
 MAX_REPAIRS = 2
+# refused by a hook, or an error no other query can fix: stop at once rather than ask the model again
+STOP_CODES = {"needs_data_role", "budget_exhausted", "not_permitted", "approval_required", "unavailable",
+              "unknown_system", "ambiguous_system"}
 RESULT_ROWS_TO_MODEL = 50
 SCHEMA_TABLES = 8
 
@@ -105,8 +108,9 @@ class Linked:
     text: str
 
 
-def link_schema(db: SandboxDB, question: str, joins: list[tuple[str, str, str, str]], limit: int = SCHEMA_TABLES) -> Linked:
-    """The tables (with columns, row counts and one sample row) a question is most likely about."""
+def link_schema(db: SandboxDB, question: str, joins: list[tuple[str, str, str, str]], limit: int = SCHEMA_TABLES,
+                samples: bool = True) -> Linked:
+    """The tables (with columns, row counts and, if samples, one sample row) a question is most likely about."""
     objs = db.objects()
     words = {_singular(w) for w in _WORD.findall(question)}
     total_cols = sum(len(o["columns"]) for o in objs)
@@ -135,7 +139,7 @@ def link_schema(db: SandboxDB, question: str, joins: list[tuple[str, str, str, s
         cols = ", ".join(f"{c['name']} {c['type'] or ''}".strip() for c in o["columns"])
         lines.append(f"{o['kind']} {o['name']} ({o['rows']} rows): {cols}")
         try:
-            sample = db.describe(o["name"], 1)["sample_rows"]
+            sample = db.describe(o["name"], 1)["sample_rows"] if samples else []
         except SandboxError:
             sample = []
         if sample:
@@ -177,6 +181,7 @@ class DataAnswer:
     rows: list[list] = field(default_factory=list)
     truncated: bool = False
     untraced: list[float] = field(default_factory=list)
+    refused: str = ""  # the code of a refusal that stopped the query (a hook, or an unfixable error)
     attempts: list[dict] = field(default_factory=list)  # every query tried, with the sandbox's verdict
     schema_tables: list[str] = field(default_factory=list)
     calls: list[dict] = field(default_factory=list)  # model calls: purpose, served by, cost reported
@@ -197,36 +202,54 @@ class DataAnswerService:
         return self.settings.sandboxes(built_only=True)
 
     def db(self, system: str) -> SandboxDB:
-        cfg = self.boxes()[system]
-        return SandboxDB(cfg.database, cfg.max_rows, cfg.timeout_ms, cfg.dialect)
+        """One SandboxDB per system: its catalog (with row counts) is read once."""
+        cache = self.__dict__.setdefault("_dbs", {})
+        if system not in cache:
+            cfg = self.boxes()[system]
+            cache[system] = SandboxDB(cfg.database, cfg.max_rows, cfg.timeout_ms, cfg.dialect)
+        return cache[system]
 
-    def pick_system(self, question: str, system: str | None) -> str:
-        boxes = self.boxes()
+    def pick_system(self, question: str, system: str | None, candidates: list[str] | None = None) -> str:
+        """The system asked for; else, of the built sample databases (within candidates, if given), the one
+        whose table names the question mentions most. KeyError when there is none to pick."""
+        boxes = {k: v for k, v in self.boxes().items() if not candidates or k in candidates}
         if system:
             if system not in boxes:
-                raise KeyError(f"No sample database for system '{system}'. Known: {', '.join(boxes)}")
+                raise KeyError(f"No sample database for system '{system}'. Known: {', '.join(boxes) or 'none'}")
             return system
+        if not boxes:
+            raise KeyError("No sample database has been built.")
         words = {_singular(w) for w in _WORD.findall(question)}
         best = max(boxes, key=lambda s: sum(bool(_name_words(o["name"]) & words) for o in self.db(s).objects()))
         return best
 
     async def _ask_model(self, purpose: str, messages: list[dict], calls: list[dict], max_tokens: int = 1200) -> str:
         t0 = time.perf_counter()
-        text = await self.llm.complete(messages, self.settings.llm.temperature, max(max_tokens, self.settings.llm.max_tokens))
+        limit = max(max_tokens, self.settings.llm.max_tokens)
+        if hasattr(self.llm, "complete"):
+            text = await self.llm.complete(messages, self.settings.llm.temperature, limit)
+        else:  # a client with tool calling only (the agents' interface): ask without tools
+            text = (await self.llm.chat(messages, self.settings.llm.temperature, limit, None, "none")).content
         last = dict(getattr(self.llm, "last_call", {}) or {})
         calls.append({"purpose": purpose, "ms": int((time.perf_counter() - t0) * 1000),
                       **{k: last.get(k) for k in ("served_by", "served_by_verified_free", "cost_reported", "usage",
                                                   "chain_position")}})
         return text or ""
 
-    async def ask(self, question: str, system: str | None = None) -> DataAnswer:
+    async def ask(self, question: str, system: str | None = None, run_sql=None,
+                  candidates: list[str] | None = None) -> DataAnswer:
+        """run_sql: an async callable (sql, system) that runs one SELECT on that system's sample database and
+        returns a QueryResult, raising SandboxError when refused. The agent team passes its own, so every query
+        goes through its hooks (permission, budget, data role, audit); sample rows are then left out of the
+        schema the model sees. candidates: the systems the question may use (its scope)."""
         from eai.llm.client import LLMUnavailable
 
         t0 = time.perf_counter()
-        system = self.pick_system(question, system)
+        system = self.pick_system(question, system, candidates)
         db = self.db(system)
         sources = set(self.settings.sandboxes()[system].sources or self.settings.systems().get(system, []))
-        linked = link_schema(db, question, graph_joins(self.graph, {o["name"] for o in db.objects()}, sources))
+        linked = link_schema(db, question, graph_joins(self.graph, {o["name"] for o in db.objects()}, sources),
+                             samples=run_sql is None)
         ans = DataAnswer(question=question, system=system, status="error", text="", schema_tables=linked.tables)
         if self.llm is None:
             ans.text, ans.how = "No free model is configured, so the question cannot be turned into SQL.", "none"
@@ -247,12 +270,15 @@ class DataAnswerService:
                 try:
                     if not sql:
                         raise SandboxError("invalid_sql", "The reply held no SQL query.")
-                    result = db.select(sql)
+                    result = await run_sql(sql, system) if run_sql is not None else db.select(sql)
                     ans.attempts.append({"sql": sql, "ok": True, "rows": len(result.rows)})
                     ans.sql = sql
                     break
                 except SandboxError as exc:
                     ans.attempts.append({"sql": sql, "ok": False, "code": exc.code, "error": str(exc)[:300]})
+                    if exc.code in STOP_CODES:  # refused by a hook, or unfixable: another query will not help
+                        ans.text, ans.refused = f"The query was not run: {exc}", exc.code
+                        return self._done(ans, t0)
                     messages += [{"role": "assistant", "content": reply},
                                  {"role": "user", "content": f"The sandbox did not run it ({exc.code}): {exc}. "
                                                              "Write a corrected query in the same JSON format."}]

@@ -50,6 +50,14 @@ public class Formatter {{
     public String print(PetType type) {{ return type.getName(); }}
     public String petLabel(Pet pet) {{ return pet.getName(); }}
 }}""",
+    "OwnerApi.java": f"""package {PKG};
+@Controller
+class OwnerApi {{
+    @GetMapping("/owners.json")
+    public @ResponseBody Owner one() {{ return null; }}
+    @GetMapping("/owners/page")
+    public String page() {{ return "owners/list"; }}
+}}""",
     "OwnerRepository.java": f"""package {PKG};
 import org.springframework.data.jpa.repository.JpaRepository;
 public interface OwnerRepository extends JpaRepository<Owner, Integer> {{
@@ -92,6 +100,13 @@ def test_templates_and_derived_queries_depend_on_the_property_they_name(tmp_path
     reached = {i["id"] for i in g.impact(f"code:field:{PKG}.model.Person.lastName")}
     assert "code:template:templates/owners.html" in reached  # th:field="*{lastName}" on the owner form
     assert f"code:method:{PKG}.OwnerRepository.findByLastNameStartingWith" in reached  # Spring Data's derived query
+
+
+def test_a_json_endpoint_depends_on_the_getters_it_sends(tmp_path):
+    g = _graph(tmp_path)
+    reached = {i["id"] for i in g.impact(f"code:field:{PKG}.model.Person.lastName")}
+    assert "code:endpoint:GET /owners.json" in reached  # @ResponseBody Owner: getLastName() becomes a JSON field
+    assert "code:endpoint:GET /owners/page" not in reached  # a view name, no JSON
 
 
 def test_the_data_script_is_a_node_that_writes_named_columns(tmp_path):

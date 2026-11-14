@@ -198,7 +198,53 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
 
     _link_jpa(facts, by_id, resolve_relation, keep)
     _link_derived_queries(by_id, resolved, find_property, keep)
+    _link_serialized(by_id, resolved, supertypes, keep)
     return list(by_id.values()), list(resolved.values())
+
+
+_GETTER = re.compile(r"^(?:get|is)[A-Z]")
+
+
+def _link_serialized(by_id, resolved, supertypes, keep, depth: int = 2) -> None:
+    """A @ResponseBody endpoint sends its return value as JSON: Spring writes every getter of the returned type
+    (inherited ones too), and of the project types those getters return, down `depth` levels. Renaming a
+    property renames a field of that JSON, so the handler depends on those getters."""
+    returns: dict[str, list[str]] = defaultdict(list)
+    members: dict[str, list[str]] = defaultdict(list)
+    for e in resolved.values():
+        if e.type == "returns":
+            returns[e.src].append(e.dst)
+        elif e.type == "contains" and e.dst.startswith("code:method:"):
+            members[e.src].append(e.dst)
+
+    def ancestors(cls: str) -> list[str]:
+        out, todo = [], [cls]
+        while todo:
+            for sup in supertypes.get(todo.pop(), []):
+                if sup not in out:
+                    out.append(sup)
+                    todo.append(sup)
+        return out
+
+    def getters(cls: str) -> list[str]:
+        return [m for c in [cls, *ancestors(cls)] for m in members.get(c, [])
+                if _GETTER.match(m.rsplit(".", 1)[-1]) and str((by_id[m].props or {}).get("signature", "")).endswith("()")]
+
+    for mid, node in list(by_id.items()):
+        if node.kind != "method" or not (node.props or {}).get("response_body"):
+            continue
+        todo, seen = [(t, 0) for t in returns.get(mid, [])], set()
+        while todo:
+            cls, level = todo.pop()
+            if cls in seen or cls not in by_id:
+                continue
+            seen.add(cls)
+            for g in getters(cls):
+                declared = node_id("code", "class", g.split(":", 2)[2].rpartition(".")[0])
+                props = {"via": "json", **({"receiver": cls} if declared != cls else {})}
+                keep(Edge(src=mid, dst=g, type="serializes", evidence=node.passage_id, props=props), g, "verified")
+                if level < depth:
+                    todo += [(r, level + 1) for r in returns.get(g, [])]
 
 
 _DERIVED = re.compile(r"^(?:find|read|get|query|search|stream|count|exists|delete|remove)\w*?By([A-Z]\w*)$")

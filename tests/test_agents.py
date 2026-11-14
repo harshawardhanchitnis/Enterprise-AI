@@ -23,7 +23,7 @@ from eai.agents.state import Plan, json_object, parse_model
 from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS
 from eai.api.main import create_app
 from eai.config import load_settings
-from eai.llm.client import ChatTurn, ToolCall
+from eai.llm.client import ChatTurn, LLMUnavailable, ToolCall
 from eai.llm.free_only import FreeModelError
 from eai.mcp.change_desk import ChangeDesk
 from eai.runtime import build_runtime
@@ -33,6 +33,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 SCRIPTS = [FIXTURES / "mini" / "app" / "db" / "schema.sql", FIXTURES / "mini" / "analytics" / "views.sql",
            FIXTURES / "sandbox" / "data.sql"]
 RENAME = "If I change customers.phone, what breaks, and how many customers have a phone?"
+COUNT_PHONES = "How many customers have a phone in the customers table?"
 
 
 def _agent_config(base: Path, root: Path, copy_index: bool = False) -> Path:
@@ -251,7 +252,8 @@ def test_c1_baseline_uses_the_same_tools_and_checks(team):
 
 MARKERS = {"supervisor": "You are the supervisor", "impact": "You are the Impact Analyst",
            "data": "You are the Data & BI Analyst", "code": "You are the Code Analyst",
-           "writer": "writing the team's final answer", "verifier": "You are the Verifier"}
+           "writer": "writing the team's final answer", "verifier": "You are the Verifier",
+           "data_sql": "You write one read-only SQL query", "data_writer": "You answer a question from the result"}
 CITE = re.compile(r'"cite": "(S\d+)"')
 
 
@@ -267,11 +269,14 @@ class ScriptedLLM:
     def __init__(self, replies):
         self.replies = {k: list(v) for k, v in replies.items()}
         self.seen: list[tuple[str, list[str], str]] = []
+        self.prompts: list[list[dict]] = []
         self.last_call = {"provider": "openrouter", "requested": "vendor/m:free", "served_by": "vendor/m:free",
                           "usage": {"cost": 0}, "cost_reported": True}
 
     async def chat(self, messages, temperature, max_tokens, tools=None, tool_choice="auto"):
-        role = next(k for k, marker in MARKERS.items() if marker in messages[0]["content"])
+        role = next((k for k, marker in MARKERS.items() if marker in messages[0]["content"]), None)
+        assert role, f"no scripted role for the prompt: {messages[0]['content'][:80]}"
+        self.prompts.append(messages)
         self.seen.append((role, [t["function"]["name"] for t in tools or []], tool_choice))
         reply = self.replies[role].pop(0)
         return reply(messages) if callable(reply) else reply
@@ -292,8 +297,9 @@ def test_scripted_team_reacts_over_tools_and_revises_once(team):
                    lambda m: ChatTurn("", [ToolCall("c2", "impact", json.dumps({"id": node_id(m)})),
                                            ToolCall("c3", "run_select", json.dumps({"sql": "SELECT 1"}))]),
                    lambda m: ChatTurn(f"- `reporting.v_customer_phones` reads it [{CITE.findall(m[-2]['content'])[0]}].", [])],
-        "data": [call("run_select", sql="SELECT COUNT(phone) AS n FROM customers"),
-                 lambda m: ChatTurn(f"- 3 customers have a phone [{CITE.findall(_last_tool(m))[-1]}].", [])],
+        # Phase 4: the Data & BI Analyst's step is a verified data answer (one SELECT, then the answer)
+        "data_sql": [ChatTurn(json.dumps({"answerable": True, "sql": "SELECT COUNT(phone) AS n FROM customers"}), [])],
+        "data_writer": [lambda m: ChatTurn(f"{_result_value(m)} customers have a phone [Q1].", [])],
         "writer": [lambda m: ChatTurn("Changing `customers.phone` breaks `reporting.v_customer_phones` [S1]. "
                                       "Three customers have a phone [S9].\nSources: [S1][S9]", []),
                    lambda m: ChatTurn(_cited_answer(m), [])],
@@ -308,6 +314,126 @@ def test_scripted_team_reacts_over_tools_and_revises_once(team):
     impact_tools = next(t for r, t, _ in llm.seen if r == "impact")
     assert set(impact_tools) == set(ROLE_TOOLS["impact_analyst"])  # only its own tools are offered
     assert a["llm"]["reported_cost_total"] == 0 and a["llm"]["model_calls"] == len(llm.seen)
+
+
+def _result_value(messages):
+    """The first value of the query result the data writer is shown."""
+    return json.loads(messages[-1]["content"].split("Result [Q1]: ", 1)[1])["rows"][0][0]
+
+
+def test_the_data_step_is_one_checked_select_cited_as_evidence(team):
+    settings, rt = team
+    llm = ScriptedLLM({
+        "supervisor": [ChatTurn(json.dumps({"steps": [{"agent": "data_analyst", "goal": COUNT_PHONES}]}), [])],
+        "data_sql": [ChatTurn(json.dumps({"answerable": True, "sql": "SELECT COUNT(phone) AS n FROM customers"}), [])],
+        "data_writer": [lambda m: ChatTurn(f"{_result_value(m)} customers have a phone [Q1].", [])],
+        "writer": [lambda m: ChatTurn(_finding_as_answer(m), [])],
+        "verifier": [ChatTurn('{"supported": true, "problems": []}', [])],
+    })
+    state = run(_run(settings, rt, COUNT_PHONES, llm=llm))
+    data = [e for e in state["tool_events"] if e["agent"] == "data_analyst"]
+    assert [e["tool"] for e in data] == ["run_select"] and data[0]["ok"]  # one query, through the team's hooks
+    finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
+    assert finding["how"] == "verified data answer (verified)"
+    assert "[Q1]" not in finding["text"] and data[0]["cites"][0] in finding["text"]  # cited as the run's evidence
+    assert state["answer"]["verified"] and state["answer"]["llm"]["model_calls"] == len(llm.seen)
+
+
+def test_a_data_step_the_data_cannot_answer_runs_no_query(team):
+    settings, rt = team
+    llm = ScriptedLLM({
+        "supervisor": [ChatTurn(json.dumps({"steps": [{"agent": "data_analyst", "goal": "Average customer age?"}]}), [])],
+        "data_sql": [ChatTurn(json.dumps({"answerable": False, "sql": "", "reason": "no column records an age"}), [])],
+        "writer": [ChatTurn("The sample database does not record customers' ages.", [])] * 2,  # may be revised once
+        "verifier": [ChatTurn('{"supported": true, "problems": []}', [])] * 2,
+    })
+    state = run(_run(settings, rt, "What is the average customer age?", llm=llm))
+    data = [e for e in state["tool_events"] if e["agent"] == "data_analyst"]
+    assert [e["tool"] for e in data] == ["list_tables"]  # no query and no fallback recipe: only the catalog, cited
+    finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
+    assert finding["how"] == "verified data answer: not in the data" and "does not record" in finding["text"]
+    assert data[0]["cites"][0] in finding["text"]
+    assert not any(r == "data" for r, _, _ in llm.seen)  # the ReAct analyst was not asked either
+
+
+def _one_data_step(goal=COUNT_PHONES):
+    return [ChatTurn(json.dumps({"steps": [{"agent": "data_analyst", "goal": goal}]}), [])]
+
+
+def _plain_writer():
+    return [lambda m: ChatTurn(_finding_as_answer(m), [])] * 2
+
+
+def _verifier_ok():
+    return [ChatTurn('{"supported": true, "problems": []}', [])] * 2
+
+
+def test_the_data_step_without_a_sample_database_falls_back(team, tmp_path):
+    from dataclasses import replace
+
+    settings, rt = team
+    bare = replace(settings, sandbox=replace(settings.sandbox, database=tmp_path / "missing.db"), extra_sandboxes=[])
+    llm = ScriptedLLM({"supervisor": _one_data_step(),
+                       "data": [ChatTurn("- The sample database has not been built.", [])],
+                       "writer": [ChatTurn("No sample data is available.", [])] * 2,
+                       "verifier": _verifier_ok()})
+    state = run(_run(bare, rt, COUNT_PHONES, llm=llm))  # used to crash: max() of no sample databases
+    finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
+    assert finding["how"] == "model" and state["answer"] is not None
+    assert not any(r == "data_sql" for r, _, _ in llm.seen)
+
+
+def test_a_user_without_the_data_role_gets_no_rows_from_the_data_step(team):
+    from eai.auth.users import User
+
+    settings, rt = team
+    sql = json.dumps({"answerable": True, "sql": "SELECT COUNT(phone) FROM customers"})
+    llm = ScriptedLLM({"supervisor": _one_data_step(), "data_sql": [ChatTurn(sql, [])],
+                       "writer": [ChatTurn("The count needs the data role.", [])] * 2, "verifier": _verifier_ok()})
+    dev = User(username="dev", display_name="Dev", roles=["developer"])
+    state = run(_run(settings, rt, COUNT_PHONES, llm=llm, user=dev))
+    data = [e for e in state["tool_events"] if e["agent"] == "data_analyst"]
+    assert [e["tool"] for e in data] == ["run_select"] and not data[0]["ok"]  # one query, refused by the hook
+    finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
+    assert finding["how"] == "verified data answer: refused (needs_data_role)"
+    assert not any(r in ("data_writer", "data") for r, _, _ in llm.seen)  # no rows reached a model; no retries
+    prompt = next(m for m in llm.prompts if "You write one read-only SQL query" in m[0]["content"])
+    assert "e.g." not in prompt[1]["content"]  # no sample rows in the schema the team's step shows the model
+
+
+def test_an_answer_with_a_made_up_number_is_replaced_by_the_result(team):
+    settings, rt = team
+    sql = json.dumps({"answerable": True, "sql": "SELECT COUNT(phone) AS n FROM customers"})
+    llm = ScriptedLLM({"supervisor": _one_data_step(), "data_sql": [ChatTurn(sql, [])],
+                       "data_writer": [ChatTurn("That is 94% of customers [Q1].", [])] * 2,
+                       "writer": _plain_writer(), "verifier": _verifier_ok()})
+    state = run(_run(settings, rt, COUNT_PHONES, llm=llm))
+    finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
+    assert finding["how"] == "verified data answer (not_verified)"
+    assert "94%" not in finding["text"] and "numbers not in the query result: 94" in finding["text"]
+    assert finding["cites"]  # the result written by code still cites the query
+
+
+def test_without_a_free_model_the_data_step_goes_to_its_recipe(team):
+    settings, rt = team
+
+    class Busy(ScriptedLLM):
+        async def chat(self, messages, temperature, max_tokens, tools=None, tool_choice="auto"):
+            if "You write one read-only SQL query" in messages[0]["content"]:
+                raise LLMUnavailable("every free model is busy")
+            return await super().chat(messages, temperature, max_tokens, tools, tool_choice)
+
+    llm = Busy({"supervisor": _one_data_step(), "writer": _plain_writer(), "verifier": _verifier_ok()})
+    state = run(_run(settings, rt, COUNT_PHONES, llm=llm))
+    finding = next(f for f in state["findings"] if f["agent"] == "data_analyst")
+    assert finding["how"] == "rules (no free model could answer the data step)"
+    assert any(e["tool"] == "run_select" and e["ok"] for e in state["tool_events"])  # the recipe's COUNT ran
+    assert not any(r == "data" for r, _, _ in llm.seen)  # the chain was not asked again
+
+
+def _finding_as_answer(messages) -> str:
+    handle = re.findall(r"\[(S\d+)\]", messages[-1]["content"])[0]
+    return f"Three customers have a phone [{handle}].\nSources: [{handle}]"
 
 
 def _cited_answer(messages) -> str:

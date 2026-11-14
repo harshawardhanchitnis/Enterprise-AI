@@ -303,6 +303,10 @@ class AgentService:
                            llm=runtime.answers.llm if llm == "runtime" else llm,
                            prompts=prompts, graph=runtime.graph, lookup=lookup, control=control, guard=guard)
         ctx.load_sandbox_catalog()
+        if ctx.llm is not None:  # Phase 4: data steps become verified data answers (one checked SELECT, traced numbers)
+            from eai.data_answers import DataAnswerService
+
+            ctx.data_answers = DataAnswerService(settings, ctx.llm, runtime.graph, settings.agents.prompts)
         async with open_checkpointer(checkpoints or settings.agents.checkpoints) as saver:
             yield cls(ctx, build_graph(ctx, saver))
 

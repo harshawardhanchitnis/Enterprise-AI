@@ -203,17 +203,78 @@ RULES = {"code_analyst": rules_code, "data_analyst": rules_data, "impact_analyst
          "single_agent": rules_impact}
 
 
+async def verified_data_step(run: StepRun, ask: str, systems: list[str] | None) -> tuple[str, str]:
+    """A data step as a verified data answer (Phase 4): one checked SELECT, written up from its result, every
+    number traced to it. Queries run through the team's run_select tool, on the database whose schema the
+    model saw, so the hooks (permission, budget, data role, audit) and the evidence handles apply.
+
+    Returns (text, how). ("", "") when it cannot answer (no sample database in scope, no query the sandbox
+    accepts): the specialist then works the step its usual way. ("", NO_MODEL) when no free model answered:
+    the step goes to its rule-based recipe without asking the chain again."""
+    from eai.sandbox import QueryResult, SandboxError
+
+    boxes = run.ctx.settings.sandboxes(built_only=True)
+    if not boxes or not run.ctx.sandbox_catalogs:
+        return "", ""
+    in_scope = [s for s in (systems or []) if s in boxes]
+    if systems and not in_scope:  # the step is about systems with no sample database: not this path's question
+        return "", ""
+
+    async def run_sql(sql: str, system: str) -> QueryResult:
+        o = await run.tool("run_select", {"sql": sql, "max_rows": 200, "system": system})
+        if not o.ok:
+            raise SandboxError(o.error.get("code") or "invalid_sql", o.error.get("message") or "The query was refused.")
+        d = o.data
+        return QueryResult(columns=d["columns"], rows=d["rows"], truncated=d["truncated"], executed_sql=d["executed_sql"])
+
+    try:
+        ans = await run.ctx.data_answers.ask(ask, in_scope[0] if len(in_scope) == 1 else None, run_sql=run_sql,
+                                             candidates=in_scope or None)
+    except (KeyError, SandboxError):  # nothing to pick from, or the catalog could not be read
+        return "", ""
+    for c in ans.calls:
+        run.calls.append({"purpose": f"{run.role}:{c.get('purpose')}", "ms": c.get("ms"), "step": run.step_id,
+                          **{k: c.get(k) for k in ("served_by", "served_by_verified_free", "cost_reported", "usage",
+                                                    "chain_position")}})
+    if ans.how == "none":
+        return "", NO_MODEL
+    if ans.refused:  # a hook refused it (no data role, budget used up): say so; another way would be refused too
+        return ans.text, f"verified data answer: refused ({ans.refused})"
+    if ans.status == "error":
+        return "", ""
+    if ans.status == "unanswerable":  # cite the catalog the verdict rests on
+        catalog = await run.tool("list_tables", {"system": ans.system})
+        handle = catalog.cites[0] if catalog.ok and catalog.cites else None
+        return ans.text + (f" [{handle}]" if handle else ""), "verified data answer: not in the data"
+    handle = next((h for o in reversed(run.outcomes) if o.tool == "run_select" and o.ok for h in o.cites), None)
+    if ans.status == "not_verified":  # do not pass on numbers no query produced: the result, written by code
+        text = (run.ctx.data_answers.plain_answer(ans) + "\n(The model's answer had numbers not in the query result: "
+                + ", ".join(f"{n:g}" for n in ans.untraced) + "; the result is shown instead.)")
+    else:
+        text = ans.text
+    if handle:
+        text = text.replace("[Q1]", f"[{handle}]") if "[Q1]" in text else f"{text} [{handle}]"
+    return text, f"verified data answer ({ans.status})"
+
+
+NO_MODEL = "no free model for the data step"
+
+
 async def work_step(ctx: AgentContext, role: str, step_id: str, question: str, goal: str, prior: str,
                     systems: list[str] | None, evidence: dict, thread_id: str | None = None) -> tuple[StepRun, str, str]:
     """Run one step: with the model when there is one, else (or if no free model can answer) by rules."""
     run = StepRun(ctx, role, step_id, evidence, thread_id)
     text, how = "", "rules"
-    if ctx.llm is not None:
+    if role == "data_analyst" and ctx.llm is not None and ctx.data_answers is not None:
+        text, how = await verified_data_step(run, goal or question, systems)
+    if how == NO_MODEL:  # the chain was just tried for this step: go to the rule-based recipe
+        how = "rules (no free model could answer the data step)"
+    elif not text and ctx.llm is not None:
         try:
             text, how = await react(run, question, goal, prior, systems), "model"
         except LLMUnavailable as exc:
             how = f"rules (no free model could answer: {unavailable(exc)})"
-    if not run.outcomes and how != "model":
+    if not run.outcomes and not how.startswith(("model", "verified data answer")):
         await RULES[role](run, question, goal, systems)
     if not text:
         text = run.summary_text()

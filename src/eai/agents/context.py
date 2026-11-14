@@ -63,6 +63,7 @@ class AgentContext:
     sandbox_catalogs: dict[str, dict[str, set[str]]] = field(default_factory=dict)
     control: object | None = None  # eai.control.ControlStore: action requests and approvals
     guard: object | None = None  # eai.guard.Guard: input, content and output checks
+    data_answers: object | None = None  # eai.data_answers.DataAnswerService: the Data & BI Analyst's data steps
 
     @property
     def cfg(self):

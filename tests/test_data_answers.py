@@ -111,6 +111,62 @@ def test_without_a_model_for_the_answer_code_writes_it_from_the_result(shop):
     assert a.status == "verified" and a.how == "rules" and "CustomerName: Ada" in a.text
 
 
+def test_a_query_refused_by_a_hook_is_not_retried(shop):
+    from eai.sandbox import SandboxError
+
+    for code in ("needs_data_role", "budget_exhausted", "not_permitted", "approval_required", "unavailable",
+                 "unknown_system", "ambiguous_system"):
+        async def refused(sql, system, code=code):
+            raise SandboxError(code, f"refused: {code}")
+
+        llm = ScriptedLLM([json.dumps({"answerable": True, "sql": SQL_2015})])
+        a = asyncio.run(DataAnswerService(shop, llm).ask("How much did each customer order in 2015?", "shop",
+                                                         run_sql=refused))
+        assert a.status == "error" and a.refused == code and len(a.attempts) == 1 and len(a.calls) == 1, code
+
+
+def test_queries_go_to_the_database_whose_schema_the_model_saw(shop):
+    from eai.sandbox import SandboxDB
+
+    asked = []
+
+    async def run_sql(sql, system):
+        asked.append(system)
+        return SandboxDB(shop.sandbox.database, dialect="tsql").select(sql)
+
+    llm = ScriptedLLM([json.dumps({"answerable": True, "sql": SQL_2015}), "Ada ordered 120.5 [Q1]."])
+    a = asyncio.run(DataAnswerService(shop, llm).ask("How much did each customer order in 2015?", run_sql=run_sql))
+    assert a.status == "verified" and asked == ["shop"] == [a.system]
+    assert "e.g." not in llm.seen[0][1]["content"]  # with a caller's runner, no sample rows reach the model
+
+
+def test_no_sample_database_is_a_clear_error(shop, tmp_path):
+    from dataclasses import replace
+
+    bare = replace(shop, sandbox=replace(shop.sandbox, database=tmp_path / "none.db"))
+    with pytest.raises(KeyError, match="No sample database"):
+        asyncio.run(DataAnswerService(bare, ScriptedLLM([])).ask("How many customers?"))
+
+
+def test_a_client_with_only_chat_is_asked_without_tools(shop):
+    from eai.llm.client import ChatTurn
+
+    class ChatOnly:
+        last_call = {"served_by": "test:free", "cost_reported": True, "usage": {"cost": 0}}
+
+        def __init__(self):
+            self.replies = [json.dumps({"answerable": True, "sql": SQL_2015}), "Ada ordered 120.5 [Q1]."]
+            self.asked = []
+
+        async def chat(self, messages, temperature, max_tokens, tools=None, tool_choice="auto"):
+            self.asked.append((tools, tool_choice))
+            return ChatTurn(self.replies.pop(0), [])
+
+    llm = ChatOnly()
+    a = asyncio.run(DataAnswerService(shop, llm).ask("How much did each customer order in 2015?", "shop"))
+    assert a.status == "verified" and llm.asked == [(None, "none"), (None, "none")]
+
+
 def test_numbers_are_traced_as_people_write_them():
     rows = [["Laszlo", 172076.47], ["Knut", 165127.94]]
     assert untraced_numbers("Laszlo: $172,076.47; Knut: 165,128 [Q1]", "top customers?", rows) == []

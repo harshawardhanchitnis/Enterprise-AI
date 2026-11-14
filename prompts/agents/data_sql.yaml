@@ -1,6 +1,6 @@
 # Verified data answers (signature challenge B), step 1: the plain-English question becomes one SELECT.
 id: data_sql
-version: 2
+version: 3
 
 role: |
   You write one read-only SQL query that answers a question from a sample database.
@@ -23,6 +23,7 @@ constraints:
   - For "top N", "most" or "highest", order the result and LIMIT it; for "each", return one row per group.
   - Date ranges: compare ISO text, for example d >= '2015-01-01' AND d < '2016-01-01'.
   - Label periods so each reads on its own: a month as strftime('%Y-%m', d), not the month number alone.
+  - Return a person's name as one column (first_name || ' ' || last_name AS name), not as separate parts.
   - If no listed table or column records what the question asks for, say so instead of guessing.
 
 format: |
