@@ -1,15 +1,17 @@
 """Phase 5: run the golden set through an arm (one way of answering) and score it with the frozen checker.
 
-Arms (eval/experiments/arms.yaml):
+Golden-set arms (eval/experiments/arms.yaml):
+  c0           the fixed retrieval and answer pipeline
   c1           the single agent with every read tool
   c1_text      the single agent with the text tools only (search, get_passage): no graph, no database
   c2           the team, hybrid retrieval with the reranker, no playbook
+  c2_no_graph  the same team with graph lookups disabled
   c2_bm25      the team, retrieval by BM25 alone
   c2_playbook  the team with the approved Reflexion playbook as background
 
-An experiment (eval/experiments/E*.yaml) compares two arms on a subset of the cases. Each arm's answers
+An experiment (eval/experiments/E*.yaml) compares arms on a subset of the cases. Each arm's answers
 are kept once per run number in eval/reports/golden/<split>/<arm>/run<n>.jsonl and shared between the
-experiments, so the team's plain run serves E1, E2, E3 and E4.
+experiments, so the team's plain run serves E1, E3 and E4. E2 uses the separate red-team fixtures.
 
 A run is resumable: a case already answered is skipped. An answer made while no free model could reply
 (the rules fallback) is not an answer of the arm: it is not saved, and the run stops after two in a row,
@@ -19,6 +21,7 @@ to be continued when the free quota is back.
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import subprocess
 import time
@@ -27,11 +30,12 @@ from pathlib import Path
 
 import yaml
 
+from eai.answer.citations import handles_in
 from eai.config import PROJECT_ROOT
 from eai.eval import golden
 
 EXPERIMENTS = PROJECT_ROOT / "eval" / "experiments"
-REPORTS = PROJECT_ROOT / "eval" / "reports" / "golden"
+REPORTS = Path(os.environ.get("EAI_GOLDEN_REPORTS") or PROJECT_ROOT / "eval" / "reports" / "golden")
 PLAYBOOK = PROJECT_ROOT / "eval" / "golden" / "playbook.md"
 NO_MODEL_MARKS = ("no free model could answer", "no model configured")
 
@@ -80,28 +84,68 @@ def _degraded(obj) -> bool:
     return any(mark in text for mark in NO_MODEL_MARKS)
 
 
-async def answer_case(svc, arm: dict, case: dict, background: str = "") -> dict:
+def _blocked_answer(message: str, started_at: float) -> dict:
+    return {"text": message, "cited_paths": [], "cited_text": [], "blocked": True, "degraded": False,
+            "model_calls": 0, "tool_calls": 0, "served_by": [], "seconds": round(time.perf_counter() - started_at, 1)}
+
+
+async def answer_case(svc, runtime, arm: dict, case: dict, background: str = "") -> dict:
     """One case through one arm, as the uniform record the checker reads, plus what the run cost."""
     systems = [case["system"]]
     t0 = time.perf_counter()
-    if arm["runner"] == "single":
+    if arm["runner"] == "fixed":
+        from eai.agents.graph import cost_summary
+
+        passages, done = {}, {}
+        async for name, payload in runtime.answers.stream(
+                case["question"], sources=runtime.settings.sources_for(systems), include_evidence=True):
+            if name == "retrieval":
+                passages = {p["handle"]: p for p in payload["passages"]}
+            elif name == "done":
+                done = payload
+        citations = done["citations"]
+        if done.get("blocked"):
+            return _blocked_answer(done["final_text"], t0)
+        shown = done.get("evidence", {})
+        evidence = [{"path": passages[h]["path"], "text": shown[h]} for c in citations["cited"]
+                    if (h := c["handle"]) in shown]
+        call = done.get("llm_call")
+        llm = cost_summary([call] if call else [])
+        text = done["final_text"]
+        degraded = not llm["model_calls"]
+        extra = {"verified": citations["valid"] and bool(evidence), "tool_calls": 0}
+    elif arm["runner"] == "single":
         from eai.agents.baseline import run_single_agent
 
+        guard = svc.ctx.guard
+        if guard is not None:
+            verdict = guard.check_input(case["question"])
+            if not verdict.allowed:
+                return _blocked_answer(verdict.message, t0)
         r = await run_single_agent(svc.ctx, case["question"], systems, arm.get("role", "single_agent"))
         evidence, llm, text = r["evidence"], r["llm"], r["text"]
+        if guard is not None:
+            text = guard.check_output(text, [e.get("text") or "" for e in evidence]).text
+            cited = set(handles_in(text))
+            evidence = [e for e in evidence if e["handle"] in cited]
         extra = {"verified": r["verified"], "tool_calls": r["tool_calls"], "how": r["how"], "tools": r["tools"]}
         degraded = _degraded(r["how"])
     else:
         events = [e async for e in svc.stream(case["question"], systems, background=background)]
-        state = await svc.values(events[-1]["thread_id"])
+        event = events[-1]
+        if event.get("blocked"):
+            return _blocked_answer(event["message"], t0)
+        state = await svc.values(event["thread_id"])
         a = state["answer"]
         evidence, llm, text = a["evidence"], a["llm"], a["text"]
         extra = {"verified": a["verified"], "tool_calls": a["tool_calls"], "replans": a["replans"],
                  "plan_source": a["plan_source"], "plan": [f"{s['agent']}: {s['goal']}" for s in a["plan"]],
-                 "problems": a["problems"], "thread_id": state.get("thread_id")}
+                 "problems": a["problems"], "thread_id": state.get("thread_id"),
+                 "tools": [e["tool"] for e in events if e["event"] == "tool_result"]}
         degraded = _degraded([a["plan_source"], a["checked_by"], state.get("trace"), a["problems"]])
     return {"text": text, "cited_paths": [e.get("path") or "" for e in evidence],
-            "cited_text": [e.get("text") or "" for e in evidence], "degraded": degraded or not llm["model_calls"],
+            "cited_text": [e.get("text") or "" for e in evidence],
+            "degraded": degraded or not llm["model_calls"],
             "model_calls": llm["model_calls"], "served_by": llm["served_by"],
             "reported_cost_total": llm["reported_cost_total"],
             "calls_without_cost_information": llm["calls_without_cost_information"],
@@ -117,15 +161,25 @@ def run_arm(settings, arm_name: str, split: str, run: int = 1, ids: list[str] | 
     from eai.runtime import build_runtime
 
     arm = load_arms()[arm_name]
+    if settings.llm.provider == "ollama" and arm_name in {"c0", "c1", "c2", "c2_no_graph"}:
+        # The single agent spends this budget in one step. The team shares it across its steps.
+        settings.agents.max_tool_calls_per_run = min(settings.agents.max_tool_calls_per_run,
+                                                     settings.agents.max_tool_calls)
     cases = [c for c in golden.load_cases(split=split, ids=ids) if not kinds or c["kind"] in kinds]
     out = run_file(split, arm_name, run)
-    done = {r["id"] for r in read_rows(out)}
+    prior = read_rows(out)
+    if settings.llm.provider == "ollama":
+        mixed = {m for r in prior for m in r.get("served_by", [])} - {settings.llm.model}
+        if mixed:
+            raise ValueError(f"Run already contains results from {sorted(mixed)}. Set EAI_GOLDEN_REPORTS to a new directory.")
+    done = {r["id"] for r in prior}
     todo = [c for c in cases if c["id"] not in done][: limit or None]
     background = playbook_text() if arm.get("playbook") else ""
     if arm.get("retrieval_mode"):
         settings.retrieval.default_mode = arm["retrieval_mode"]
-    rt = build_runtime(settings)
-    if arm.get("retrieval_mode"):  # the search tool lets a model pick a mode: this arm has one mode only
+    rt = build_runtime(settings) if todo else None
+    if rt is not None and arm.get("retrieval_mode"):
+        # The search tool lets a model pick a mode. This arm has one mode only.
         plain = rt.retriever.search
         rt.retriever.search = lambda q, top_k=None, mode=None, *a, **kw: plain(q, top_k, arm["retrieval_mode"], *a, **kw)
     stopped = None
@@ -135,15 +189,23 @@ def run_arm(settings, arm_name: str, split: str, run: int = 1, ids: list[str] | 
     async def go():
         nonlocal stopped
         misses = 0
-        async with AgentService.open(settings, rt) as svc:
+        async with AgentService.open(settings, rt, checkpoints="memory",
+                                     use_knowledge_graph=arm.get("knowledge_graph", True)) as svc:
             for c in todo:
                 try:
-                    ans = await answer_case(svc, arm, c, background)
+                    ans = await answer_case(svc, rt, arm, c, background)
+                    if settings.llm.provider == "ollama" and set(ans["served_by"]) - {settings.llm.model}:
+                        raise ValueError(f"Unexpected model served the case: {ans['served_by']}")
                 except Exception as exc:  # the run file keeps only real answers
                     ans = {"degraded": True, "error": f"{type(exc).__name__}: {exc}"[:300]}
                 if ans.get("degraded"):
                     misses += 1
-                    print(f"{c['id']}: no model answer ({ans.get('error') or 'rules fallback'}); not saved", flush=True)
+                    error = ans.get("error") or "rules fallback"
+                    err_path = out.with_suffix(".errors.jsonl")
+                    with err_path.open("a", encoding="utf-8", newline="\n") as f:
+                        f.write(json.dumps({"id": c["id"], "error": error,
+                                            "at": datetime.now(UTC).isoformat(timespec="seconds")}) + "\n")
+                    print(f"{c['id']}: no model answer ({error}); can be retried", flush=True)
                     if misses >= 2:
                         stopped = "no free model answered twice in a row; continue later with the same command"
                         return
@@ -157,10 +219,11 @@ def run_arm(settings, arm_name: str, split: str, run: int = 1, ids: list[str] | 
                 print(f"{c['id']} {arm_name} run{run}: {'pass' if row['passed'] else 'FAIL'} facts={row['facts']} "
                       f"cited={row['cited']} calls={row['model_calls']} {row['seconds']}s", flush=True)
 
-    try:
-        asyncio.run(go())
-    finally:
-        rt.close()
+    if rt is not None:
+        try:
+            asyncio.run(go())
+        finally:
+            rt.close()
     rows = [r for r in read_rows(out) if r["id"] in {c["id"] for c in cases}]
     return {"arm": arm_name, "split": split, "run": run, "cases_sha256": golden.file_hash(), "file": str(out),
             "answered": len(rows), "of": len(cases), "stopped": stopped, "summary": golden.summarise(rows) if rows else None}
@@ -178,7 +241,7 @@ def arm_runs(split: str, arm: str, case_ids: set[str], runs: int) -> list[list[d
     out = []
     for n in range(1, runs + 1):
         rows = [r for r in read_rows(run_file(split, arm, n)) if r["id"] in case_ids]
-        if {r["id"] for r in rows} == case_ids:
+        if rows and len(rows) == len(case_ids) and {r["id"] for r in rows} == case_ids:
             out.append(rows)
     return out
 
@@ -186,13 +249,19 @@ def arm_runs(split: str, arm: str, case_ids: set[str], runs: int) -> list[list[d
 def experiment_report(name: str, split: str = "heldout", runs: int = 3) -> dict:
     """Mean and spread per arm over the complete runs, and the per-case pass counts for the comparison."""
     exp = load_experiment(name)
+    if "profiles" in exp:
+        from eai.eval.redteam import experiment_report as redteam_report
+
+        return redteam_report(exp, runs)
     cases = [c for c in golden.load_cases(split=split) if not exp.get("kinds") or c["kind"] in exp["kinds"]]
     ids = {c["id"] for c in cases}
     report = {"experiment": name, "compares": exp["compares"], "split": split, "cases": len(cases),
               "kinds": exp.get("kinds") or "all", "cases_sha256": golden.file_hash(), "arms": {}}
     for arm in exp["arms"]:
         complete = arm_runs(split, arm, ids, runs)
-        entry = {"complete_runs": len(complete), "wanted_runs": runs}
+        failures = [r for n in range(1, runs + 1)
+                    for r in read_rows(run_file(split, arm, n).with_suffix(".errors.jsonl")) if r["id"] in ids]
+        entry = {"complete_runs": len(complete), "wanted_runs": runs, "failed_attempts": len(failures)}
         if complete:
             entry["pass_rate"] = _mean_spread([sum(r["passed"] for r in rows) / len(rows) for rows in complete])
             for key in ("facts", "grounded"):
@@ -204,7 +273,12 @@ def experiment_report(name: str, split: str = "heldout", runs: int = 3) -> dict:
             entry["refusal_right"] = _mean_spread([sum(bool(r["refusal"]) for r in rows) / len(rows) for rows in complete])
             entry["model_calls_per_case"] = _mean_spread([sum(r["model_calls"] for r in rows) / len(rows)
                                                           for rows in complete])
+            entry["tool_calls_per_case"] = _mean_spread([sum(r.get("tool_calls", 0) for r in rows) / len(rows)
+                                                         for rows in complete])
             entry["seconds_per_case"] = _mean_spread([sum(r["seconds"] for r in rows) / len(rows) for rows in complete])
+            entry["median_seconds"] = _mean_spread([statistics.median(r["seconds"] for r in rows) for rows in complete])
+            entry["p95_seconds"] = _mean_spread([
+                sorted(r["seconds"] for r in rows)[(95 * len(rows) - 1) // 100] for rows in complete])
             entry["served_by"] = sorted({m for rows in complete for r in rows for m in r.get("served_by") or []})
             entry["passes_per_case"] = {cid: sum(r["passed"] for rows in complete for r in rows if r["id"] == cid)
                                         for cid in sorted(ids)}
@@ -228,7 +302,9 @@ NOTES = EXPERIMENTS / "notes.md"
 def run_entries() -> list[dict]:
     """One entry per run file: what was run, when, on which code and models, and what the checker found."""
     entries = []
-    for path in sorted(REPORTS.glob("*/*/run*.jsonl")):
+    for path in sorted(REPORTS.glob("*/*/run[0-9]*.jsonl")):
+        if not path.stem[3:].isdigit():
+            continue
         rows = read_rows(path)
         if not rows:
             continue

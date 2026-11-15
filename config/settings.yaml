@@ -9,6 +9,13 @@ paths:
 
 # Public demo estate. Every source records its licence in demo-estate/LICENSES.md.
 sources:
+  - name: commerceops
+    system: commerceops
+    path: demo-estate/commerce
+    include: ["warehouse/*.sql", "sqlagent/Jobs/*.sql", "scripts/*.py", "scripts/*.ps1", "ssis/*.dtsx", "runbooks/*.md",
+              "*.operations.json", "*.powerbi.json", "powerbi/**/*.tmdl", "powerbi/**/definition.pbir"]
+    sql_dialect: tsql
+    database: CommerceOps
   # system: the application a source belongs to. A question can be scoped to one system.
   - name: petclinic                   # Spring PetClinic (Apache 2.0), cloned by scripts/fetch_demo_estate.py
     system: petclinic
@@ -64,6 +71,38 @@ sources:
     system: wideworldimporters
     path: data/repos/sql-server-samples/samples/databases/wide-world-importers/power-bi-dashboards
     include: ["**/*.pbix"]
+
+  # Shopizer (Apache 2.0), an e-commerce application: the orders feature only, pinned to commit 6a4a0a65
+  # (upstream branch 3.2.7) by scripts/fetch_demo_estate.py. Reference material: no sample database.
+  - name: shopizer
+    system: shopizer
+    path: data/repos/shopizer
+    include: ["**/src/main/java/**/*.java"]
+    exclude: ["**/package-info.java"]
+
+  # Data Warehouse and Analytics Project (MIT), pinned to commit 24772712: a bronze/silver/gold warehouse in
+  # T-SQL, the SSIS packages that load it, and a Power BI report on the gold views. The scripts name the
+  # database DataWarehouse; the SSIS packages and the report connect to DataWarehouse_Dev (see
+  # docs/new-sources.md). The CSV files under datasets/ are fetched but not indexed.
+  - name: dwh-sql
+    system: saleswarehouse
+    path: data/repos/sql_data_warehouse_project/scripts
+    include: ["**/*.sql"]
+    sql_dialect: tsql
+    database: DataWarehouse
+  - name: dwh-etl
+    system: saleswarehouse
+    path: data/repos/sql_data_warehouse_project/ssis/DataWarehouse_ETL
+    include: ["*.dtsx"]
+    exclude: ["obj/**", "bin/**"]     # SSIS build copies (also left out of the fetch)
+  - name: dwh-bi
+    system: saleswarehouse
+    path: data/repos/sql_data_warehouse_project/power bi
+    include: ["*.pbix"]
+  - name: dwh-docs
+    system: saleswarehouse
+    path: data/repos/sql_data_warehouse_project
+    include: ["README.md", "docs/data.catalog.md"]
 
 retrieval:
   top_k: 8
@@ -122,6 +161,13 @@ sandbox:
 # restores Microsoft's backup in a throwaway SQL Server 2022 Developer container (licence terms accepted by
 # the owner; development and testing only), copies the tables, and removes the container.
 more_sandboxes:
+  - system: commerceops
+    dialect: sqlite
+    scripts:
+      - demo-estate/commerce/warehouse/00_schema.sql
+      - demo-estate/commerce/warehouse/01_seed.sql
+      - demo-estate/commerce/warehouse/02_load.sql
+      - demo-estate/commerce/warehouse/03_reporting_view.sql
   - system: wideworldimporters
     database: data/sandbox/wideworldimporters.db
     dialect: tsql
@@ -129,7 +175,15 @@ more_sandboxes:
     image: mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd
     db_name: WideWorldImporters
     schemas: [Application, Purchasing, Sales, Warehouse]
-    sources: [wwi-oltp]  # the OLTP database only; the warehouse (wwi-dw) has no sample rows here
+    sources: [wwi-oltp]  # the transactional (OLTP) database: every table of the four schemas
+    # Selected tables of the separate warehouse backup, added by
+    # `eai sandbox build --system wideworldimporters --warehouse`. They keep their schema in the name
+    # (Fact.Sale is the table Fact_Sale), so they never clash with the transactional tables.
+    warehouse:
+      backup: data/wwi-backup/WideWorldImportersDW-Full.bak  # releases/wide-world-importers-v1.0, SHA-256 e2f4a37c...
+      db_name: WideWorldImportersDW
+      tables: [Fact.Sale, Dimension.City, Dimension.Date]
+      sources: [wwi-dw]
     max_rows: 200
     timeout_ms: 5000
 

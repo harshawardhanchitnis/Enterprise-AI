@@ -126,7 +126,7 @@ def build_graph(ctx: AgentContext, checkpointer=None):
 
     async def check_node(state: AgentState) -> dict:
         finding = state["findings"][-1]
-        new = find_contradictions(ctx, state, finding)
+        new = find_contradictions(ctx, state, finding) if ctx.use_knowledge_graph else []
         evidence = cite_contradictions(ctx, state, new)
         for c in new:
             emit("contradiction", **c)
@@ -278,7 +278,8 @@ class AgentService:
 
     @classmethod
     @asynccontextmanager
-    async def open(cls, settings, runtime, llm="runtime", checkpoints: str | None = None, hooks: bool = True):
+    async def open(cls, settings, runtime, llm="runtime", checkpoints: str | None = None, hooks: bool = True,
+                   use_knowledge_graph: bool = True):
         """hooks=False drops the pre-tool hooks (permission, budget, data access): only for the red-team
         runner's "defences off" profile, never for a real deployment."""
         from eai.control import ApprovalSigner, ControlStore
@@ -290,7 +291,16 @@ class AgentService:
         pre = [permission_hook(ROLE_TOOLS, WRITE_TOOLS),
                budget_hook(control, cfg.max_tool_calls_per_run, cfg.max_queries_per_run), data_role_hook(control)] if hooks else []
         guard = getattr(runtime, "guard", None)
-        toolbox = await ToolBox(build_servers(settings, runtime), pre, [audit_hook(control)], guard).load()
+        servers = build_servers(settings, runtime)
+        knowledge_graph = runtime.graph
+        if not use_knowledge_graph:
+            from eai.graph import GraphStore
+            from eai.mcp import knowledge_search
+
+            servers.pop("knowledge-graph")
+            servers["knowledge-search"] = knowledge_search.build(runtime, include_graph_ids=False)
+            knowledge_graph = GraphStore("sqlite:///:memory:")
+        toolbox = await ToolBox(servers, pre, [audit_hook(control)], guard).load()
         prompts = load_prompts(settings.agents.prompts)
         lookup = runtime.store.by_id.get
         if guard is not None:
@@ -301,14 +311,19 @@ class AgentService:
                 return guard.clean_passage(p)[0] if p is not None else None
         ctx = AgentContext(settings=settings, toolbox=toolbox,
                            llm=runtime.answers.llm if llm == "runtime" else llm,
-                           prompts=prompts, graph=runtime.graph, lookup=lookup, control=control, guard=guard)
+                           prompts=prompts, graph=knowledge_graph, lookup=lookup, control=control, guard=guard,
+                           use_knowledge_graph=use_knowledge_graph)
         ctx.load_sandbox_catalog()
         if ctx.llm is not None:  # Phase 4: data steps become verified data answers (one checked SELECT, traced numbers)
             from eai.data_answers import DataAnswerService
 
-            ctx.data_answers = DataAnswerService(settings, ctx.llm, runtime.graph, settings.agents.prompts)
-        async with open_checkpointer(checkpoints or settings.agents.checkpoints) as saver:
-            yield cls(ctx, build_graph(ctx, saver))
+            ctx.data_answers = DataAnswerService(settings, ctx.llm, knowledge_graph, settings.agents.prompts)
+        try:
+            async with open_checkpointer(checkpoints or settings.agents.checkpoints) as saver:
+                yield cls(ctx, build_graph(ctx, saver))
+        finally:
+            if not use_knowledge_graph:
+                knowledge_graph.engine.dispose()
 
     @staticmethod
     def config(thread_id: str) -> dict:

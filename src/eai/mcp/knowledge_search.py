@@ -47,7 +47,7 @@ class PassageText(BaseModel):
     truncated: bool
 
 
-def build(rt: Runtime) -> FastMCP:
+def build(rt: Runtime, include_graph_ids: bool = True) -> FastMCP:
     mcp = FastMCP("knowledge-search", mask_error_details=True, instructions=(
         "Search the indexed code, SQL, ETL, Power BI, API specs and documents of the demo estate. "
         "Every hit has a passage ID; cite it, and open the full passage with get_passage."))
@@ -69,7 +69,8 @@ def build(rt: Runtime) -> FastMCP:
         return SearchResult(query=res.query, mode=res.mode, systems=how["systems"], hits=[
             Hit(id=h.passage.id, source=h.passage.source, path=h.passage.path, layer=h.passage.layer,
                 kind=h.passage.kind, symbol=h.passage.symbol, start_line=h.passage.start_line,
-                end_line=h.passage.end_line, score=round(h.score, 6), node_id=h.passage.node_id,
+                end_line=h.passage.end_line, score=round(h.score, 6),
+                node_id=h.passage.node_id if include_graph_ids else None,
                 excerpt=h.passage.text[:600])
             for h in res.hits])
 
@@ -83,7 +84,8 @@ def build(rt: Runtime) -> FastMCP:
         if p is None:
             fail("not_found", f"No passage with ID '{id}'.", "Use an ID exactly as search returned it.")
         return PassageText(id=p.id, source=p.source, path=p.path, layer=p.layer, kind=p.kind, symbol=p.symbol,
-                           start_line=p.start_line, end_line=p.end_line, commit=p.commit, node_id=p.node_id,
+                           start_line=p.start_line, end_line=p.end_line, commit=p.commit,
+                           node_id=p.node_id if include_graph_ids else None,
                            text=p.text[:max_chars], truncated=len(p.text) > max_chars)
 
     return mcp

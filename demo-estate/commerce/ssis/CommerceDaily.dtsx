@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts"
+                xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask"
+                DTS:ExecutableType="Microsoft.Package" DTS:ObjectName="CommerceDaily" DTS:refId="Package">
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager DTS:ObjectName="Commerce DB" DTS:DTSID="commerce-db" DTS:refId="Package.ConnectionManagers[Commerce DB]">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager DTS:ConnectionString="Data Source=localhost;Initial Catalog=CommerceOps;Integrated Security=SSPI;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Executables>
+    <DTS:Executable DTS:ObjectName="Copy landed orders" DTS:ExecutableType="Microsoft.Pipeline" DTS:refId="Package\Stage">
+      <DTS:ObjectData><pipeline><components>
+        <component name="Landing orders" componentClassID="Microsoft.OLEDBSource">
+          <connections><connection connectionManagerID="commerce-db" /></connections>
+          <properties><property name="OpenRowset">[dbo].[landing_orders]</property></properties>
+          <outputs><output><outputColumns>
+            <outputColumn name="order_id" lineageId="stage-order-id" />
+            <outputColumn name="gross_cents" lineageId="stage-gross" />
+            <outputColumn name="tax_cents" lineageId="stage-tax" />
+            <outputColumn name="refund_cents" lineageId="stage-refund" />
+          </outputColumns></output></outputs>
+        </component>
+        <component name="Staging orders" componentClassID="Microsoft.OLEDBDestination">
+          <connections><connection connectionManagerID="commerce-db" /></connections>
+          <properties><property name="OpenRowset">[dbo].[staging_orders]</property></properties>
+          <inputs><input><externalMetadataColumns>
+            <externalMetadataColumn refId="target-id" name="order_id" />
+            <externalMetadataColumn refId="target-gross" name="gross_cents" />
+            <externalMetadataColumn refId="target-tax" name="tax_cents" />
+            <externalMetadataColumn refId="target-refund" name="refund_cents" />
+          </externalMetadataColumns><inputColumns>
+            <inputColumn cachedName="order_id" lineageId="stage-order-id" externalMetadataColumnId="target-id" />
+            <inputColumn cachedName="gross_cents" lineageId="stage-gross" externalMetadataColumnId="target-gross" />
+            <inputColumn cachedName="tax_cents" lineageId="stage-tax" externalMetadataColumnId="target-tax" />
+            <inputColumn cachedName="refund_cents" lineageId="stage-refund" externalMetadataColumnId="target-refund" />
+          </inputColumns></input></inputs>
+        </component>
+      </components></pipeline></DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:ObjectName="Load sales facts" DTS:ExecutableType="Microsoft.Pipeline" DTS:refId="Package\Load">
+      <DTS:ObjectData><pipeline><components>
+        <component name="Valid order rows" componentClassID="Microsoft.OLEDBSource">
+          <connections><connection connectionManagerID="commerce-db" /></connections>
+          <properties><property name="SqlCommand">SELECT s.order_id, s.gross_cents, s.tax_cents, s.refund_cents FROM dbo.staging_orders AS s JOIN dbo.dim_customer AS c ON s.customer_id = c.customer_id WHERE s.refund_cents IS NOT NULL</property></properties>
+          <outputs><output><outputColumns>
+            <outputColumn name="order_id" lineageId="fact-order-id" />
+            <outputColumn name="gross_cents" lineageId="fact-gross" />
+            <outputColumn name="tax_cents" lineageId="fact-tax" />
+            <outputColumn name="refund_cents" lineageId="fact-refund" />
+          </outputColumns></output></outputs>
+        </component>
+        <component name="Sales facts" componentClassID="Microsoft.OLEDBDestination">
+          <connections><connection connectionManagerID="commerce-db" /></connections>
+          <properties><property name="OpenRowset">[dbo].[fact_sales]</property></properties>
+          <inputs><input><externalMetadataColumns>
+            <externalMetadataColumn refId="fact-target-id" name="order_id" />
+            <externalMetadataColumn refId="fact-target-gross" name="gross_cents" />
+            <externalMetadataColumn refId="fact-target-tax" name="tax_cents" />
+            <externalMetadataColumn refId="fact-target-refund" name="refund_cents" />
+          </externalMetadataColumns><inputColumns>
+            <inputColumn cachedName="order_id" lineageId="fact-order-id" externalMetadataColumnId="fact-target-id" />
+            <inputColumn cachedName="gross_cents" lineageId="fact-gross" externalMetadataColumnId="fact-target-gross" />
+            <inputColumn cachedName="tax_cents" lineageId="fact-tax" externalMetadataColumnId="fact-target-tax" />
+            <inputColumn cachedName="refund_cents" lineageId="fact-refund" externalMetadataColumnId="fact-target-refund" />
+          </inputColumns></input></inputs>
+        </component>
+      </components></pipeline></DTS:ObjectData>
+    </DTS:Executable>
+  </DTS:Executables>
+  <DTS:PrecedenceConstraints>
+    <DTS:PrecedenceConstraint DTS:From="Package\Stage" DTS:To="Package\Load" />
+  </DTS:PrecedenceConstraints>
+</DTS:Executable>

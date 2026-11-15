@@ -6,20 +6,28 @@ from eai.connectors.base import Connector, FileContext
 from eai.connectors.docs import DocsConnector
 from eai.connectors.java import JavaConnector
 from eai.connectors.openapi import OpenApiConnector
+from eai.connectors.operations import OperationsConnector
 from eai.connectors.powerbi_model import PbixConnector, TmdlConnector
 from eai.connectors.powerbi_report import ReportConnector
+from eai.connectors.powerbi_workspace import WorkspaceConnector
+from eai.connectors.powershell import PowerShellConnector
+from eai.connectors.python_code import PythonConnector
 from eai.connectors.sql import SqlConnector
+from eai.connectors.sql_agent import SqlAgentConnector
 from eai.connectors.ssis import SsisConnector
 from eai.connectors.thymeleaf import ThymeleafConnector
 
 CONNECTORS: list[Connector] = [
-    JavaConnector(), SqlConnector(), DocsConnector(), TmdlConnector(), ReportConnector(), PbixConnector(),
-    SsisConnector(), OpenApiConnector(), ThymeleafConnector(),
+    JavaConnector(), SqlAgentConnector(), SqlConnector(), DocsConnector(), TmdlConnector(), ReportConnector(),
+    PbixConnector(), SsisConnector(), OpenApiConnector(), ThymeleafConnector(), PythonConnector(),
+    WorkspaceConnector(), OperationsConnector(), PowerShellConnector(),
 ]
 
 
 def connector_for(path: str) -> Connector | None:
     lower = path.lower()
+    if lower.endswith(".sql") and "sqlagent/jobs/" in lower.replace("\\", "/"):
+        return next(c for c in CONNECTORS if c.name == "sql-agent")
     for c in CONNECTORS:
         if lower.endswith(c.extensions):
             return c

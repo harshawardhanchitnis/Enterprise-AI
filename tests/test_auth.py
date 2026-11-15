@@ -196,6 +196,8 @@ def test_verified_data_answers_need_the_data_role(secured):
     assert r.status_code == 200 and r.json()["status"] == "error"  # no model in this test: nothing is run
     assert client.post("/api/data/ask", json={**body, "system": "nope"}, headers=h["ravi"]).status_code == 422
     assert client.post("/api/data/ask", json=body).status_code == 401
+    assert client.get("/api/data/quality?system=shop", headers=h["dev"]).status_code == 403
+    assert client.get("/api/data/quality?system=shop").status_code == 401
 
 
 def test_map_and_workspace_endpoints(secured):

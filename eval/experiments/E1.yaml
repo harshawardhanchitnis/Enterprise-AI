@@ -1,6 +1,6 @@
-# E1 (roadmap): does the team answer better than one agent with the same tools and models?
+# E1: compare the application baseline, single agent and agent team on the same questions.
 id: E1
-compares: the single agent (C1) against the team (C2)
-arms: [c1, c2]
+compares: the fixed retrieval baseline (C0), single agent (C1), and team (C2)
+arms: [c0, c1, c2]
 kinds: []          # all held-out cases
 runs: 3

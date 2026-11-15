@@ -21,6 +21,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from eai.agents.prompts import AgentPrompt
@@ -187,6 +188,7 @@ class DataAnswer:
     calls: list[dict] = field(default_factory=list)  # model calls: purpose, served by, cost reported
     seconds: float = 0.0
     how: str = "model"
+    metric: dict | None = None
 
     def public(self) -> dict:
         return {k: v for k, v in self.__dict__.items()}
@@ -237,14 +239,21 @@ class DataAnswerService:
         return text or ""
 
     async def ask(self, question: str, system: str | None = None, run_sql=None,
-                  candidates: list[str] | None = None) -> DataAnswer:
+                  candidates: list[str] | None = None, *, metric: str | None = None,
+                  period_start: date | None = None, period_end: date | None = None) -> DataAnswer:
         """run_sql: an async callable (sql, system) that runs one SELECT on that system's sample database and
         returns a QueryResult, raising SandboxError when refused. The agent team passes its own, so every query
         goes through its hooks (permission, budget, data role, audit); sample rows are then left out of the
         schema the model sees. candidates: the systems the question may use (its scope)."""
         from eai.llm.client import LLMUnavailable
+        from eai.operations import choose_metric, metric_context
 
         t0 = time.perf_counter()
+        curated = choose_metric(self.settings, question, system, candidates, metric)
+        if curated is not None:
+            return await self._metric_answer(question, curated, run_sql, period_start, period_end, t0)
+        if period_start is not None or period_end is not None:
+            raise ValueError("Date filters require a defined business metric.")
         system = self.pick_system(question, system, candidates)
         db = self.db(system)
         sources = set(self.settings.sandboxes()[system].sources or self.settings.systems().get(system, []))
@@ -255,7 +264,8 @@ class DataAnswerService:
             ans.text, ans.how = "No free model is configured, so the question cannot be turned into SQL.", "none"
             return self._done(ans, t0)
         messages = [{"role": "system", "content": self.sql_prompt.system()},
-                    {"role": "user", "content": f"Question: {question}\nSystem: {system}\n\nSchema:\n{linked.text}"}]
+                    {"role": "user", "content": f"Question: {question}\nSystem: {system}\n\nSchema:\n{linked.text}\n\n"
+                                              f"Versioned business definitions:\n{metric_context(self.settings, system)}"}]
         result: QueryResult | None = None
         try:
             for attempt in range(MAX_REPAIRS + 1):
@@ -290,6 +300,27 @@ class DataAnswerService:
             return self._done(ans, t0)
         ans.columns, ans.rows, ans.truncated = result.columns, result.rows, result.truncated
         await self._write(ans, question)
+        return self._done(ans, t0)
+
+    async def _metric_answer(self, question, curated, run_sql, start, end, t0) -> DataAnswer:
+        from eai.operations import metric_sql
+
+        source, system, key, definition = curated
+        self.pick_system(question, system)
+        ans = DataAnswer(question=question, system=system, status="error", text="", how="metric definition",
+                         metric={"id": key, "title": definition.title, "description": definition.description,
+                                 "unit": definition.unit, "source": source})
+        ans.sql = metric_sql(definition, start, end)
+        try:
+            result = await run_sql(ans.sql, system) if run_sql is not None else self.db(system).select(ans.sql)
+        except SandboxError as exc:
+            ans.text, ans.refused = f"The metric query was not run: {exc}", exc.code
+            ans.attempts.append({"sql": ans.sql, "ok": False, "code": exc.code})
+            return self._done(ans, t0)
+        ans.columns, ans.rows, ans.truncated = result.columns, result.rows, result.truncated
+        ans.attempts.append({"sql": ans.sql, "ok": True, "rows": len(result.rows)})
+        ans.status = "verified" if not result.truncated else "not_verified"
+        ans.text = f"{definition.title} ({definition.unit}). {definition.description}\n\n{self.plain_answer(ans)}"
         return self._done(ans, t0)
 
     async def _write(self, ans: DataAnswer, question: str) -> None:

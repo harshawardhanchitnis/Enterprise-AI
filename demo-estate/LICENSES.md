@@ -14,6 +14,29 @@ is listed here with its licence before it is indexed.
 | wwi-dw | WideWorldImportersDW data warehouse project (`wwi-dw-ssdt`): dimensions, facts, staging tables, load procedures | MIT License (same repository) | Same sparse clone |
 | wwi-etl | `DailyETLMain.dtsx`, the SSIS package that loads the warehouse from the OLTP database (`wwi-ssis`) | MIT License (same repository) | Same sparse clone |
 | wwi-bi | `WWI-SalesOrders.pbix` and `WWIDW-Sales.pbix` (`power-bi-dashboards`) | MIT License (same repository) | Same sparse clone |
+| shopizer | [Shopizer](https://github.com/shopizer-ecommerce/shopizer), a Java e-commerce application: the orders feature only (50 Java files: `OrderApi` and the other order endpoints, the order facades, services, repositories and entity classes) | Apache License 2.0 (`LICENSE.md` in the repository) | Sparse fetch by `scripts/fetch_demo_estate.py`, pinned to commit `6a4a0a65a3408ee8f62597b51d1b3aac24b77dee`; not committed |
+| dwh-sql, dwh-etl, dwh-bi, dwh-docs | [Data Warehouse and Analytics Project](https://github.com/Anikalfa/sql_data_warehouse_project): T-SQL scripts for a bronze/silver/gold warehouse, 15 SSIS packages, one Power BI report, its README and data catalog | MIT License (`LICENSE`, © 2026 Md. Anik Chowdhury) | Fetched by `scripts/fetch_demo_estate.py`, pinned to commit `24772712c7200498601fdde77ddef15b4506cd1d`, without the SSIS build copies (`obj/`, `bin/`); not committed |
+
+**Shopizer's pin.** Upstream has no tag named `3.2.7`: `3.2.7` is a branch. The pin is the commit that branch
+pointed to on 15 November 2026, and the fetch script fails if the checkout resolves to anything else.
+
+**The warehouse project's CSV files are fetched but not indexed.** The six files under `datasets/`
+(`source_crm`, `source_erp`) are byte-identical (same Git blob hashes) to the files under `01_datasets/` of
+[DataWithBaraa/sql-data-warehouse-project](https://github.com/DataWithBaraa/sql-data-warehouse-project)
+(MIT, © 2024 Baraa Khatib Salkini; commit `aabd4928`, checked on 15 November 2026). The pinned repository
+does not credit that project. Where the tutorial's data itself came from is not stated there and was not
+established. **Before a submission includes these files or their rows,** credit the DataWithBaraa project
+and its MIT licence, and confirm the origin of the data. The graph names the files (which loader reads
+which file) and never holds their content.
+
+**WideWorldImporters backups.** `WideWorldImporters-Full.bak` and `WideWorldImportersDW-Full.bak` come from
+Microsoft's release [wide-world-importers-v1.0](https://github.com/microsoft/sql-server-samples/releases/tag/wide-world-importers-v1.0)
+(MIT, same repository), downloaded and hash-checked by `python scripts/fetch_demo_estate.py --backups`.
+They are restored once in a throwaway SQL Server 2022 Developer container to build the read-only sandbox;
+neither the backups nor the sandbox are committed.
 
 The WideWorldImporters `PostDeploymentScripts` folders (sample-data loaders) are fetched but not
 indexed. Add each new source here, with its licence, before indexing it.
+
+The `commerceops` estate in `demo-estate/commerce/` is team-authored. All order records and job
+history are synthetic. The two Power BI workspaces and the fulfilment URL are fixtures.

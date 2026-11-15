@@ -1,0 +1,129 @@
+{
+  "system": "commerceops",
+  "sample_history": true,
+  "runbooks": {
+    "sales_operations": {
+      "title": "Daily commerce operations",
+      "description": "File arrival, daily checks, alert thresholds and investigation steps for a stale or incorrect sales report.",
+      "document": "runbooks/sales-freshness.md",
+      "assets": ["etl:job:commerceops/commerce warehouse load", "data:table:commerceops.dbo.landing_orders", "data:table:commerceops.dbo.staging_orders", "data:table:commerceops.dbo.dim_customer", "data:table:commerceops.dbo.fact_sales", "data:column:commerceops.dbo.landing_orders.refund_cents", "data:view:commerceops.dbo.v_daily_sales", "bi:report:CommerceSales"]
+    }
+  },
+  "glossary": {
+    "sales_terms": {
+      "title": "Sales reporting definitions",
+      "description": "Order grain, latest replay, tax-inclusive gross, refund treatment, approved customer join and freshness definitions.",
+      "document": "runbooks/sales-glossary.md",
+      "assets": ["etl:job:commerceops/commerce warehouse load", "data:table:commerceops.dbo.landing_orders", "data:table:commerceops.dbo.staging_orders", "data:table:commerceops.dbo.fact_sales", "data:view:commerceops.dbo.v_daily_sales"]
+    }
+  },
+  "observed_at": "2026-11-15T08:00:00+05:30",
+  "runs": [
+    {
+      "job": "Commerce warehouse load",
+      "finished_at": "2026-11-15T03:00:00+05:30",
+      "status": "failed",
+      "detail": "Simulated overnight failure. The validation step did not complete."
+    },
+    {
+      "job": "Commerce warehouse load",
+      "finished_at": "2026-11-13T03:00:00+05:30",
+      "status": "succeeded",
+      "detail": "Simulated last successful scheduled run."
+    }
+  ],
+  "freshness": {
+    "sales_report": {
+      "title": "Daily sales report freshness",
+      "description": "The sales report expects the warehouse job to succeed every day. Use the last successful run, including when the most recent run failed.",
+      "job": "Commerce warehouse load",
+      "max_age_hours": 24,
+      "assets": [
+        "data:view:commerceops.dbo.v_daily_sales",
+        "bi:report:CommerceSales"
+      ]
+    }
+  },
+  "checks": {
+    "missing_daily_orders": {
+      "title": "Missing orders against arrival manifest",
+      "description": "The synthetic manifest expects four distinct orders on 13 November; only three arrived. Compare distinct IDs so replays do not hide a missing row.",
+      "sql": "SELECT COALESCE(SUM(CASE WHEN observed < expected_orders THEN expected_orders - observed ELSE 0 END), 0) FROM (SELECT m.order_day, m.expected_orders, COUNT(DISTINCT l.order_id) AS observed FROM arrival_manifest m LEFT JOIN landing_orders l ON l.order_day = m.order_day GROUP BY m.order_day, m.expected_orders) AS arrivals",
+      "expected": 0,
+      "assets": ["data:table:commerceops.dbo.landing_orders", "data:table:commerceops.dbo.arrival_manifest"]
+    },
+    "duplicate_orders": {
+      "title": "Duplicate landed orders",
+      "description": "Count duplicate order IDs in the landed file. Inspect late replays before the warehouse keeps the latest version.",
+      "sql": "SELECT COUNT(*) FROM (SELECT order_id FROM landing_orders GROUP BY order_id HAVING COUNT(*) > 1) AS duplicates",
+      "expected": 0,
+      "assets": [
+        "data:table:commerceops.dbo.landing_orders"
+      ]
+    },
+    "missing_refunds": {
+      "title": "Missing refund values",
+      "description": "A missing refund value differs from an explicit zero. The warehouse excludes these rows.",
+      "sql": "SELECT COUNT(*) FROM landing_orders WHERE refund_cents IS NULL",
+      "expected": 0,
+      "assets": [
+        "data:column:commerceops.dbo.landing_orders.refund_cents"
+      ]
+    },
+    "missing_customers": {
+      "title": "Orders without a warehouse customer",
+      "description": "Left join against the approved customer dimension to find missing keys.",
+      "sql": "SELECT COUNT(*) FROM staging_orders AS s LEFT JOIN dim_customer AS c ON s.customer_id = c.customer_id WHERE c.customer_id IS NULL",
+      "expected": 0,
+      "assets": [
+        "data:table:commerceops.dbo.staging_orders",
+        "data:table:commerceops.dbo.dim_customer"
+      ]
+    },
+    "clean_fact": {
+      "title": "Duplicate warehouse facts",
+      "description": "The warehouse must have a single row per order after replay handling.",
+      "sql": "SELECT COUNT(*) FROM (SELECT order_id FROM fact_sales GROUP BY order_id HAVING COUNT(*) > 1) AS duplicates",
+      "expected": 0,
+      "assets": [
+        "data:table:commerceops.dbo.fact_sales"
+      ]
+    }
+  },
+  "metrics": {
+    "net_revenue": {
+      "period_column": "order_day",
+      "joins": ["fact_sales.customer_id = dim_customer.customer_id"],
+      "title": "Net revenue",
+      "description": "Gross order value less included tax and recorded refunds. Only the latest valid order for each ID is included. The approved reporting view joins sales to the customer dimension.",
+      "unit": "USD cents",
+      "aliases": [
+        "net revenue",
+        "what is net revenue",
+        "what is the net revenue",
+        "calculate net revenue",
+        "what is net revenue for the commerce warehouse"
+      ],
+      "sql": "SELECT COALESCE(SUM(net_revenue_cents), 0) AS net_revenue_cents FROM v_daily_sales WHERE 1 = 1 /*period*/",
+      "assets": [
+        "data:view:commerceops.dbo.v_daily_sales",
+        "data:column:commerceops.dbo.v_daily_sales.net_revenue_cents"
+      ]
+    },
+    "valid_orders": {
+      "period_column": "order_day",
+      "title": "Valid orders",
+      "description": "Count orders kept in the warehouse after duplicate, customer, and refund validation.",
+      "unit": "orders",
+      "aliases": [
+        "valid orders",
+        "how many valid orders",
+        "how many valid orders are there"
+      ],
+      "sql": "SELECT COALESCE(SUM(order_count), 0) AS valid_orders FROM v_daily_sales WHERE 1 = 1 /*period*/",
+      "assets": [
+        "data:view:commerceops.dbo.v_daily_sales"
+      ]
+    }
+  }
+}

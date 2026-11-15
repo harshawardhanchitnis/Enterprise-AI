@@ -1,0 +1,38 @@
+table 'Daily Sales'
+	lineageTag: 33a05de5-7696-5d9e-8553-cab976863112
+
+	/// Gross value less included tax and refunds, summed across the selected period.
+	measure 'Net Revenue Cents' = SUM('Daily Sales'[amount_cents])
+		formatString: #,0
+		lineageTag: 3410fe7c-2537-58ba-8c3d-5512d963e7b2
+
+	column order_day
+		dataType: string
+		sourceColumn: order_day
+		summarizeBy: none
+		lineageTag: 72d765fe-0949-592f-8700-58f1c4a8a17d
+
+	column segment
+		dataType: string
+		sourceColumn: segment
+		summarizeBy: none
+		lineageTag: c3036605-3b2c-5e02-b8b8-02d746e45802
+
+	column amount_cents
+		dataType: int64
+		formatString: 0
+		sourceColumn: amount_cents
+		summarizeBy: sum
+		lineageTag: 89048099-1e00-5f5f-bdd7-45077c38c1a2
+
+	partition 'Daily Sales' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("localhost", "CommerceOps"),
+				    Daily = Source{[Schema="dbo",Item="v_daily_sales"]}[Data],
+				    RenamedRevenue = Table.RenameColumns(Daily, {{"net_revenue_cents", "amount_cents"}})
+				in
+				    RenamedRevenue
+
+	annotation PBI_ResultType = Table

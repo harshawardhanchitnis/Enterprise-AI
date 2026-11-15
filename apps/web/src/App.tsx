@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AgentView } from "./AgentView";
 import { Answer } from "./Answer";
 import { DataView } from "./DataView";
+import { LineageView } from "./LineageView";
 import { MapView } from "./MapView";
 import { MemoryView } from "./MemoryView";
 import { SignIn } from "./SignIn";
@@ -16,6 +17,7 @@ import {
   type User,
   fetchAuthConfig,
   fetchMe,
+  fetchPassage,
   fetchStatus,
   hasSession,
   signOut,
@@ -23,8 +25,9 @@ import {
   streamChat,
 } from "./api";
 
-type Tab = "chat" | "workspaces" | "agents" | "map" | "data" | "memory";
-const TABS: [Tab, string][] = [["chat", "Ask"], ["workspaces", "Workspaces"], ["agents", "Agent team"], ["map", "Map"], ["data", "Data"]];
+type Tab = "chat" | "workspaces" | "agents" | "map" | "lineage" | "data" | "memory";
+const TABS: [Tab, string][] = [["chat", "Ask"], ["workspaces", "Workspaces"], ["agents", "Agent team"],
+  ["map", "Impact map"], ["lineage", "Estate lineage"], ["data", "Data"]];
 
 interface Message {
   role: "user" | "assistant";
@@ -54,6 +57,7 @@ const EXAMPLES = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("chat");
+  const [lineageTarget, setLineageTarget] = useState("");
   const [seed, setSeed] = useState<{ text: string; n: number } | null>(null); // a question sent from a workspace
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState(false);
@@ -90,7 +94,10 @@ export default function App() {
         </div>
         <nav className="tabs" role="tablist">
           {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => {
+              if (id === "lineage") setLineageTarget("");
+              setTab(id);
+            }}>
               {label}
             </button>
           ))}
@@ -139,11 +146,14 @@ export default function App() {
         <AgentView systems={Object.keys(status?.systems ?? {})} user={auth?.user ?? null} authRequired={!!auth?.required} />
       )}
       {tab === "map" && <MapView />}
+      {tab === "lineage" && <LineageView key={lineageTarget} initialId={lineageTarget}
+        systems={Object.keys(status?.systems ?? {})} />}
       {tab === "data" && (
         <main className="impact">
           <h1>Verified data answers</h1>
           <p className="hint">A question becomes one read-only SELECT, checked before it runs; every number in the answer is traced to its result.</p>
-          <DataView sandboxes={status?.sandboxes ?? []} examples={[
+          <DataView sandboxes={status?.sandboxes ?? []} onTrace={(id) => { setLineageTarget(id); setTab("lineage"); }} examples={[
+            "What is net revenue?",
             "How many customers does Wide World Importers have?",
             "Which salesperson took the most orders in 2015, and how many?",
             "How many pets does each owner who lives in Madison have?",
@@ -247,6 +257,7 @@ function ChatView({ defaultMode, systems, memoryOn, seed }: {
             ) : (
               <div key={i} className={`msg assistant ${selected === i ? "selected" : ""}`} onClick={() => setSelected(i)}>
                 <Answer text={m.content} onCite={(h) => { setSelected(i); setHighlight(h); }} />
+                {!m.streaming && m.citations?.cited.length ? <AnswerLineage key={i} citations={m.citations.cited} /> : null}
                 {m.streaming && <span className="cursor" aria-label="Generating" />}
                 {m.stopped && <p className="note">Stopped.</p>}
                 {m.error && <p className="note error">{m.error}</p>}
@@ -329,6 +340,34 @@ function ChatView({ defaultMode, systems, memoryOn, seed }: {
       </aside>
     </main>
   );
+}
+
+function AnswerLineage({ citations }: { citations: Citations["cited"] }) {
+  const [passage, setPassage] = useState(citations[0].passage_id);
+  const [opened, setOpened] = useState(false);
+  const [target, setTarget] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!opened) return;
+    let live = true;
+    setTarget("");
+    setMessage("");
+    fetchPassage(passage).then((p) => {
+      if (live) {
+        setTarget(p.node_id ?? "");
+        if (!p.node_id) setMessage("This source has no graph object. Choose another cited source.");
+      }
+    }).catch((error: unknown) => { if (live) setMessage(String(error)); });
+    return () => { live = false; };
+  }, [opened, passage]);
+  return <details className="answer-lineage" onToggle={(e) => setOpened(e.currentTarget.open)}>
+    <summary>Trace a cited source</summary>
+    <label>Source <select value={passage} onChange={(e) => setPassage(e.target.value)}>
+      {citations.map((c) => <option key={c.handle} value={c.passage_id}>[{c.handle}] {c.symbol}</option>)}
+    </select></label>
+    {message && <p className="hint">{message}</p>}
+    {opened && target && <LineageView key={target} initialId={target} compact />}
+  </details>;
 }
 
 function SourcesPanel({ message, highlight }: { message?: Message; highlight: string | null }) {

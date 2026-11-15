@@ -15,6 +15,9 @@ fi
 if [ ! -f data/sandbox/petclinic.db ] || [ "${EAI_REINDEX:-0}" = "1" ]; then
   eai sandbox build
 fi
+if [ ! -f data/sandbox/commerceops.db ] || [ "${EAI_REINDEX:-0}" = "1" ]; then
+  eai sandbox build --system commerceops
+fi
 # Phase 4: the WideWorldImporters sample database is built on the host (it restores Microsoft's backup in a
 # throwaway SQL Server container: `eai sandbox build --system wideworldimporters`) and copied in with
 # `docker compose cp data/sandbox/wideworldimporters.db api:/app/data/sandbox/`. Without it, the data tools

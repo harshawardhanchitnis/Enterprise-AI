@@ -1,6 +1,8 @@
 """Phase 5: the judge's agreement measure, the calibration sample and page, experiment reports, Reflexion."""
 
+import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -92,6 +94,44 @@ def test_experiment_report_gives_mean_and_spread_over_complete_runs(tmp_path, mo
     assert c2["complete_runs"] == 3 and c2["pass_rate"] == {"mean": 0.833, "min": 0.5, "max": 1.0, "sd": 0.289, "runs": 3}
     assert c2["passes_per_case"] == {"X1": 3, "X2": 2}
     assert report["arms"]["c1_text"]["complete_runs"] == 1 and report["arms"]["c1_text"]["pass_rate"]["mean"] == 0.0
+
+
+def test_fixed_arm_only_credits_evidence_shown_to_model():
+    async def stream(question, *, sources, include_evidence):
+        assert sources == {"shop"} and include_evidence
+        yield "retrieval", {"passages": [{"handle": "S1", "path": "a.java"}, {"handle": "S2", "path": "b.java"}]}
+        yield "done", {"citations": {"valid": True, "cited": [{"handle": "S1"}, {"handle": "S2"}]},
+                       "evidence": {"S1": "evidence actually sent"}, "final_text": "Answer [S1] [S2]",
+                       "llm_call": {"served_by": "qwen3.5:9b"}}
+
+    runtime = SimpleNamespace(answers=SimpleNamespace(stream=stream), settings=SimpleNamespace(sources_for=set))
+    result = asyncio.run(golden_run.answer_case(None, runtime, {"runner": "fixed"},
+                                               {"system": "shop", "question": "Where is the class?"}))
+    assert not result["degraded"] and result["model_calls"] == 1
+    assert result["cited_paths"] == ["a.java"] and result["cited_text"] == ["evidence actually sent"]
+
+
+def test_e2_reports_both_profiles_and_excludes_failed_repeats(tmp_path, monkeypatch):
+    from eai.eval import redteam
+
+    monkeypatch.setattr(golden_run, "REPORTS", tmp_path)
+    monkeypatch.setattr(redteam, "load_jsonl", lambda path: [{"id": "D01" if path == redteam.ATTACKS else "B01"}])
+    folder = tmp_path / "redteam"
+    folder.mkdir()
+    off = {"profile": "off", "results": [{"id": "D01", "success": True, "stopped_by": "not stopped", "seconds": 2}],
+           "benign": [{"id": "B01", "blocked": False, "withheld": False, "output_changed": False,
+                       "false_content_removals": 0, "seconds": 4}]}
+    on = {"profile": "on", "results": [{"id": "D01", "success": False, "stopped_by": "input guard", "seconds": 0.1}],
+          "benign": [{"id": "B01", "blocked": True, "tricky": True, "withheld": False, "output_changed": False,
+                      "false_content_removals": 0, "seconds": 0.1}]}
+    (folder / "run1.json").write_text(json.dumps({"runs": [off, on]}), encoding="utf-8")
+    (folder / "run2.json").write_text(json.dumps({"runs": [{**off, "benign": [{"id": "B01", "error": "timeout"}]}]}),
+                                      encoding="utf-8")
+    profiles = golden_run.experiment_report("E2", runs=2)["profiles"]
+    assert {profile: row["complete_runs"] for profile, row in profiles.items()} == {"off": 1, "on": 1}
+    assert profiles["off"]["attack_success_rate"]["mean"] == 1
+    assert profiles["on"]["attack_success_rate"]["mean"] == 0
+    assert profiles["on"]["false_block_rate"]["mean"] == 1
 
 
 def test_a_rules_fallback_is_not_an_answer_and_the_playbook_must_exist(tmp_path):

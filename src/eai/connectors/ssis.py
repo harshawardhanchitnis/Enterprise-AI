@@ -23,7 +23,10 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from xml.parsers import expat
 
-from eai.connectors.base import FileContext, node_id, passage_id
+import sqlglot
+
+from eai.connectors.base import FileContext, input_file, node_id, passage_id
+from eai.connectors.sql import projected_columns
 from eai.connectors.tsql import dotted, qualify, scan
 from eai.models import ConnectorResult, Edge, Node, Passage
 
@@ -106,6 +109,7 @@ class Connection:
     name: str
     database: str | None
     server: str | None
+    file: str | None = None  # a flat-file connection: the path of the file it reads or writes
 
 
 def _conn_string(cs: str) -> dict[str, str]:
@@ -126,8 +130,9 @@ def _connections_in(root: XNode) -> dict[str, Connection]:
         inner = next((c for c in cm.iter("ConnectionManager") if c is not cm and "ConnectionString" in c.attrs), None)
         cs = (inner.attrs.get("ConnectionString") if inner else prop(cm, "ConnectionString")) or ""
         kv = _conn_string(cs)
+        flat = "FLATFILE" in (prop(cm, "CreationName") or "").upper()
         conn = Connection(name=name, database=kv.get("initial catalog") or kv.get("database"),
-                          server=kv.get("data source") or kv.get("server"))
+                          server=kv.get("data source") or kv.get("server"), file=cs.strip() if flat and cs.strip() else None)
         found[name] = conn
         if dtsid := prop(cm, "DTSID"):
             found[dtsid.upper()] = conn
@@ -143,8 +148,8 @@ def _lookup(conns: dict[str, Connection], *refs: str | None) -> Connection | Non
         if not ref:
             continue
         key = ref.split(":", 1)[0].upper() if ref.startswith("{") else ref
-        if key in conns:
-            return conns[key]
+        if connection := conns.get(key) or conns.get(key.upper()):
+            return connection
         m = _BRACKET.search(ref)  # Project.ConnectionManagers[Name] or Package.ConnectionManagers[Name]
         if m and m.group(1) in conns:
             return conns[m.group(1)]
@@ -187,7 +192,10 @@ class SsisConnector:
                 conns.update(_connections_in(parse_xml(f.read_text(encoding="utf-8-sig", errors="replace"))))
         conns.update(_connections_in(pkg_el.find("ConnectionManagers") or XNode("x", {}, 0)))
 
-        pkg_name = prop(pkg_el, "ObjectName") or PurePosixPath(ctx.path).stem
+        # A package is known by its file: an Execute Package task names the file, and Visual Studio leaves the
+        # object name of many packages at its default ("Package1"), which several files then share.
+        object_name = prop(pkg_el, "ObjectName")
+        pkg_name = PurePosixPath(ctx.path).stem
         base = f"{ctx.source}/{pkg_name}"
         pkg = _Task(xml=pkg_el, ref=prop(pkg_el, "refId") or "Package", name=pkg_name,
                     etype="Microsoft.Package", nid=node_id("etl", "package", base), kind="package")
@@ -195,6 +203,8 @@ class SsisConnector:
 
         conn_text = "; ".join(sorted({f"{c.name} (database {c.database or '?'})" for c in conns.values()}))
         head = [f"SSIS PACKAGE {pkg_name}", f"File: {ctx.path}"]
+        if object_name and object_name != pkg_name:
+            head.append(f"Object name in the package: {object_name}")
         if conn_text:
             head.append(f"Connections: {conn_text}")
         variables = [prop(v, "ObjectName") for v in (pkg_el.find("Variables") or XNode("x", {}, 0)).findall("Variable")]
@@ -232,8 +242,8 @@ class SsisConnector:
                 kind = "task"
             task = _Task(xml=ex, ref=ref, name=name, etype=etype, nid=node_id("etl", kind, f"{base}/{rel}"), kind=kind)
             parent.children.append(task)
-            result.edges.append(Edge(src=parent.nid, dst=task.nid, type="contains", evidence=ctx.path))
             pid = passage_id(ctx.source, ctx.commit, ctx.path, ex.line, ex.end_line)
+            result.edges.append(Edge(src=parent.nid, dst=task.nid, type="contains", evidence=pid))
             disabled = (prop(ex, "Disabled") or "").lower() == "true"
             props = {"type": etype, "package": base.split("/", 1)[1], "disabled": disabled}
             where = " > ".join([base.split("/", 1)[1], *rel.split("/")[:-1]])
@@ -263,15 +273,20 @@ class SsisConnector:
                     task.summary = etype
             if disabled:
                 task.summary += " (disabled)"
+            if not has_passage:
+                result.passages.append(self._passage(ctx, pid, ex.line, ex.end_line, kind, f"{where} > {name}",
+                    [f"SSIS TASK {name}", f"Type: {etype}", f"Summary: {task.summary}"],
+                    "\n".join(ctx.text.splitlines()[ex.line - 1:ex.end_line]), task.nid))
             result.nodes.append(Node(id=task.nid, kind=kind, layer="etl", name=rel.replace("/", " > "), source=ctx.source,
-                                     path=ctx.path, passage_id=pid if has_passage else None, props=props))
+                                     path=ctx.path, passage_id=pid, props=props))
         pcs = parent.xml.find("PrecedenceConstraints")
         by_ref = {c.ref: c for c in parent.children}
         for pc in (pcs.findall("PrecedenceConstraint") if pcs else []):
             src, dst = by_ref.get(prop(pc, "From") or ""), by_ref.get(prop(pc, "To") or "")
             if src and dst:
                 parent.precedence.append((src.ref, dst.ref))
-                result.edges.append(Edge(src=src.nid, dst=dst.nid, type="precedes", evidence=ctx.path,
+                result.edges.append(Edge(src=src.nid, dst=dst.nid, type="precedes",
+                                         evidence=passage_id(ctx.source, ctx.commit, ctx.path, parent.xml.line, parent.xml.end_line),
                                          props={"value": prop(pc, "Value") or "success"}))
 
     @staticmethod
@@ -371,6 +386,9 @@ class SsisConnector:
         head = [f"SSIS DATA FLOW '{task.name}'", f"Package: {where}"]
         body: list[str] = []
         parts: list[str] = []
+        output_columns: dict[str, set[str]] = {}
+        mappings: list[tuple[str, str]] = []
+        transforms: list[tuple[XNode, str | None]] = []
         for comp in comps:
             cls = comp.attrs.get("componentClassID", "")
             label = comp.attrs.get("description") or cls.split(".")[-1]
@@ -386,6 +404,16 @@ class SsisConnector:
             command = (props.get("SqlCommand") or "").strip()
             rowset = (props.get("OpenRowset") or props.get("TableOrViewName") or "").strip()
             line = f"{role.capitalize()} '{cname}' ({label})"
+            if conn and conn.file:  # a flat file: the data flow reads (or writes) the file itself
+                fid, fname = input_file(conn.file)
+                etype = "writes" if role == "destination" else "reads"
+                result.nodes.append(Node(id=fid, kind="file", layer="data", name=fname, source=ctx.source,
+                                         props={"stated_path": conn.file}))
+                result.edges.append(Edge(src=task.nid, dst=fid, type=etype, evidence=pid,
+                                         props={"role": role, "component": cname, "stated_path": conn.file}))
+                body.append(f"{line}: file {conn.file}")
+                parts.append(f"{'Writes' if etype == 'writes' else 'Reads'} file: {fname} (stated path {conn.file})")
+                continue
             if conn:
                 line += f" on {conn.name} (database {conn.database or '?'})"
             if command and (role != "destination" or access == "2"):
@@ -403,6 +431,10 @@ class SsisConnector:
                 parts.append(f"{'Writes' if etype == 'writes' else 'Reads'}: {name}")
             else:
                 body.append(line)
+            if role == "source":
+                self._source_columns(comp, rowset, command, db, output_columns)
+            if role == "transform":
+                transforms.append((comp, db))
             if role == "destination":
                 ext = {c.attrs.get("refId"): c.attrs.get("name") for c in comp.iter("externalMetadataColumn")}
                 mapping = []
@@ -410,14 +442,70 @@ class SsisConnector:
                     src_col, dst_col = ic.attrs.get("cachedName"), ext.get(ic.attrs.get("externalMetadataColumnId"))
                     if src_col and dst_col:
                         mapping.append(src_col if src_col == dst_col else f"{src_col} -> {dst_col}")
+                    lineage_id = ic.attrs.get("lineageId")
+                    if rowset and lineage_id and dst_col:
+                        target = qualify(dotted(rowset), db, "tsql")
+                        mappings.append((f"{target}.{dst_col.lower()}", lineage_id))
                 if mapping:
                     body.append("Columns: " + ", ".join(mapping))
+        # Components in exported XML need not be in data-flow order. Resolve known lineage IDs
+        # to a fixed point before applying destination mappings; never invent unknown inputs.
+        for _ in range(len(transforms) + 1):
+            before = {key: set(value) for key, value in output_columns.items()}
+            for comp, database in transforms:
+                self._transform_columns(comp, database, output_columns)
+            if before == output_columns:
+                break
         head.extend(dict.fromkeys(parts))
+        for target, lineage_id in mappings:
+            sources = output_columns.get(lineage_id, set())
+            for source in sources:
+                result.edges.append(Edge(src=node_id("data", "column", target), dst=source, type="maps_to",
+                                         evidence=pid, confidence="verified" if len(sources) == 1 else "possible"))
         writes = [p for p in parts if p.startswith("Writes")]
         task.summary = "data flow" + (f"; {writes[0].lower()}" if writes else "")
         result.passages.append(self._passage(ctx, pid, task.xml.line, task.xml.end_line, "data_flow",
                                              f"{where} > {task.name}", head, "\n".join(body), task.nid))
         return True
+
+    @staticmethod
+    def _source_columns(comp: XNode, rowset: str, command: str, database: str | None, columns: dict) -> None:
+        by_name = SsisConnector._query_columns(command, database)
+        table = qualify(dotted(rowset), database, "tsql") if rowset and not command else None
+        for col in comp.iter("outputColumn"):
+            lineage_id, name = col.attrs.get("lineageId") or col.attrs.get("refId"), col.attrs.get("name")
+            if lineage_id and name:
+                sources = {node_id("data", "column", f"{table}.{name.lower()}")} if table else by_name.get(name.lower(), set())
+                columns.setdefault(lineage_id, set()).update(sources)
+
+    @staticmethod
+    def _query_columns(command: str, database: str | None) -> dict[str, set[str]]:
+        if command:
+            try:
+                query = sqlglot.parse_one(command, read="tsql")
+                return {name.casefold(): refs for name, refs in projected_columns(query, "tsql", database).items()}
+            except sqlglot.errors.SqlglotError:
+                pass
+        return {}
+
+    @staticmethod
+    def _transform_columns(comp: XNode, database: str | None, columns: dict) -> None:
+        # SSIS displays human-readable expressions but records their input IDs in the compiled expression.
+        # Component order, casts and nested expressions may be opaque, so emit only complete mappings.
+        query = next((p.text for p in comp.iter("property") if p.attrs.get("name") == "SqlCommand"), "")
+        lookup = SsisConnector._query_columns(query, database)
+        lookup_keys = {ic.attrs.get("lineageId") for ic in comp.iter("inputColumn")
+                       if any(p.attrs.get("name") == "JoinToReferenceColumn" for p in ic.iter("property"))}
+        keys = set().union(*(columns.get(key, set()) for key in lookup_keys))
+        for col in comp.iter("outputColumn"):
+            lineage_id = col.attrs.get("lineageId") or col.attrs.get("refId")
+            metadata = {p.attrs.get("name"): p.text for p in col.iter("property")}
+            lookup_ref = metadata.get("CopyFromReferenceColumn", "").strip().casefold()
+            if lineage_id and lookup_ref in lookup:
+                columns[lineage_id] = lookup[lookup_ref] | keys
+            refs = set(re.findall(r"#(\d+)", metadata.get("Expression", "")))
+            if lineage_id and refs and refs <= columns.keys() and all(columns[key] for key in refs):
+                columns[lineage_id] = set().union(*(columns[key] for key in refs))
 
     @staticmethod
     def _passage(ctx, pid, start, end, kind, symbol, head: list[str], body: str, node: str) -> Passage:

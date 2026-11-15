@@ -95,14 +95,11 @@ def _connect(password: str, database: str | None = None, wait_s: int = 0):
             time.sleep(3)
 
 
-def restore_backup_to_sqlite(backup: Path, database: Path, image: str, db_name: str, schemas: list[str],
-                             log=print, keep_container: bool = False) -> RestoreReport:
-    t0 = time.monotonic()
-    if not backup.is_file():
-        raise FileNotFoundError(f"Backup not found: {backup}")
-    log(f"Backup {backup.name}: SHA-256 {(digest := _sha256(backup))[:16]}...")
+def _start_and_restore(backup: Path, image: str, db_name: str, log) -> str:
+    """Start the throwaway SQL Server container and restore the backup in it; returns the session's password
+    (never printed; it lives only for this build). The caller removes the container."""
     _docker("rm", "-f", CONTAINER, check=False)
-    password = secrets.token_urlsafe(18) + "aA1!"  # never printed; lives only for this build
+    password = secrets.token_urlsafe(18) + "aA1!"
     env = {**os.environ, "MSSQL_SA_PASSWORD": password}
     _docker("run", "-d", "--name", CONTAINER, "--memory", "3g",
             "-e", "ACCEPT_EULA=Y", "-e", "MSSQL_PID=Developer", "-e", "MSSQL_SA_PASSWORD",
@@ -120,6 +117,102 @@ def restore_backup_to_sqlite(backup: Path, database: Path, image: str, db_name: 
         log(f"Restoring {db_name}...")
         cur.execute(f"RESTORE DATABASE [{db_name}] FROM DISK = N'{BACKUP_IN_CONTAINER}' WITH {moves}, REPLACE")
         conn.close()
+    except BaseException:
+        _docker("rm", "-f", CONTAINER, check=False)
+        raise
+    return password
+
+
+def warehouse_table_name(qualified: str) -> str:
+    """The sandbox name of a warehouse table: Fact.Sale -> Fact_Sale. The transactional tables lose their
+    schema (Sales.Orders -> Orders); warehouse tables keep theirs in the name, so the two never clash and a
+    reader can tell which database a table came from."""
+    schema, _, table = qualified.partition(".")
+    return f"{schema}_{table}".replace(" ", "_")
+
+
+def add_warehouse_tables(backup: Path, database: Path, image: str, db_name: str, tables: list[str], log=print,
+                         connect=None) -> dict:
+    """Copy the listed tables (Schema.Table) of a second backup, the data warehouse, into an existing sandbox
+    file, beside the transactional tables. Returns what was copied, also written into the sandbox's JSON.
+
+    connect: for tests, a function returning a DB-API connection to an already restored database; without it
+    the backup is restored in the throwaway SQL Server container, as for the transactional database."""
+    t0 = time.monotonic()
+    if not database.is_file():
+        raise FileNotFoundError(f"{database} does not exist: build the transactional sandbox first.")
+    digest = None
+    if connect is None:
+        if not backup.is_file():
+            raise FileNotFoundError(f"Backup not found: {backup}")
+        log(f"Backup {backup.name}: SHA-256 {(digest := _sha256(backup))[:16]}...")
+        password = _start_and_restore(backup, image, db_name, log)
+
+        def connect():
+            return _connect(password, db_name)
+    names = {t: warehouse_table_name(t) for t in tables}
+    existing = sqlite3.connect(database)
+    try:
+        taken = {r[0].lower() for r in existing.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+    finally:
+        existing.close()
+    clash = sorted(n for n in names.values() if n.lower() in taken and n.lower() not in _own_tables(database))
+    if clash:
+        raise ValueError(f"The sandbox already has tables named {clash}: warehouse tables must not replace them.")
+    tmp = database.with_suffix(".building")
+    tmp.write_bytes(database.read_bytes())  # the sandbox in use is replaced only when the copy is complete
+    counts, blanked, coverage = {}, [], {}
+    try:
+        conn = connect()
+        out = sqlite3.connect(tmp)
+        try:
+            cur = conn.cursor(as_dict=True)
+            for qualified, target in names.items():
+                sch, _, tbl = qualified.partition(".")
+                out.execute(f'DROP TABLE IF EXISTS "{target}"')
+                counts[target] = _copy_table(conn, cur, out, sch, tbl, target, blanked, log)
+                for col in [r[1] for r in out.execute(f'PRAGMA table_info("{target}")')]:
+                    if col == "Date" or col.endswith("Date Key"):
+                        lo, hi = out.execute(f'SELECT MIN("{col}"), MAX("{col}") FROM "{target}"').fetchone()
+                        coverage[f"{qualified}.{col}"] = [lo, hi]
+            out.commit()
+        finally:
+            out.close()
+            conn.close()
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        if digest is not None:
+            _docker("rm", "-f", CONTAINER, check=False)
+    tmp.replace(database)
+    meta_path = database.with_suffix(".json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    meta["warehouse"] = {"source": backup.name, "source_sha256": digest, "database": db_name,
+                         "built_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                         "tables": counts, "qualified": {q.lower(): n for q, n in names.items()},
+                         "coverage": coverage, "blanked_columns": blanked}
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return {**meta["warehouse"], "seconds": round(time.monotonic() - t0, 1)}
+
+
+def _own_tables(database: Path) -> set[str]:
+    """Warehouse tables an earlier build put into this sandbox (they may be replaced)."""
+    try:
+        meta = json.loads(database.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {n.lower() for n in (meta.get("warehouse") or {}).get("tables", {})}
+
+
+def restore_backup_to_sqlite(backup: Path, database: Path, image: str, db_name: str, schemas: list[str],
+                             log=print, keep_container: bool = False) -> RestoreReport:
+    t0 = time.monotonic()
+    if not backup.is_file():
+        raise FileNotFoundError(f"Backup not found: {backup}")
+    log(f"Backup {backup.name}: SHA-256 {(digest := _sha256(backup))[:16]}...")
+    password = _start_and_restore(backup, image, db_name, log)
+    try:
         report = _copy(password, db_name, schemas, database, log)
     finally:
         if not keep_container:
@@ -131,6 +224,50 @@ def restore_backup_to_sqlite(backup: Path, database: Path, image: str, db_name: 
     database.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     report.seconds = round(time.monotonic() - t0, 1)
     return report
+
+
+def _copy_table(conn, cur, out: sqlite3.Connection, sch: str, tbl: str, target: str, blanked: list[str], log) -> int:
+    """Copy one table into the SQLite file as `target`; returns its row count, checked against SQL Server's."""
+    # CLR types (geography, hierarchyid) share one system type with no name: fall back to the user type
+    cur.execute("""SELECT c.name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS ty
+                   FROM sys.columns c
+                   WHERE c.object_id = OBJECT_ID(%s) ORDER BY c.column_id""", (f"[{sch}].[{tbl}]",))
+    cols = cur.fetchall()
+    if not cols:
+        raise ValueError(f"{sch}.{tbl} is not a table of the restored database.")
+    select, decl = [], []
+    for c in cols:
+        name, ty = c["name"], c["ty"].lower()
+        q = f"[{name}]"
+        if ty in SPATIAL:
+            select.append(f"{q}.STAsText() AS {q}")
+        elif ty in BINARY:
+            select.append(f"NULL AS {q}")
+            blanked.append(f"{sch}.{tbl}.{name}")
+        elif ty in AS_TEXT:
+            select.append(f"CAST({q} AS nvarchar(max)) AS {q}")
+        else:
+            select.append(q)
+        affinity = "INTEGER" if ty in INT_TYPES else "REAL" if ty in REAL_TYPES else "TEXT"
+        decl.append(f'"{name}" {affinity}')
+    out.execute(f'CREATE TABLE "{target}" ({", ".join(decl)})')
+    rows = conn.cursor()
+    rows.execute(f"SELECT {', '.join(select)} FROM [{sch}].[{tbl}]")
+    insert = f'INSERT INTO "{target}" VALUES ({", ".join("?" * len(cols))})'
+    n = 0
+    while batch := rows.fetchmany(5000):
+        out.executemany(insert, [tuple(_value(v) for v in r) for r in batch])
+        n += len(batch)
+    cur.execute(f"SELECT COUNT_BIG(*) AS n FROM [{sch}].[{tbl}]")
+    expected = cur.fetchone()["n"]
+    if n != expected:
+        raise ValueError(f"{sch}.{tbl}: copied {n} rows, SQL Server has {expected}")
+    if n >= INDEX_MIN_ROWS:
+        for c in cols:
+            if c["name"].endswith(("ID", "Date", " Key")):
+                out.execute(f'CREATE INDEX "ix_{target}_{c["name"]}" ON "{target}" ("{c["name"]}")')
+    log(f"  {sch}.{tbl}: {n} rows")
+    return n
 
 
 def _copy(password: str, db_name: str, schemas: list[str], database: Path, log) -> RestoreReport:
@@ -157,44 +294,7 @@ def _copy(password: str, db_name: str, schemas: list[str], database: Path, log) 
     counts, blanked = {}, []
     try:
         for sch, tbl in tables:
-            # CLR types (geography, hierarchyid) share one system type with no name: fall back to the user type
-            cur.execute("""SELECT c.name, COALESCE(TYPE_NAME(c.system_type_id), TYPE_NAME(c.user_type_id)) AS ty
-                           FROM sys.columns c
-                           WHERE c.object_id = OBJECT_ID(%s) ORDER BY c.column_id""", (f"[{sch}].[{tbl}]",))
-            cols = cur.fetchall()
-            select, decl = [], []
-            for c in cols:
-                name, ty = c["name"], c["ty"].lower()
-                q = f"[{name}]"
-                if ty in SPATIAL:
-                    select.append(f"{q}.STAsText() AS {q}")
-                elif ty in BINARY:
-                    select.append(f"NULL AS {q}")
-                    blanked.append(f"{sch}.{tbl}.{name}")
-                elif ty in AS_TEXT:
-                    select.append(f"CAST({q} AS nvarchar(max)) AS {q}")
-                else:
-                    select.append(q)
-                affinity = "INTEGER" if ty in INT_TYPES else "REAL" if ty in REAL_TYPES else "TEXT"
-                decl.append(f'"{name}" {affinity}')
-            out.execute(f'CREATE TABLE "{tbl}" ({", ".join(decl)})')
-            rows = conn.cursor()
-            rows.execute(f"SELECT {', '.join(select)} FROM [{sch}].[{tbl}]")
-            insert = f'INSERT INTO "{tbl}" VALUES ({", ".join("?" * len(cols))})'
-            n = 0
-            while batch := rows.fetchmany(5000):
-                out.executemany(insert, [tuple(_value(v) for v in r) for r in batch])
-                n += len(batch)
-            cur.execute(f"SELECT COUNT_BIG(*) AS n FROM [{sch}].[{tbl}]")
-            expected = cur.fetchone()["n"]
-            if n != expected:
-                raise ValueError(f"{sch}.{tbl}: copied {n} rows, SQL Server has {expected}")
-            counts[tbl] = n
-            if n >= INDEX_MIN_ROWS:
-                for c in cols:
-                    if c["name"].endswith(("ID", "Date")):
-                        out.execute(f'CREATE INDEX "ix_{tbl}_{c["name"]}" ON "{tbl}" ("{c["name"]}")')
-            log(f"  {sch}.{tbl}: {n} rows")
+            counts[tbl] = _copy_table(conn, cur, out, sch, tbl, tbl, blanked, log)
         out.commit()
     finally:
         out.close()

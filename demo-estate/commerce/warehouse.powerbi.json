@@ -1,0 +1,37 @@
+{
+  "workspaces": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "name": "Commerce Operations",
+      "datasets": [
+        {
+          "id": "20000000-0000-4000-8000-000000000001",
+          "name": "Commerce Sales Model",
+          "localModel": "CommerceSales"
+        }
+      ],
+      "reports": [
+        {
+          "id": "30000000-0000-4000-8000-000000000001",
+          "name": "Commerce Sales",
+          "datasetId": "20000000-0000-4000-8000-000000000001",
+          "localReport": "CommerceSales"
+        }
+      ]
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "Finance Review",
+      "datasets": [],
+      "reports": [
+        {
+          "id": "30000000-0000-4000-8000-000000000002",
+          "name": "Revenue Review",
+          "datasetId": "20000000-0000-4000-8000-000000000001",
+          "datasetWorkspaceId": "10000000-0000-4000-8000-000000000001",
+          "localReport": "CommerceRevenueReview"
+        }
+      ]
+    }
+  ]
+}

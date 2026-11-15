@@ -77,10 +77,15 @@ def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
     return combined, report
 
 
+def source_systems(settings: Settings) -> dict[str, str]:
+    """Source name -> its system, so the graph never matches a name across systems."""
+    return {s.name: s.system or s.name for s in settings.sources}
+
+
 def rebuild_graph(settings: Settings) -> tuple[int, int, IngestReport]:
     """Parse every source and rebuild only the dependency graph (no passages saved, nothing embedded)."""
     raw, report = collect(settings)
-    nodes, edges = build_graph(raw.nodes, raw.edges, raw.facts)
+    nodes, edges = build_graph(raw.nodes, raw.edges, raw.facts, source_systems(settings))
     GraphStore(settings.graph_db_url).replace_all(nodes, edges)
     return len(nodes), len(edges), report
 
@@ -90,7 +95,7 @@ def run_ingest(settings: Settings, embedder: Embedder | None = None, vector_loca
 
     t0 = time.perf_counter()
     raw, report = collect(settings)
-    nodes, edges = build_graph(raw.nodes, raw.edges, raw.facts)
+    nodes, edges = build_graph(raw.nodes, raw.edges, raw.facts, source_systems(settings))
     GraphStore(settings.graph_db_url).replace_all(nodes, edges)
 
     store = PassageStore(raw.passages)

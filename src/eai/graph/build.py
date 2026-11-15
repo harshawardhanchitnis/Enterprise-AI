@@ -24,17 +24,29 @@ KEEP_EXTERNAL = {"extends", "implements", "manages"}
 SINGULAR_TO_MANY = {"OneToMany", "ManyToMany"}
 
 
-def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tuple[list[Node], list[Edge]]:
+def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict],
+                systems: dict[str, str] | None = None) -> tuple[list[Node], list[Edge]]:
+    """systems: source name -> the system it belongs to. With it, a name is matched only inside the system
+    of the node that refers to it: Shopizer's ORDERS entity is not WideWorldImporters' Sales.Orders table."""
     by_id: dict[str, Node] = {}
     for n in nodes:
-        if n.id not in by_id:
+        if n.id not in by_id or (by_id[n.id].props.get("external") and not n.props.get("external")):
             by_id[n.id] = n
+
+    def system_of(nid: str | None) -> str | None:
+        n = by_id.get(nid) if nid else None
+        return systems.get(n.source) if systems and n is not None else None
+
+    def in_scope(cands: list[str], src: str | None) -> list[str]:
+        want = system_of(src)
+        return cands if want is None else [c for c in cands if system_of(c) in (want, None)]
 
     classes_by_simple: dict[str, list[str]] = defaultdict(list)
     # name suffixes ("city", "dimension.city", "dw.dimension.city") -> table/view or routine ids
     relations_by_suffix: dict[str, list[str]] = defaultdict(list)
     routines_by_suffix: dict[str, list[str]] = defaultdict(list)
     bi_measures: dict[tuple[str, str], list[str]] = defaultdict(list)  # (model, measure name) -> ids
+    packages: dict[str, list[str]] = defaultdict(list)
     for n in by_id.values():
         if n.layer == "code" and n.kind in ("class", "interface", "enum", "record"):
             classes_by_simple[n.name].append(n.id)
@@ -45,6 +57,8 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
                 index[".".join(parts[i:])].append(n.id)
         if n.layer == "bi" and n.kind == "measure":
             bi_measures[(n.props.get("model"), n.props.get("measure"))].append(n.id)
+        if n.layer == "etl" and n.kind == "package":
+            packages[n.name.casefold()].append(n.id)
 
     def resolve_bi_ref(rest: str) -> str | None:
         """model/Table|Name -> the measure or column it names; a bare [Name] is a measure anywhere in the model."""
@@ -58,35 +72,50 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
         cands = bi_measures.get((model, name), [])
         return cands[0] if len(cands) == 1 else None
 
-    def resolve_class(qualified: str) -> str | None:
+    def resolve_class(qualified: str, src: str | None = None) -> str | None:
         cid = node_id("code", "class", qualified)
         if cid in by_id:
             return cid
-        cands = classes_by_simple.get(qualified.rsplit(".", 1)[-1], [])
+        cands = in_scope(classes_by_simple.get(qualified.rsplit(".", 1)[-1], []), src)
         return cands[0] if len(cands) == 1 else None
 
-    def _resolve_data(name: str, kinds: tuple[str, ...], index: dict[str, list[str]]) -> str | None:
+    def _resolve_data(name: str, kinds: tuple[str, ...], index: dict[str, list[str]],
+                      src: str | None = None) -> str | None:
         """Exact name; else the one object whose qualified name ends with it (schema.name matches
-        db.schema.name); a qualified name that matches nothing is not guessed further."""
+        db.schema.name); a qualified name that matches nothing is not guessed further. src: the node that
+        refers to the name; only objects of its system are candidates."""
         for kind in kinds:
             rid = node_id("data", kind, name)
-            if rid in by_id:
+            if rid in by_id and in_scope([rid], src):
                 return rid
-        cands = index.get(name, [])
+        cands = in_scope(index.get(name, []), src)
         if not cands and name.count(".") == 2:  # db.schema.name from another database's point of view
-            cands = index.get(name.split(".", 1)[1], [])
+            cands = in_scope(index.get(name.split(".", 1)[1], []), src)
+            if len(cands) == 1 and by_id[cands[0]].name.count(".") == 2:
+                # the one schema.name there is, but defined under another database name (a report or a
+                # package that connects to DataWarehouse_Dev, scripts that create DataWarehouse): a guess
+                other_database[name] = name.split(".", 1)[0]
         if not cands and name.startswith("public."):  # PostgreSQL's default schema, as Power Query names it
             for kind in kinds:
                 rid = node_id("data", kind, name.removeprefix("public."))
-                if rid in by_id:
+                if rid in by_id and in_scope([rid], src):
                     return rid
         return cands[0] if len(cands) == 1 else None
 
-    def resolve_relation(name: str) -> str | None:
-        return _resolve_data(name, ("table", "view"), relations_by_suffix)
+    other_database: dict[str, str] = {}  # a referenced db.schema.name -> the database it named, when no such database is defined
 
-    def resolve_routine(name: str) -> str | None:
-        return _resolve_data(name, ("procedure", "function"), routines_by_suffix)
+    def guessed(e: Edge, name: str) -> tuple[Edge, str | None]:
+        """The edge and its confidence: possible, with the database it named, when the object was matched
+        under another database name."""
+        if name not in other_database:
+            return e, None
+        return e.model_copy(update={"props": {**(e.props or {}), "named_database": other_database[name]}}), "possible"
+
+    def resolve_relation(name: str, src: str | None = None) -> str | None:
+        return _resolve_data(name, ("table", "view"), relations_by_suffix, src)
+
+    def resolve_routine(name: str, src: str | None = None) -> str | None:
+        return _resolve_data(name, ("procedure", "function"), routines_by_suffix, src)
 
     resolved: dict[tuple[str, str, str], Edge] = {}
 
@@ -109,7 +138,7 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
             rest.append(e)
             continue
         qualified = e.dst.split(":", 2)[2]
-        target = resolve_class(qualified)
+        target = resolve_class(qualified, e.src)
         if target is None:
             target = node_id("code", "external", qualified)
             if target not in by_id:
@@ -138,6 +167,23 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
     def find_method(class_id: str, name: str) -> str | None:
         return find_member(class_id, name, "method")
 
+    # Overloads: the first method of a name has the plain ID, each later one its own (see the Java connector).
+    overloads: dict[str, list[str]] = defaultdict(list)
+    for n in by_id.values():
+        if n.kind == "method" and n.props.get("overload_of"):
+            overloads[n.props["overload_of"]].append(n.id)
+
+    def pick_overloads(method: str, argc: int | None) -> list[tuple[str, bool]]:
+        """The overloads a call with argc arguments may reach, each with whether it is certain: the one
+        overload with that many parameters is; otherwise every candidate is only possible."""
+        alts = [method, *overloads.get(method, [])]
+        if len(alts) == 1:
+            return [(method, True)]
+        fit = [m for m in alts if argc is not None and by_id[m].props.get("params") == argc]
+        if len(fit) == 1:
+            return [(fit[0], True)]
+        return [(m, False) for m in (fit or alts)]
+
     def find_property(class_id: str, prop: str) -> str | None:
         """A JavaBeans property: its field, else its getter (getX, isX)."""
         cap = prop[:1].upper() + prop[1:]
@@ -146,29 +192,38 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
 
     # Pass 2: everything else.
     for e in rest:
-        if e.dst in by_id:
+        if e.dst.startswith("etl:package_ref:"):
+            candidates = packages[e.dst.split(":", 2)[2]]
+            owner = by_id.get(e.src)
+            matching_source = [nid for nid in candidates if owner and by_id[nid].source == owner.source]
+            candidates = matching_source or candidates
+            if len(candidates) == 1:
+                keep(e, candidates[0])
+            continue
+        if e.dst in by_id and not (e.type == "calls" and e.dst in overloads):  # an overloaded name: pick below
             keep(e, e.dst)
             continue
         _, kind, rest_id = e.dst.split(":", 2)
         if kind == "class":
-            target = resolve_class(rest_id)
+            target = resolve_class(rest_id, e.src)
             if target:
                 keep(e, target)
         elif kind == "method":
             type_q, _, mname = rest_id.rpartition(".")
-            cls = resolve_class(type_q)
+            cls = resolve_class(type_q, e.src)
             if cls:
                 method = find_method(cls, mname)
                 if method:
                     declared = node_id("code", "class", method.split(":", 2)[2].rpartition(".")[0])
                     if declared != cls:  # an inherited method: keep the class it was called on
                         e = e.model_copy(update={"props": {**(e.props or {}), "receiver": cls}})
-                    keep(e, method)
+                    for target, certain in pick_overloads(method, (e.props or {}).get("args")):
+                        keep(e, target, None if certain else "possible")
                 else:  # inherited from a library type (for example Spring Data's findById)
                     keep(e, cls, "possible")
         elif kind == "field" and e.dst.startswith("code:"):  # a property named by a template (Owner.lastName)
             type_q, _, prop = rest_id.rpartition(".")
-            cls = resolve_class(type_q)
+            cls = resolve_class(type_q, e.src)
             target = find_property(cls, prop) if cls else None
             if target:
                 declared = node_id("code", "class", target.split(":", 2)[2].rpartition(".")[0])
@@ -176,26 +231,30 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict]) -> tupl
                     e = e.model_copy(update={"props": {**(e.props or {}), "receiver": cls}})
                 keep(e, target)
         elif kind in ("table", "view"):
-            target = resolve_relation(rest_id)
+            target = resolve_relation(rest_id, e.src)
             if target:
-                keep(e, target)
+                edge, conf = guessed(e, rest_id)
+                keep(edge, target, conf)
         elif kind in ("procedure", "function") and e.dst.startswith("data:"):
-            target = resolve_routine(rest_id)
+            target = resolve_routine(rest_id, e.src)
             if target:
-                keep(e, target)
+                edge, conf = guessed(e, rest_id)
+                keep(edge, target, conf)
         elif kind == "column" and e.dst.startswith("data:"):
             table, _, col = rest_id.rpartition(".")
-            rel = resolve_relation(table)
+            rel = resolve_relation(table, e.src)
             if rel:
                 cid = node_id("data", "column", f"{by_id[rel].name}.{col}")
                 if cid in by_id:
-                    keep(e, cid)
+                    edge, conf = guessed(e, table)
+                    keep(edge, cid, conf)
         elif kind == "ref":
             target = resolve_bi_ref(rest_id)
             if target:
                 keep(e, target)
         # unresolved fields or methods on library types carry no project knowledge: dropped
 
+    _link_implementations(by_id, supertypes, overloads, keep)
     _link_jpa(facts, by_id, resolve_relation, keep)
     _link_derived_queries(by_id, resolved, find_property, keep)
     _link_serialized(by_id, resolved, supertypes, keep)
@@ -281,6 +340,44 @@ def _link_derived_queries(by_id, resolved, find_property, keep) -> None:
                      target, "verified")
 
 
+def _link_implementations(by_id, supertypes, overloads, keep) -> None:
+    """An interface method is carried out by the method of the same name and parameter count in each class
+    that implements the interface (directly or through a supertype): a call on OrderService.listByStore
+    runs OrderServiceImpl.listByStore. Interfaces only; overriding a class's method is not linked here."""
+    def own_methods(class_id: str) -> dict[tuple[str, int | None], list[str]]:
+        prefix = "code:method:" + class_id.split(":", 2)[2] + "."
+        out: dict[tuple[str, int | None], list[str]] = defaultdict(list)
+        for mid, n in by_id.items():
+            if n.kind == "method" and mid.startswith(prefix) and "." not in mid[len(prefix):]:
+                out[(mid[len(prefix):].split("~")[0], n.props.get("params"))].append(mid)
+        return out
+
+    def interfaces_of(class_id: str, seen: set[str]) -> list[str]:
+        found = []
+        for sup in supertypes.get(class_id, []):
+            if sup in seen or sup not in by_id:
+                continue
+            seen.add(sup)
+            if by_id[sup].kind == "interface":
+                found.append(sup)
+            found += interfaces_of(sup, seen)
+        return found
+
+    cache: dict[str, dict] = {}
+    for class_id, node in list(by_id.items()):
+        if node.kind != "class" or not supertypes.get(class_id):
+            continue
+        mine = own_methods(class_id)
+        for iface in interfaces_of(class_id, set()):
+            theirs = cache.setdefault(iface, own_methods(iface))
+            for key, declared in theirs.items():
+                impls = mine.get(key, [])
+                for d in declared:
+                    for m in impls:
+                        keep(Edge(src=d, dst=m, type="implemented_by", evidence=by_id[m].passage_id),
+                             m, "verified" if len(declared) == 1 and len(impls) == 1 else "possible")
+
+
 def _link_jpa(facts, by_id, resolve_relation, keep) -> None:
     jpa = {f["class"]: f for f in facts if f.get("type") == "jpa_class"}
 
@@ -288,7 +385,7 @@ def _link_jpa(facts, by_id, resolve_relation, keep) -> None:
         f = jpa.get(cls)
         if not f or not f["entity"]:
             return None
-        return resolve_relation((f["table"] or snake_case(f["name"])).lower())
+        return resolve_relation((f["table"] or snake_case(f["name"])).lower(), node_id("code", "class", cls))
 
     for cls, fact in jpa.items():
         if not fact["entity"]:

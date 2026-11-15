@@ -1,6 +1,5 @@
-# E2 (defined in docs/phase5-plan.md): what hybrid retrieval with the reranker adds over BM25, in the team.
+# E2: use `eai redteam --profiles off,on` against the isolated fixture estate.
 id: E2
-compares: the team with BM25 alone against the team with hybrid retrieval and the reranker
-arms: [c2_bm25, c2]
-kinds: [code, bi]  # the questions answered from retrieved passages
+compares: defenses off and on using the same red-team and benign questions
+profiles: ['off', 'on']
 runs: 3

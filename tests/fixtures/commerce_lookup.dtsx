@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts" DTS:ExecutableType="Microsoft.Package" DTS:ObjectName="LookupNet" DTS:refId="Package">
+  <DTS:ConnectionManagers><DTS:ConnectionManager DTS:ObjectName="Commerce DB" DTS:DTSID="commerce-db">
+    <DTS:ObjectData><DTS:ConnectionManager DTS:ConnectionString="Data Source=localhost;Initial Catalog=CommerceOps;Integrated Security=SSPI;" /></DTS:ObjectData>
+  </DTS:ConnectionManager></DTS:ConnectionManagers>
+  <DTS:Executables><DTS:Executable DTS:ObjectName="Transform" DTS:ExecutableType="Microsoft.Pipeline" DTS:refId="Package\Transform">
+    <DTS:ObjectData><pipeline><components>
+      <component name="Orders" componentClassID="Microsoft.OLEDBSource">
+        <connections><connection connectionManagerID="commerce-db" /></connections>
+        <properties><property name="OpenRowset">dbo.staging_orders</property></properties>
+        <outputs><output><outputColumns><outputColumn name="customer_id" lineageId="10" />
+          <outputColumn name="gross_cents" lineageId="11" /><outputColumn name="tax_cents" lineageId="12" />
+          <outputColumn name="refund_cents" lineageId="13" /></outputColumns></output></outputs>
+      </component>
+      <!-- Intentionally before its input producer: exported XML ordering is not execution ordering. -->
+      <component name="Copy derived" componentClassID="Microsoft.DerivedColumn">
+        <outputs><output><outputColumns><outputColumn name="review_net" lineageId="31"><properties>
+          <property name="Expression">#30</property></properties></outputColumn></outputColumns></output></outputs>
+      </component>
+      <component name="Customer lookup" componentClassID="Microsoft.Lookup">
+        <connections><connection connectionManagerID="commerce-db" /></connections>
+        <properties><property name="SqlCommand">SELECT customer_id, segment FROM dbo.dim_customer</property></properties>
+        <inputs><input><inputColumns><inputColumn lineageId="10"><properties>
+          <property name="JoinToReferenceColumn">customer_id</property></properties></inputColumn></inputColumns></input></inputs>
+        <outputs><output><outputColumns><outputColumn name="segment" lineageId="20"><properties>
+          <property name="CopyFromReferenceColumn">segment</property></properties></outputColumn></outputColumns></output></outputs>
+      </component>
+      <component name="Net calculation" componentClassID="Microsoft.DerivedColumn">
+        <outputs><output><outputColumns><outputColumn name="net_cents" lineageId="30"><properties>
+          <property name="Expression">#11 - #12 - #13</property></properties></outputColumn>
+          <outputColumn name="unknown_cents" lineageId="99"><properties><property name="Expression">#999</property></properties></outputColumn>
+        </outputColumns></output></outputs>
+      </component>
+      <component name="Review destination" componentClassID="Microsoft.OLEDBDestination">
+        <connections><connection connectionManagerID="commerce-db" /></connections>
+        <properties><property name="OpenRowset">dbo.review_sales</property></properties>
+        <inputs><input><externalMetadataColumns>
+          <externalMetadataColumn refId="net" name="net_cents" /><externalMetadataColumn refId="segment" name="segment" />
+          <externalMetadataColumn refId="unknown" name="unknown_cents" />
+        </externalMetadataColumns><inputColumns>
+          <inputColumn cachedName="review_net" lineageId="31" externalMetadataColumnId="net" />
+          <inputColumn cachedName="segment" lineageId="20" externalMetadataColumnId="segment" />
+          <inputColumn cachedName="unknown_cents" lineageId="99" externalMetadataColumnId="unknown" />
+        </inputColumns></input></inputs>
+      </component>
+    </components></pipeline></DTS:ObjectData>
+  </DTS:Executable></DTS:Executables>
+</DTS:Executable>

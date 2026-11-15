@@ -49,7 +49,8 @@ import asyncio
 import json
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -94,6 +95,9 @@ class AgentRequest(BaseModel):
 class DataQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     system: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    metric: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    period_start: date | None = None
+    period_end: date | None = None
 
 
 class Decision(BaseModel):
@@ -343,10 +347,30 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
         svc = DataAnswerService(rt().settings, rt().answers.llm, rt().graph)
         try:
-            ans = await svc.ask(req.question, req.system)
+            ans = await svc.ask(req.question, req.system, metric=req.metric,
+                                period_start=req.period_start, period_end=req.period_end)
         except KeyError as exc:
             raise HTTPException(422, str(exc.args[0])) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         return ans.public()
+
+    @app.get("/api/data/metrics", dependencies=signed_in)
+    def data_metrics(system: str | None = Query(None, pattern=r"^[A-Za-z0-9_-]{1,64}$")):
+        from eai.operations import definition_list
+
+        return {"metrics": definition_list(rt().settings, system)}
+
+    @app.get("/api/data/quality")
+    def data_quality(user: CurrentUser, system: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,64}$")):
+        from eai.operations import quality_report
+
+        if user is not None and not user.has("data"):
+            raise HTTPException(403, "Running quality checks needs the data role.")
+        try:
+            return quality_report(rt().settings, system, graph=rt().graph)
+        except KeyError as exc:
+            raise HTTPException(422, str(exc.args[0])) from exc
 
     def screen(*texts: str | None) -> None:
         """Memory poisoning: text that would later reach a prompt passes the input guard first."""
@@ -450,6 +474,33 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
         return neighbourhood(rt().graph, id, depth, [x for x in (layers or "").split(",") if x] or None, limit)
+
+    @app.get("/api/graph/estate", dependencies=signed_in)
+    def graph_estate(system: str | None = Query(None, pattern=r"^[A-Za-z0-9_-]{1,64}$"),
+                     kind: str | None = Query(None, pattern=r"^[a-z_]{1,40}$"), limit: int = Query(160, ge=1, le=250),
+                     group_by: Literal["system", "workspace"] = "system",
+                     workspace: str | None = Query(None, min_length=1, max_length=512)):
+        from eai.workspaces import estate_overview
+
+        systems = rt().settings.systems()
+        if system is not None and system not in systems:
+            raise HTTPException(404, f"Unknown system {system}.")
+        if workspace is not None and (node := rt().graph.node(workspace)) is None:
+            raise HTTPException(404, "Unknown workspace.")
+        if workspace is not None and node["kind"] != "workspace":
+            raise HTTPException(422, "The workspace filter must identify a workspace.")
+        return estate_overview(rt().graph, set(systems[system]) if system else None, kind, limit,
+                               group_by, workspace, systems)
+
+    @app.get("/api/graph/trace", dependencies=signed_in)
+    def graph_trace(id: str = Query(..., min_length=1, max_length=512),
+                    direction: Literal["upstream", "downstream"] = "upstream",
+                    depth: int = Query(14, ge=1, le=20), limit: int = Query(120, ge=5, le=200)):
+        from eai.workspaces import operational_trace
+
+        if id not in rt().graph.graph:
+            raise HTTPException(404, "node not found")
+        return operational_trace(rt().graph, id, direction, depth, limit)
 
     # ------------------------------------------------------------------ audience workspaces (Phase 4)
     @app.get("/api/workspace/spring-map", dependencies=signed_in)

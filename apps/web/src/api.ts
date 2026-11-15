@@ -509,18 +509,43 @@ export interface MapNode {
   name: string;
   path: string | null;
   source: string | null;
+  passage_id?: string | null;
+  evidence_id?: string | null;
+  evidence_kind?: "definition" | "reference";
 }
 export interface MapEdge {
   src: string;
   dst: string;
   type: string;
   confidence: string;
+  evidence?: string | null;
 }
 export interface Neighbourhood {
   center: MapNode | null;
   nodes: MapNode[];
   edges: MapEdge[];
   truncated: boolean;
+}
+export interface EstateMap extends Neighbourhood {
+  total: number;
+  groups: Record<string, Record<string, number>>;
+  group_by: "system" | "workspace";
+  group_labels: Record<string, string>;
+  group_nodes: Record<string, string[]>;
+  workspaces: { id: string; name: string }[];
+}
+export const fetchEstateMap = (system: string, kind: string, groupBy = "system", workspace = "") =>
+  getJson<EstateMap>(addQuery("/api/graph/estate", { system, kind, group_by: groupBy, workspace }));
+export const fetchTrace = (id: string, direction: "upstream" | "downstream") =>
+  getJson<Neighbourhood>(addQuery("/api/graph/trace", { id, direction }));
+export const fetchPassage = (id: string) =>
+  getJson<{ id: string; node_id: string | null; source: string; path: string; start_line: number; end_line: number; text: string }>(
+    addQuery("/api/passage", { id }),
+  );
+
+function addQuery(path: string, entries: Record<string, string>) {
+  const params = new URLSearchParams(Object.entries(entries).filter(([, value]) => value));
+  return params.size ? path + "?" + params.toString() : path;
 }
 export const fetchNeighbourhood = (id: string, depth = 1, layers?: string[]) =>
   getJson<Neighbourhood>(
@@ -548,9 +573,42 @@ export interface DataAnswer {
   calls: { purpose: string; ms: number; served_by: string | null; cost_reported: number | null }[];
   seconds: number;
   how: string;
+  metric?: { id: string; title: string; unit: string; description: string; source: string } | null;
 }
-export const askData = (question: string, system?: string) =>
-  postJson<DataAnswer>("/api/data/ask", { question, system: system || undefined });
+export const askData = (question: string, system?: string, metric?: string, start?: string, end?: string) =>
+  postJson<DataAnswer>("/api/data/ask", { question, system: system || undefined, metric: metric || undefined,
+    period_start: start || undefined, period_end: end || undefined });
+
+export interface BusinessMetric {
+  id: string;
+  system: string;
+  title: string;
+  description: string;
+  unit: string;
+}
+export interface ReportImpact {
+  reports: MapNode[];
+  truncated: boolean;
+  unresolved_assets: string[];
+  available: boolean;
+}
+export interface OperationalNote {
+  id: string; kind: string; title: string; description: string; document: string; assets: string[];
+}
+export interface QualityReport {
+  system: string;
+  checked_at: string;
+  knowledge: OperationalNote[];
+  checks: { id: string; title: string; description: string; expected: number; actual?: number;
+    status: "passed" | "failed" | "error"; error?: string; source: string; assets: string[];
+    checked_at: string; impact: ReportImpact; knowledge: OperationalNote[] }[];
+  freshness: { id: string; title: string; job: string; status: "fresh" | "stale" | "unknown"; as_of: string;
+    last_success: string | null; age_hours: number | null; max_age_hours: number; sample: boolean; assets: string[];
+    checked_at: string; impact: ReportImpact; knowledge: OperationalNote[] }[];
+  runs: { job: string; status: "succeeded" | "failed" | "cancelled"; finished_at: string; detail: string; sample: boolean }[];
+}
+export const fetchMetrics = () => getJson<{ metrics: BusinessMetric[] }>("/api/data/metrics");
+export const fetchQuality = (system: string) => getJson<QualityReport>(addQuery("/api/data/quality", { system }));
 
 export interface SpringRow {
   endpoint: string;

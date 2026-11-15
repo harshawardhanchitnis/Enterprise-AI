@@ -31,8 +31,9 @@ def _graph_lookup(ctx: AgentContext, name: str) -> dict | None:
 def _in_sandbox(tables: dict[str, set[str]], node: dict) -> bool:
     parts = (node.get("name") or "").lower().split(".")
     if node.get("kind") == "column" and len(parts) >= 2:
-        return parts[-1] in tables.get(parts[-2], set())
-    return parts[-1] in tables
+        prefixed = "_".join(parts[-3:-1]).replace(" ", "_")  # a warehouse table: fact.sale is fact_sale
+        return parts[-1] in (tables.get(parts[-2], set()) | tables.get(prefixed, set()))
+    return parts[-1] in tables or "_".join(parts[-2:]).replace(" ", "_") in tables
 
 
 def find_contradictions(ctx: AgentContext, state: dict, finding: dict) -> list[dict]:

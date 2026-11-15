@@ -51,6 +51,13 @@ class Walk(BaseModel):
     truncated: bool
 
 
+class Trace(BaseModel):
+    center: NodeRef
+    nodes: list[NodeRef]
+    edges: list[EdgeRef]
+    truncated: bool
+
+
 def _ref(nid: str, data: dict) -> NodeRef:
     return NodeRef(id=nid, kind=data.get("kind"), layer=data.get("layer"), name=data.get("name"),
                    path=data.get("path"), passage_id=data.get("passage_id"))
@@ -120,5 +127,18 @@ def build(graph: GraphStore, system_of_source: dict[str, str] | None = None) -> 
                      depth: Annotated[int, Field(ge=1, le=12)] = 8) -> Walk:
         """What this node depends on, directly or upstream."""
         return walk(id, depth, "dependencies")
+
+    @mcp.tool(annotations=READ_ONLY)
+    def trace_lineage(id: Annotated[str, Field(min_length=1, max_length=600)],
+                      direction: Literal["upstream", "downstream"] = "upstream",
+                      limit: Annotated[int, Field(ge=5, le=80)] = 25) -> Trace:
+        """Trace inputs, producers, schedules and shared report models, or downstream reports. This
+        operational lineage may include affected rows. Use impact for the narrower schema-break question."""
+        from eai.workspaces import operational_trace
+
+        need(id)
+        traced = operational_trace(graph, id, direction, limit=limit)
+        return Trace(center=NodeRef(**traced["center"]), nodes=[NodeRef(**n) for n in traced["nodes"]],
+                     edges=[EdgeRef(**e) for e in traced["edges"]], truncated=traced["truncated"])
 
     return mcp

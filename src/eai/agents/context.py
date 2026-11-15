@@ -64,6 +64,7 @@ class AgentContext:
     control: object | None = None  # eai.control.ControlStore: action requests and approvals
     guard: object | None = None  # eai.guard.Guard: input, content and output checks
     data_answers: object | None = None  # eai.data_answers.DataAnswerService: the Data & BI Analyst's data steps
+    use_knowledge_graph: bool = True
 
     @property
     def cfg(self):
@@ -104,6 +105,13 @@ class AgentContext:
         source = data.get("source")
         system = self.system_of(node_id)
         for name, cfg in self.settings.sandboxes(built_only=True).items():
+            if name in self.sandbox_catalogs and cfg.warehouse and source in cfg.warehouse["sources"]:
+                # a warehouse object: held only if its table was copied (under its schema-prefixed name)
+                parts = (data.get("name") or "").lower().split(".")
+                obj = ".".join(parts[-3:-1] if data.get("kind") == "column" else parts[-2:])
+                if obj in self._restored_warehouse(name):
+                    return name
+                continue
             if name not in self.sandbox_catalogs or not (source in cfg.sources if cfg.sources else name == system):
                 continue
             if cfg.schemas:  # restored copy: only its schemas, minus what it left out on purpose
@@ -114,6 +122,18 @@ class AgentContext:
                     continue
             return name
         return None
+
+    def _restored_warehouse(self, system: str) -> dict[str, str]:
+        """A sandbox's copied warehouse tables: "schema.table" (lower case) -> its name in the sandbox."""
+        cache = self.__dict__.setdefault("_warehouse_meta", {})
+        if system not in cache:
+            cfg = self.settings.sandboxes()[system]
+            try:
+                meta = json.loads(cfg.database.with_suffix(".json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                meta = {}
+            cache[system] = {k.lower(): v for k, v in ((meta.get("warehouse") or {}).get("qualified") or {}).items()}
+        return cache[system]
 
     def _restored(self, system: str) -> tuple[set[str], set[str]]:
         """A restored sandbox's copied schemas and the objects it left out (from the JSON written beside it)."""

@@ -318,6 +318,40 @@ def m_column_lineage(m: str) -> tuple[dict[str, list[tuple[str, str]]], list[tup
     return {}, []
 
 
+_M_IDENTIFIER = r'(?:[A-Za-z_]\w*|#"(?:[^"]|"")+")'
+_M_NAME = r'"((?:[^"]|"")*)"'
+_RENAME_PAIRS = re.compile(r"\{\s*" + _M_NAME + r"\s*,\s*" + _M_NAME + r"\s*\}")
+_M_RENAME = re.compile(
+    rf"(?m)^\s*({_M_IDENTIFIER})\s*=\s*Table\.RenameColumns\s*\(\s*({_M_IDENTIFIER})\s*,\s*"
+    r"\{((?:\s*\{[^{}]*\}\s*,?)+)\}\s*\)",
+)
+
+
+def m_renames(m: str) -> list[tuple[str, dict[str, str]]]:
+    """Final chain of static rename steps, from final output backwards to the source."""
+    result = re.search(rf"(?ims)\bin\s+({_M_IDENTIFIER})\s*$", m)
+    if not result:
+        return []
+    found = {}
+    for match in _M_RENAME.finditer(m):
+        pairs = {m_unescape(after).lower(): m_unescape(before).lower()
+                 for before, after in _RENAME_PAIRS.findall(match[3])}
+        if pairs and not _RENAME_PAIRS.sub("", match[3]).strip(", \t\r\n"):
+            found[match[1]] = (match[2], pairs)
+    chain, seen = [], set()
+    current = result[1]
+    while current in found and current not in seen:
+        seen.add(current)
+        parent, pairs = found[current]
+        chain.append((current.removeprefix('#"').removesuffix('"'), pairs))
+        current = parent
+    if current in seen:
+        return []
+    # Finish on a navigation or native source, not the result of an unparsed transformation.
+    base = re.search(rf"(?m)^\s*{re.escape(current)}\s*=\s*(.*)", m)
+    return chain if base and (_NAV.search(base[1]) or _SQL_SERVER_DB.search(base[1])) else []
+
+
 # A .pbix is a zip from outside the team: refuse parts that would decompress to more than this
 # (a "zip bomb"), before pbixray or this module reads them.
 MAX_PART_BYTES = 512 * 1024 * 1024
@@ -402,6 +436,7 @@ class BiRelationship:
     to_table: str
     to_column: str
     active: bool = True
+    span: tuple[int, int] | None = None
 
 
 def bi_id(kind: str, model: str, table: str, name: str | None = None) -> str:
@@ -429,6 +464,7 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
         t_pid = pid(t.span, f"table={t.name}")
         sources = m_sources(t.m_expression)
         outputs, used = m_column_lineage(t.m_expression) if len(sources) > 1 else ({}, [])
+        renames = m_renames(t.m_expression) if len(sources) == 1 else []
         result.edges.append(Edge(src=mid, dst=tid, type="contains", evidence=t_pid))
         for rel in sources:
             result.edges.append(Edge(src=tid, dst=node_id("data", "table", rel), type="reads", evidence=t_pid))
@@ -443,8 +479,7 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
                                             "calculated": bool(c.expression)}))
             result.edges.append(Edge(src=tid, dst=cid, type="contains", evidence=t_pid))
             if c.source_column and len(sources) == 1:
-                result.edges.append(Edge(src=cid, dst=node_id("data", "column", f"{sources[0]}.{c.source_column.lower()}"),
-                                         type="maps_to", evidence=t_pid))
+                _m_column_edges(result, ctx, model, t.name, c.source_column, cid, sources[0], renames, t_pid)
             for rel, col in outputs.get((c.source_column or c.name).lower(), []):  # through the native query
                 result.edges.append(Edge(src=cid, dst=node_id("data", "column", f"{rel}.{col}"), type="maps_to",
                                          evidence=t_pid))
@@ -497,10 +532,32 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
                                  passage_id=t_pid, props={"model": model, "sources": sources}))
 
     for r in relationships:
+        r_pid = pid(r.span, f"relationship={r.from_table}.{r.from_column}->{r.to_table}.{r.to_column}")
+        result.passages.append(Passage(id=r_pid, source=ctx.source, path=ctx.path, layer="bi", language="tmdl",
+            kind="relationship", symbol=f"{model}/{r.from_table}.{r.from_column}->{r.to_table}.{r.to_column}",
+            start_line=r.span[0] if r.span else 0, end_line=r.span[1] if r.span else 0,
+            commit=ctx.commit, commit_date=ctx.commit_date,
+            text=f"Power BI relationship in {model}: '{r.from_table}'[{r.from_column}] -> '{r.to_table}'[{r.to_column}]. Active: {r.active}."))
         result.edges.append(Edge(src=bi_id("column", model, r.from_table, r.from_column),
                                  dst=bi_id("column", model, r.to_table, r.to_column), type="relates_to",
-                                 evidence=ctx.path, props={"active": r.active}))
+                                 evidence=r_pid, props={"active": r.active}))
     return result
+
+
+def _m_column_edges(result, ctx, model, table, column, cid, relation, renames, pid):
+    name = column.lower()
+    previous = cid
+    for step, pairs in renames:
+        if name not in pairs:
+            continue
+        source = pairs[name]
+        mid = node_id("bi", "m_step", f"{model}/{table}/{step}/{name}")
+        result.nodes.append(Node(id=mid, layer="bi", kind="m_step", name=f"{step}: {source} → {name}",
+                                 source=ctx.source, path=ctx.path, passage_id=pid,
+                                 props={"step": step, "from": source, "to": name}))
+        result.edges.append(Edge(src=previous, dst=mid, type="maps_to", evidence=pid))
+        previous, name = mid, source
+    result.edges.append(Edge(src=previous, dst=node_id("data", "column", f"{relation}.{name}"), type="maps_to", evidence=pid))
 
 
 # --------------------------------------------------------------------------- connectors
@@ -563,7 +620,8 @@ class TmdlConnector:
                     ft, fcol = _ref_column(fc)
                     tt, tcol = _ref_column(tc)
                     relationships.append(BiRelationship(ft, fcol, tt, tcol,
-                                                        obj.props.get("isActive", "true").lower() != "false"))
+                                                        obj.props.get("isActive", "true").lower() != "false",
+                                                        (obj.start, obj.end)))
         return build_model_result(model, tables, relationships, ctx, model_node=is_model_file)
 
 

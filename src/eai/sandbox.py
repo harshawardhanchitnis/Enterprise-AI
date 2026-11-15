@@ -15,9 +15,13 @@ analytics views) into a SQLite file, translating with sqlglot. SQLite has a sing
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import sqlite3
+import tempfile
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -116,31 +120,32 @@ def build_sandbox(database: Path, scripts: list[Path]) -> BuildReport:
     if not scripts:
         raise ValueError("No sandbox scripts are configured (sandbox.scripts in config/settings.yaml).")
     database.parent.mkdir(parents=True, exist_ok=True)
-    tmp = database.with_suffix(".building")
-    tmp.unlink(missing_ok=True)
+    handle, filename = tempfile.mkstemp(prefix=f"{database.stem}.", suffix=".building", dir=database.parent)
+    os.close(handle)
+    tmp = Path(filename)
     run, skipped = 0, []
-    conn = sqlite3.connect(tmp)
     try:
-        for script in scripts:
-            if not script.exists():
-                raise FileNotFoundError(f"sandbox script not found: {script} (run scripts/fetch_demo_estate.py)")
-            for sql, start, _end in split_statements(script.read_text(encoding="utf-8-sig"), "postgres"):
-                statement = _to_sqlite(sql)
-                if not statement:
-                    skipped.append(" ".join(_LEADING_COMMENTS.sub("", sql).split()[:2]))
-                    continue
-                try:
-                    conn.execute(statement)
-                except sqlite3.Error as exc:
-                    raise ValueError(f"{script.name} line {start}: SQLite refused the translated statement: {exc}") from exc
-                run += 1
-        conn.commit()
-        counts = {name: conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
-                  for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') "
-                                              "AND name NOT LIKE 'sqlite_%' ORDER BY name")}
+        with closing(sqlite3.connect(tmp)) as conn:
+            for script in scripts:
+                if not script.exists():
+                    raise FileNotFoundError(f"sandbox script not found: {script} (run scripts/fetch_demo_estate.py)")
+                for sql, start, _end in split_statements(script.read_text(encoding="utf-8-sig"), "postgres"):
+                    statement = _to_sqlite(sql)
+                    if not statement:
+                        skipped.append(" ".join(_LEADING_COMMENTS.sub("", sql).split()[:2]))
+                        continue
+                    try:
+                        conn.execute(statement)
+                    except sqlite3.Error as exc:
+                        raise ValueError(f"{script.name} line {start}: SQLite refused the translated statement: {exc}") from exc
+                    run += 1
+            conn.commit()
+            counts = {name: conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+                      for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') "
+                                                  "AND name NOT LIKE 'sqlite_%' ORDER BY name")}
+        tmp.replace(database)
     finally:
-        conn.close()
-    tmp.replace(database)
+        tmp.unlink(missing_ok=True)
     return BuildReport(database=database, counts=counts, statements=run, skipped=skipped)
 
 
@@ -161,9 +166,23 @@ class SandboxDB:
         self.timeout_ms = timeout_ms
         self.dialect = dialect  # queries are read in this dialect first (T-SQL for a SQL Server sample), then SQLite's
         self._objects: list[dict] | None = None
+        # Warehouse tables copied beside the transactional ones keep their schema in the name (Fact.Sale is
+        # the table Fact_Sale): "schema.table" (lower case) -> the sandbox name. From the JSON beside the file.
+        self.qualified: dict[str, str] = {}
+        try:
+            meta = json.loads(database.with_suffix(".json").read_text(encoding="utf-8"))
+            self.qualified = {k.lower(): v for k, v in ((meta.get("warehouse") or {}).get("qualified") or {}).items()}
+        except (OSError, ValueError):
+            pass
+
+    def sandbox_name(self, name: str) -> str:
+        """The sandbox's table name for a name as written: Fact.Sale or WideWorldImportersDW.Fact.Sale is
+        Fact_Sale; Sales.Orders is Orders."""
+        parts = [p.strip('[]"') for p in name.split(".")]
+        return self.qualified.get(".".join(parts[-2:]).lower(), parts[-1])
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(f"file:{self.database.as_posix()}?mode=ro", uri=True)
+        conn = sqlite3.connect(self.database.absolute().as_uri() + "?mode=ro", uri=True)
         conn.execute("PRAGMA query_only = ON")
         return conn
 
@@ -174,7 +193,7 @@ class SandboxDB:
         return [dict(o) for o in self._objects]
 
     def _read_objects(self) -> list[dict]:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             names = conn.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
                                  "AND name NOT LIKE 'sqlite_%' ORDER BY type, name").fetchall()
             out = []
@@ -185,10 +204,10 @@ class SandboxDB:
         return out
 
     def describe(self, name: str, sample: int = 3) -> dict:
-        wanted = name.split(".")[-1].lower()  # analytics.v_owner_contacts -> v_owner_contacts
+        wanted = self.sandbox_name(name).lower()  # analytics.v_owner_contacts -> v_owner_contacts
         for obj in self.objects():
             if obj["name"].lower() == wanted:
-                with self._connect() as conn:
+                with closing(self._connect()) as conn:
                     cur = conn.execute(f'SELECT * FROM "{obj["name"]}" LIMIT {int(sample)}')
                     obj["sample_rows"] = [list(r) for r in cur.fetchall()]
                 return obj
@@ -216,6 +235,10 @@ class SandboxDB:
             raise SandboxError("unsafe_sql", f"{type(bad).__name__.upper()} is not allowed in the sandbox.")
         known = {o["name"].lower() for o in self.objects()}
         ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+        for table in tree.find_all(exp.Table):  # a warehouse table written with its schema: Fact.Sale -> Fact_Sale
+            mapped = self.qualified.get(f"{table.db}.{table.name}".lower()) if table.db else None
+            if mapped:
+                table.set("this", exp.to_identifier(mapped, quoted=True))
         for table in tree.find_all(exp.Table):
             if table.name and table.name.lower() not in known | ctes:
                 raise SandboxError("not_found", f"No table or view named '{table.sql()}' in the sandbox. "
@@ -227,7 +250,7 @@ class SandboxDB:
         inner = self.check(sql)
         wrapped = f"SELECT * FROM ({inner}) AS sandbox_query LIMIT {limit + 1}"
         deadline = time.monotonic() + self.timeout_ms / 1000
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
             try:
                 cur = conn.execute(wrapped)

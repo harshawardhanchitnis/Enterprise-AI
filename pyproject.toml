@@ -40,6 +40,8 @@ powerbi = ["pbixray>=0.3"]
 # Builds the WideWorldImporters sandbox: reads a SQL Server restored in a throwaway container (LGPL, build only).
 sqlserver = ["pymssql>=2.3"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
+# Optional local integration checks: Microsoft JSON schemas and a real isolated SQL Server.
+verification = ["jsonschema>=4.23", "pymssql>=2.3"]
 
 [project.scripts]
 eai = "eai.cli:main"

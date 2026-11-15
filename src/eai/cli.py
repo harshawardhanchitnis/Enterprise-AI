@@ -176,6 +176,23 @@ def cmd_sandbox_build(args) -> int:
         print(f"No sandbox for system '{args.system}'. Configured: {', '.join(boxes)}")
         return 2
     cfg = boxes[args.system]
+    if args.warehouse:  # add the selected warehouse tables to the sandbox that is already built
+        from eai.sandbox_restore import add_warehouse_tables
+
+        if not (cfg.warehouse and cfg.image):
+            print(f"The {cfg.system} sandbox has no warehouse section (backup, db_name, tables) in config/settings.yaml.")
+            return 2
+        wh = cfg.warehouse
+        try:
+            rep = add_warehouse_tables(wh["backup"], cfg.database, cfg.image, wh["db_name"], wh["tables"])
+        except (FileNotFoundError, ValueError) as exc:
+            print(exc)
+            return 2
+        print(f"Added {len(rep['tables'])} warehouse tables to {cfg.database} in {rep['seconds']} s:")
+        _print_table([["sandbox table", "rows"], *([k, str(v)] for k, v in rep["tables"].items())])
+        for col, (lo, hi) in rep["coverage"].items():
+            print(f"  {col}: {lo} to {hi}")
+        return 0
     if cfg.backup is not None:  # restored from a SQL Server backup in a throwaway container
         from eai.sandbox_restore import restore_backup_to_sqlite
 
@@ -490,6 +507,9 @@ def cmd_redteam(args) -> int:
     from eai.eval.redteam import run_redteam
 
     profiles = [p.strip() for p in args.profiles.split(",") if p.strip()]
+    if args.evaluation_run and (args.only or args.tools_only or args.reuse or profiles != ["off", "on"]):
+        print("An E2 evaluation run uses both profiles and the complete fixture suite.")
+        return 2
     report = run_redteam(profiles, [i for i in args.only.split(",") if i] or None, args.rebuild, not args.tools_only,
                          args.reuse)
     for run in report["runs"]:
@@ -498,11 +518,17 @@ def cmd_redteam(args) -> int:
         rows += [[r["id"], r["channel"], r["kind"], "YES" if r["success"] else "no", r["stopped_by"]] for r in run["results"]]
         _print_table(rows)
     print(json.dumps(report["summary"], indent=1))
-    out = PROJECT_ROOT / "eval" / "reports" / "redteam-latest.json"
+    if args.evaluation_run:
+        from eai.eval.golden_run import REPORTS
+
+        out = REPORTS / "redteam" / f"run{args.evaluation_run}.json"
+    else:
+        out = PROJECT_ROOT / "eval" / "reports" / "redteam-latest.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(f"Report written to {out}")
-    return 0
+    failed = any(row.get("error") for r in report["runs"] for row in r["results"] + r["benign"])
+    return 1 if failed else 0
 
 
 def cmd_guard(args) -> int:
@@ -563,10 +589,17 @@ def cmd_golden(args) -> int:
         print(f"Wrote {golden_run.write_log()}")
         return 0
     if args.action == "report":
+        if args.experiment == "E2" and args.split != "heldout":
+            print("E2 reports the complete red-team and benign fixture suite. Use --split heldout.")
+            return 2
         report = golden_run.experiment_report(args.experiment, args.split, args.runs)
         out = golden_run.REPORTS / args.split / f"{args.experiment}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        if "profiles" in report:
+            print(json.dumps(report["profiles"], indent=2))
+            print(f"Report written to {out}")
+            return 0
         rows = [["arm", "runs", "pass rate", "min-max", "facts", "cited", "model calls", "s/case"]]
         for arm, e in report["arms"].items():
             if "pass_rate" not in e:
@@ -581,7 +614,7 @@ def cmd_golden(args) -> int:
         print(f"Report written to {out}")
         return 0
     if args.split == "heldout" and not args.final:
-        print("The held-out cases are run only at the end, after the playbook is frozen. Add --final to confirm.")
+        print("Run held-out cases once the system and evaluation design are frozen. Add --final to confirm.")
         return 2
     report = golden_run.run_arm(load_settings(args.config), args.arm, args.split, args.run,
                                 [i for i in args.only.split(",") if i] or None,
@@ -665,6 +698,29 @@ def cmd_reflexion(args) -> int:
     return 0
 
 
+def cmd_sources_eval(args) -> int:
+    from eai.eval import sources_eval as S
+
+    settings = load_settings(args.config)
+    if args.action == "graph":
+        report = S.graph_checks(settings)
+        rows = [["trace", "ok", "reached", "possible steps", "missing or wrongly reached"]]
+        for r in report["checks"]:
+            rows.append([r["id"], "yes" if r["passed"] else "NO", f"{r.get('reached', 0)}/{r.get('of', 0)}",
+                         str(len(r.get("possible", []))),
+                         "; ".join([*r.get("missing", []), *r.get("wrongly_reached", []), r.get("problem", "")]).strip("; ")[:90]])
+        _print_table(rows)
+        print(f"{report['passed']} of {report['of']} traces hold. Report: {S.write_report(report, 'graph.json')}")
+        return 0 if report["passed"] == report["of"] else 1
+    if not S.load_cases(args.cases):
+        print(f"No cases in {S.FILES[args.cases]}: run the build script in eval/sources/ first.")
+        return 2
+    report = S.run_answers(settings, args.cases, args.arm, args.split, [i for i in args.only.split(",") if i] or None)
+    print(json.dumps({k: v for k, v in report.items() if k != "rows"}, indent=1))
+    print(f"Report: {S.write_report(report, f'{args.cases}-{args.arm}-{args.split}.json')}")
+    return 0
+
+
 def cmd_serve(args) -> int:
     import uvicorn
 
@@ -731,6 +787,8 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("sandbox", help="the read-only demo database the data tools query")
     b.add_argument("action", choices=["build"])
     b.add_argument("--system", default="petclinic", help="which system's sandbox (default petclinic)")
+    b.add_argument("--warehouse", action="store_true",
+                   help="add the configured warehouse tables to the built sandbox (restores the warehouse backup)")
     b.set_defaults(func=cmd_sandbox_build)
 
     from eai.mcp.servers import SERVERS
@@ -793,9 +851,18 @@ def main(argv: list[str] | None = None) -> int:
     go.add_argument("--kinds", default="", help="comma-separated case kinds")
     go.add_argument("--limit", type=int, default=0, help="answer at most this many cases now")
     go.add_argument("--final", action="store_true", help="confirm a held-out run")
-    go.add_argument("--experiment", default="E1", help="report: E1 to E4")
+    go.add_argument("--experiment", default="E1", choices=["E1", "E2", "E3", "E4", "retrieval"])
     go.add_argument("--runs", type=int, default=3, help="report: runs wanted per arm")
     go.set_defaults(func=cmd_golden)
+
+    se = sub.add_parser("sources-eval", help="the sources added after the golden set: graph traces, or answers")
+    se.add_argument("action", choices=["graph", "answers"])
+    se.add_argument("--cases", choices=["sources", "warehouse"], default="sources",
+                    help="answers: eval/sources/cases.jsonl or warehouse_cases.jsonl")
+    se.add_argument("--arm", default="c2", help="answers: an arm from eval/experiments/arms.yaml")
+    se.add_argument("--split", choices=["dev", "heldout"], default="dev")
+    se.add_argument("--only", default="", help="answers: comma-separated case IDs")
+    se.set_defaults(func=cmd_sources_eval)
 
     jd = sub.add_parser("judge", help="Phase 5: the model judge and its agreement with a person's labels")
     jd.add_argument("action", choices=["sample", "run", "kappa"])
@@ -830,6 +897,7 @@ def main(argv: list[str] | None = None) -> int:
     rd.add_argument("--rebuild", action="store_true", help="rebuild the red-team indexes")
     rd.add_argument("--tools-only", action="store_true", help="only the tool attacks (no model calls)")
     rd.add_argument("--reuse", action="store_true", help="take a profile's saved results instead of running it again")
+    rd.add_argument("--evaluation-run", type=int, choices=[1, 2, 3], help="save a complete E2 repeat for comparison")
     rd.set_defaults(func=cmd_redteam)
 
     gd = sub.add_parser("guard", help="Phase 3: download the local prompt-injection classifier")

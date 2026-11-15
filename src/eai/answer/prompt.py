@@ -56,7 +56,8 @@ class PromptTemplate:
         return "\n\n".join(parts)
 
 
-def evidence_block(handles: dict[str, Passage], budget_chars: int) -> str:
+def evidence_block(handles: dict[str, Passage], budget_chars: int,
+                   visible_evidence: dict[str, str] | None = None) -> str:
     lines = ["<evidence>"]
     used = 0
     for handle, p in handles.items():
@@ -64,6 +65,8 @@ def evidence_block(handles: dict[str, Passage], budget_chars: int) -> str:
         if used + len(body) > budget_chars:
             body = body[: max(0, budget_chars - used)]
         used += len(body)
+        if visible_evidence is not None:
+            visible_evidence[handle] = body
         lines.append(f"[{handle}] id: {p.id} | layer: {p.layer} | kind: {p.kind} | symbol: {p.symbol}")
         lines.append("<<<")
         lines.append(body)
@@ -75,7 +78,8 @@ def evidence_block(handles: dict[str, Passage], budget_chars: int) -> str:
 
 
 def build_messages(template: PromptTemplate, question: str, handles: dict[str, Passage],
-                   history: list[dict] | None, context_window_tokens: int, background: str = "") -> list[dict]:
+                   history: list[dict] | None, context_window_tokens: int, background: str = "",
+                   visible_evidence: dict[str, str] | None = None) -> list[dict]:
     """background: what memory knows (conversation summary, the user's profile, the approved glossary and
     lessons), fenced and labelled as background: it may guide the answer but is never cited as evidence."""
     budget_chars = int(context_window_tokens * 3.5) - 6000 - len(background)  # room for the prompt and answer
@@ -85,7 +89,8 @@ def build_messages(template: PromptTemplate, question: str, handles: dict[str, P
             messages.append({"role": msg["role"], "content": msg["content"][:HISTORY_CHARS]})
     memory = (f"<background>\nFrom memory, not evidence: use it to understand the question, never cite it.\n"
               f"{background}\n</background>\n\n") if background else ""
-    user = f"{memory}{evidence_block(handles, max(budget_chars, 4000))}\n\nQuestion: {question}"
+    evidence = evidence_block(handles, max(budget_chars, 4000), visible_evidence)
+    user = f"{memory}{evidence}\n\nQuestion: {question}"
     if template.reminder:
         user += f"\n\n{template.reminder}"
     messages.append({"role": "user", "content": user})

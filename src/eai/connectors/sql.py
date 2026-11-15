@@ -25,8 +25,9 @@ from collections import defaultdict
 
 import sqlglot
 from sqlglot import exp
+from sqlglot.lineage import lineage
 
-from eai.connectors.base import FileContext, classpath_path, node_id, passage_id
+from eai.connectors.base import FileContext, classpath_path, input_file, node_id, passage_id
 from eai.connectors.tsql import lex, module_header, qualify, scan
 from eai.models import ConnectorResult, Edge, Node, Passage
 
@@ -123,6 +124,30 @@ def table_name(t: exp.Table) -> str:
     return ".".join(p for p in (t.catalog, t.db, t.name) if p).lower()
 
 
+def projected_columns(query: exp.Expression, dialect: str, database: str | None) -> dict[str, set[str]]:
+    """Projection names and the database-column IDs their expressions depend on."""
+    if not isinstance(query, exp.Query):
+        return {}
+    out = {}
+    for projection in query.selects:
+        name = projection.alias_or_name
+        if not name or projection.is_star:
+            continue
+        refs = set()
+        try:
+            leaves = lineage(name, query, schema={}, dialect=dialect).walk()
+            for leaf in leaves:
+                if isinstance(leaf.expression, exp.Table):
+                    column = leaf.name.rsplit(".", 1)[-1].strip('[]"').lower()
+                    relation = qualify(table_name(leaf.expression), database, dialect)
+                    refs.add(node_id("data", "column", f"{relation}.{column}"))
+        except sqlglot.errors.SqlglotError:
+            continue
+        if refs:
+            out[name] = refs
+    return out
+
+
 def written_name(t: exp.Table) -> str:
     """The name as the source writes it, case kept: Warehouse.StockItemHoldings."""
     return ".".join(p for p in (t.catalog, t.db, t.name) if p)
@@ -198,6 +223,33 @@ def extended_property(sql: str) -> dict[str, str] | None:
         else:
             i += 1
     return args
+
+
+# BULK INSERT schema.table FROM 'C:\...\file.csv' (T-SQL also accepts the path in double quotes)
+_BULK_INSERT = re.compile(r"""\bBULK\s+INSERT\s+(\S+)\s+FROM\s+['"]([^'"]+)['"]""", re.I)
+# Where a loading statement starts inside a routine's body (BULK INSERT first, so it is not read as INSERT).
+_LOAD_START = re.compile(r"\b(?:BULK\s+INSERT|(?<!BULK )INSERT\s+INTO|MERGE\s+(?:INTO\s+)?(?=[\w\[])|TRUNCATE\s+TABLE)\b",
+                         re.I)
+
+
+def statement_sources(sql: str, q=lambda n: n) -> dict[str, list[str]]:
+    """For a routine with several loading statements: written table -> the tables and files that statement
+    reads. silver.load_silver fills six tables, each from one bronze table; without this, every table it
+    writes would seem to come from everything it reads. Empty when the routine has fewer than two loading
+    statements, or when a statement's own reads and writes cannot be told apart."""
+    starts = [m.start() for m in _LOAD_START.finditer(sql)]
+    if len(starts) < 2:
+        return {}
+    out: dict[str, set[str]] = {}
+    for a, b in zip(starts, [*starts[1:], len(sql)], strict=True):
+        part = sql[a:b]
+        found = scan(part)
+        files = {input_file(m.group(2))[1] for m in _BULK_INSERT.finditer(part)}
+        for t in found.writes:
+            # a file path in double quotes lexes as a quoted name: it is the file, not a table
+            tables = {q(r) for r in found.reads if r != t and not any(ch in r for ch in ":/\\")}
+            out.setdefault(q(t), set()).update(tables | files)
+    return {t: sorted(v) for t, v in out.items() if v}
 
 
 class Descriptions:
@@ -499,8 +551,16 @@ class SqlConnector:
         # lets the graph tell which columns this code can touch: the names it uses, and where it takes whole rows
         stars = {q(n) for n in s.star_tables} | ({q(n) for n in s.dynamic.star_tables} if s.dynamic else set())
         uses = {"idents": sorted(s.names), "star_tables": stars}
+        files = sorted({m.group(2) for m in _BULK_INSERT.finditer(sql)})
+        for path in files:  # BULK INSERT table FROM 'file': the routine reads that file
+            fid, fname = input_file(path)
+            result.nodes.append(Node(id=fid, kind="file", layer="data", name=fname, source=ctx.source,
+                                     props={"stated_path": path}))
+            result.edges.append(Edge(src=rid, dst=fid, type="reads", evidence=pid,
+                                     props={"method": "bulk-insert", "stated_path": path}))
+            extra.append(f"Reads file: {fname} (stated path {path})")
         self._emit_module(kind, name, rid, pid, reads, writes, calls, functions, sql, ctx, start, end, result,
-                          extra, method="token-scan", written=raw, uses=uses)
+                          extra, method="token-scan", written=raw, uses=uses, pairs=statement_sources(sql, q))
         if s.dynamic is not None:  # names found only inside dynamic SQL strings: possible, not parsed
             d = s.dynamic
 
@@ -518,15 +578,18 @@ class SqlConnector:
 
     def _emit_module(self, kind, name, rid, pid, reads, writes, calls, functions, sql, ctx, start, end,
                      result: ConnectorResult, extra: list[str], method: str = "parser",
-                     written: str | None = None, uses: dict | None = None) -> None:
+                     written: str | None = None, uses: dict | None = None,
+                     pairs: dict[str, list[str]] | None = None) -> None:
+        """pairs: for a routine with several loading statements, what each written table is loaded from."""
         props = {"method": method}
         stars = (uses or {}).get("star_tables", set())
 
         def table_props(t: str) -> dict:
             return {**props, "idents": uses["idents"], "star": t in stars} if uses else props
         for t in sorted(writes):
+            sources = {"sources": pairs[t]} if pairs and pairs.get(t) else {}
             result.edges.append(Edge(src=rid, dst=node_id("data", "table", t), type="writes", evidence=pid,
-                                     props=table_props(t)))
+                                     props={**table_props(t), **sources}))
         for t in sorted(reads - writes):
             result.edges.append(Edge(src=rid, dst=node_id("data", "table", t), type="reads", evidence=pid,
                                      props=table_props(t)))

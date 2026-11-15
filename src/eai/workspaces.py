@@ -22,8 +22,11 @@ LAYERS = ("code", "data", "etl", "bi", "api", "doc")
 
 def _ref(g, nid: str) -> dict:
     d = g.nodes[nid]
+    evidence = d.get("passage_id") or next((e.get("evidence") for _, _, e in
+        (*g.out_edges(nid, data=True), *g.in_edges(nid, data=True)) if e.get("evidence")), None)
     return {"id": nid, "kind": d.get("kind"), "layer": d.get("layer"), "name": d.get("name"), "path": d.get("path"),
-            "source": d.get("source")}
+            "source": d.get("source"), "passage_id": d.get("passage_id"), "evidence_id": evidence,
+            "evidence_kind": "definition" if d.get("passage_id") and not d.get("props", {}).get("external") else "reference"}
 
 
 def neighbourhood(graph, nid: str, depth: int = 1, layers: list[str] | None = None, limit: int = 80,
@@ -199,3 +202,149 @@ def schema(settings, graph, system: str) -> list[dict]:
         out.append({"name": name, "id": n, "kind": d.get("kind"), "source": d.get("source"), "columns": cols,
                     "sample_rows": rows, "used_by": len(readers)})
     return out
+
+_OVERVIEW_KINDS = {
+    "workspace", "workspace_report", "shared_model", "report", "model", "package", "job", "schedule",
+    "script", "file", "external_endpoint", "data_source", "procedure", "table", "view", "freshness", "metric", "quality_check",
+    "runbook", "glossary",
+}
+_BI_PARTS = {"report", "page", "visual", "table", "column", "measure"}
+_PIPELINE_PARTS = {"package", "sequence", "loop", "data_flow", "execute_sql", "job_step"}
+
+
+def estate_overview(graph, sources: set[str] | None = None, kind: str | None = None, limit: int = 160,
+                    group_by: str = "system", workspace: str | None = None,
+                    system_groups: dict[str, list[str]] | None = None) -> dict:
+    """Group source assets by configured system or by Power BI workspace, including shared model use."""
+    g = graph.graph
+    workspaces = sorted((n for n, d in g.nodes(data=True) if d["kind"] == "workspace"
+                         and (sources is None or d["source"] in sources)), key=lambda n: (g.nodes[n]["name"], n))
+    membership: dict[str, set[str]] = defaultdict(set)
+    for wid in workspaces:
+        seen, queue = set(), deque([wid])
+        while queue:
+            node = queue.popleft()
+            if node in seen:
+                continue
+            seen.add(node)
+            membership[node].add(wid)
+            queue.extend(dst for _, dst, e in g.out_edges(node, data=True)
+                         if g.nodes[dst]["layer"] == "bi" and e["type"] in {"contains", "using_definition", "uses"})
+    source_systems = {source: system for system, names in (system_groups or {}).items() for source in names}
+    grouped: dict[str, dict[str, int]] = {}
+    labels: dict[str, str] = {}
+    members: dict[str, list[str]] = defaultdict(list)
+    eligible = []
+    for nid, d in g.nodes(data=True):
+        source, asset = d["source"], d["kind"]
+        if (asset not in _OVERVIEW_KINDS or (sources is not None and source not in sources)
+                or (workspace is not None and workspace not in membership[nid])):
+            continue
+        if group_by == "workspace":
+            keys = [workspace] if workspace is not None else sorted(membership[nid])
+        else:
+            keys = [source_systems.get(source, source)]
+        for key in keys or ["unassigned"]:
+            labels[key] = g.nodes[key]["name"] if key in workspaces else ("Other systems and data" if key == "unassigned" else key)
+            grouped.setdefault(key, {}).setdefault(asset, 0)
+            grouped[key][asset] += 1
+            if kind is None or asset == kind:
+                members[key].append(nid)
+        if kind is None or asset == kind:
+            eligible.append(nid)
+    eligible.sort(key=lambda n: (g.nodes[n]["kind"] not in {"workspace", "report", "workspace_report", "job", "package"},
+                                 g.nodes[n]["source"], g.nodes[n]["name"].casefold(), n))
+    drawn = set(eligible[:limit])
+    return {"center": None, "nodes": [_ref(g, n) for n in eligible[:limit]],
+            "edges": [graph._edge(nid, dst, edge) for nid in eligible[:limit]
+                      for _, dst, edge in g.out_edges(nid, data=True) if dst in drawn],
+            "truncated": len(eligible) > limit, "total": len(eligible), "groups": grouped,
+            "group_by": group_by, "group_labels": labels,
+            "group_nodes": {key: [n for n in ids if n in drawn] for key, ids in members.items()},
+            "workspaces": [{"id": w, "name": g.nodes[w]["name"]} for w in workspaces]}
+
+
+def affected_reports(graph, assets: list[str]) -> dict:
+    """Conservative downstream impact, never a claim that a report's values are already wrong."""
+    found, missing, truncated = {}, [], False
+    for asset in dict.fromkeys(assets):
+        if asset not in graph.graph:
+            missing.append(asset)
+            continue
+        trace = operational_trace(graph, asset, "downstream", depth=20, limit=1000)
+        truncated |= trace["truncated"]
+        for node in trace["nodes"]:
+            if node["kind"] in {"workspace_report", "report"}:
+                found[node["id"]] = node
+    # Prefer workspace inventory reports to duplicate local report definitions.
+    definitions = {dst for nid in found for _, dst, e in graph.graph.out_edges(nid, data=True)
+                   if e["type"] == "using_definition" and dst in found}
+    return {"reports": sorted((n for key, n in found.items() if key not in definitions), key=lambda n: (n["name"], n["id"])),
+            "truncated": truncated, "unresolved_assets": missing, "available": True}
+
+
+def operational_trace(graph, start: str, direction: str, depth: int = 14, limit: int = 160) -> dict:
+    """Follow a report to its inputs and producers, or follow a change to downstream reports.
+
+    Outgoing edges express dependencies. Reverse writes find producers. Structural navigation is
+    asymmetric so walking from one visual to its parent does not pull in every sibling visual.
+    """
+    g = graph.graph
+    seen, ordered, paths = {start}, [start], []
+    frontier = deque([(start, 0, "root")])
+    states = {(start, "root")}
+    truncated = False
+
+    def steps(node, arrived):
+        layer, kind = g.nodes[node]["layer"], g.nodes[node]["kind"]
+        for src, dst, edge in g.out_edges(node, data=True):
+            role = edge["type"]
+            if direction == "upstream":
+                details = (kind in {"report", "page", "model", "workspace"} or
+                           kind in _PIPELINE_PARTS or kind == "script" or (kind == "table" and layer == "bi")
+                           or (layer == "doc" and kind == "doc"))
+                if role == "contains" and (not details or arrived == "parent"):
+                    continue
+                if role == "writes" or (role == "runs_step" and arrived == "parent"):
+                    continue
+                yield src, dst, edge, dst, "part" if role == "contains" else "input"
+            elif role == "writes" and arrived in {"root", "read"}:
+                yield src, dst, edge, dst, "rows"
+        for src, dst, edge in g.in_edges(node, data=True):
+            role = edge["type"]
+            parent = g.nodes[src]
+            if direction == "upstream":
+                relevant_container = (layer == "etl" and kind in _PIPELINE_PARTS and parent["layer"] == "etl") or (
+                    layer == "data" and kind == "column"
+                ) or (layer == "code" and kind == "python_function")
+                invoked = role == "calls" and kind in {"package", "procedure"} and parent["kind"] == "job_step"
+                if role in {"writes", "runs_step"} or invoked or (role == "contains" and relevant_container):
+                    yield src, dst, edge, src, "parent" if role in {"contains", "runs_step"} else "producer"
+            elif role == "contains":
+                if layer == "bi" and kind in _BI_PARTS | {"shared_model", "workspace_report"}:
+                    yield src, dst, edge, src, "owner"
+            elif role not in {"precedes", "recorded_run", "scheduled_by", "documents", "documented_in", "checks"} and (role != "writes" or arrived != "rows"):
+                yield src, dst, edge, src, "read" if role in {"reads", "uses", "maps_to"} else "dependent"
+
+    while frontier:
+        node, level, arrived = frontier.popleft()
+        if level >= depth:
+            truncated = truncated or bool(list(steps(node, arrived)))
+            continue
+        for src, dst, edge, target, state in steps(node, arrived):
+            if target == start:
+                continue
+            if target not in seen:
+                if len(ordered) >= limit:
+                    truncated = True
+                    continue
+                seen.add(target)
+                ordered.append(target)
+            paths.append((src, dst, edge["type"]))
+            if (target, state) not in states:
+                states.add((target, state))
+                frontier.append((target, level + 1, state))
+
+    return {"center": _ref(g, start), "nodes": [_ref(g, n) for n in ordered],
+            "edges": [graph._edge(src, dst, g[src][dst][key]) for src, dst, key in dict.fromkeys(paths)],
+            "truncated": truncated}

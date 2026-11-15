@@ -282,11 +282,14 @@ class JavaConnector:
                 prefix = vals[0]
 
         methods: list[dict] = []
+        declared: dict[str, int] = {}  # method name -> how many overloads were declared so far
         if body is not None:
             for member in body.named_children:
                 if member.type in ("method_declaration", "constructor_declaration"):
+                    mname = name if member.type == "constructor_declaration" else _text(member.child_by_field_name("name"))
+                    declared[mname] = declared.get(mname, 0) + 1
                     methods.append(self._parse_method(member, qualified, name, prefix, fields, res, ctx, result, cid,
-                                                      rest="RestController" in ann_names))
+                                                      rest="RestController" in ann_names, overload=declared[mname]))
                 elif member.type in TYPE_DECLS:
                     self._parse_type(member, qualified, res, ctx, result)
 
@@ -321,13 +324,18 @@ class JavaConnector:
 
     # ---------------------------------------------------------------- methods
     def _parse_method(self, m, cls_q: str, cls_name: str, prefix: str, fields: dict, res: _Resolver,
-                      ctx: FileContext, result: ConnectorResult, cid: str, rest: bool = False) -> dict:
+                      ctx: FileContext, result: ConnectorResult, cid: str, rest: bool = False,
+                      overload: int = 1) -> dict:
+        """overload: 1 for the first method of this name in the class, 2 for the second, and so on. The first
+        keeps the plain ID (Class.name); each later overload gets its own node (Class.name~2), so its body,
+        its endpoint and its lines are not merged into the first one's."""
         is_ctor = m.type == "constructor_declaration"
         mname = cls_name if is_ctor else _text(m.child_by_field_name("name"))
         mods = _child(m, "modifiers")
         anns = _annotations(mods)
         start, end = _lines(m)
-        mid = node_id("code", "method", f"{cls_q}.{mname}")
+        base_mid = node_id("code", "method", f"{cls_q}.{mname}")
+        mid = base_mid if overload == 1 else f"{base_mid}~{overload}"
         pid = passage_id(ctx.source, ctx.commit, ctx.path, start, end)
 
         params: dict[str, list[str]] = {}
@@ -403,7 +411,9 @@ class JavaConnector:
         ))
         result.nodes.append(Node(id=mid, kind="method", layer="code", name=f"{cls_name}.{mname}", source=ctx.source,
                                  path=ctx.path, passage_id=pid,
-                                 props={"signature": signature, **({"response_body": True} if response_body and endpoints else {})}))
+                                 props={"signature": signature, "params": len(param_types),
+                                        **({"overload_of": base_mid} if overload > 1 else {}),
+                                        **({"response_body": True} if response_body and endpoints else {})}))
         result.edges.extend(edges)
         return {"name": mname, "signature": signature}
 
@@ -445,11 +455,12 @@ class JavaConnector:
                     return res.qualify(fields[fname]["refs"][0])
             return None
 
-        edges: dict[tuple[str, str], Edge] = {}
+        edges: dict[tuple, Edge] = {}
 
         def add(dst: str, etype: str, **props):
-            key = (dst, etype)
-            if key not in edges and dst != mid:
+            key = (dst, etype, props.get("args"))  # calls with different argument counts may be different overloads
+            # a call to its own name may be to another overload; the graph builder drops a true self-call
+            if key not in edges and (dst != mid or etype == "calls"):
                 edges[key] = Edge(src=mid, dst=dst, type=etype, evidence=pid, props=props)
 
         for n in nodes:
@@ -457,7 +468,9 @@ class JavaConnector:
                 target_type = receiver_type(n.child_by_field_name("object"))
                 name = _text(n.child_by_field_name("name"))
                 if target_type:
-                    add(node_id("code", "method", f"{target_type}.{name}"), "calls", hint=_simple(target_type))
+                    args = n.child_by_field_name("arguments")
+                    add(node_id("code", "method", f"{target_type}.{name}"), "calls", hint=_simple(target_type),
+                        args=len(args.named_children) if args is not None else 0)
             elif n.type == "object_creation_expression":
                 for ref in _type_refs(n.child_by_field_name("type"))[:1]:
                     target = res.qualify(ref)

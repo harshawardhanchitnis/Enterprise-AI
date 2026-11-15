@@ -69,6 +69,15 @@ _SNAKE_1 = re.compile(r"(.)([A-Z][a-z]+)")
 _SNAKE_2 = re.compile(r"([a-z0-9])([A-Z])")
 
 
+def input_file(path: str) -> tuple[str, str]:
+    """The graph node of a data file a loader reads, and its name: the file's folder and name, lower case
+    ("source_crm/sales_details.csv"). Loaders name absolute paths on the author's machine, which differ from
+    one loader to the next; the last folder and the file name are what they share."""
+    parts = [x for x in re.split(r"[/\\]+", path.strip().strip("'\"")) if x]
+    name = "/".join(parts[-2:]).lower()
+    return node_id("data", "file", name), name
+
+
 def snake_case(name: str) -> str:
     """Spring Boot's default physical naming: firstName -> first_name."""
     s = _SNAKE_1.sub(r"\1_\2", name)

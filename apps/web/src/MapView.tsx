@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   type GraphNodeRef,
   type ImpactItem,
@@ -201,7 +201,7 @@ const BOX_H = 30;
 const ROW_H = 40;
 const TOP = 34;
 
-function Lanes({ nodes, edges, center, effects, selected, onPick }: {
+export function Lanes({ nodes, edges, center, effects, selected, onPick }: {
   nodes: MapNode[];
   edges: MapEdge[];
   center: string;
@@ -209,6 +209,9 @@ function Lanes({ nodes, edges, center, effects, selected, onPick }: {
   selected: string | null;
   onPick: (n: MapNode) => void;
 }) {
+  const diagramId = useId().replaceAll(":", "");
+  const arrowId = diagramId + "-arrow";
+  const clipId = diagramId + "-label";
   const lanes = LANES.filter((l) => nodes.some((n) => n.layer === l));
   const pos = new Map<string, { x: number; y: number }>();
   const byLane: Record<string, MapNode[]> = {};
@@ -224,7 +227,8 @@ function Lanes({ nodes, edges, center, effects, selected, onPick }: {
     <div className="lanes-scroll">
       <svg width={width} height={height} className="lanes" role="img" aria-label="Dependency map">
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <clipPath id={clipId}><rect x={5} y={1} width={BOX_W - 10} height={BOX_H - 2} /></clipPath>
+          <marker id={arrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" className="arrowhead" />
           </marker>
         </defs>
@@ -248,7 +252,7 @@ function Lanes({ nodes, edges, center, effects, selected, onPick }: {
             ? `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 + bend} ${y2}, ${x2} ${y2}`
             : `M ${x1} ${y1} C ${x1 + (x2 > x1 ? bend : -bend)} ${y1}, ${x2 - (x2 > x1 ? bend : -bend)} ${y2}, ${x2} ${y2}`;
           return (
-            <path key={i} d={d} className={`edge ${e.confidence === "possible" ? "possible" : ""}`} markerEnd="url(#arrow)">
+            <path key={i} d={d} className={`edge ${e.confidence === "possible" ? "possible" : ""}`} markerEnd={`url(#${arrowId})`}>
               <title>{e.type}{e.confidence === "possible" ? " (possible)" : ""}</title>
             </path>
           );
@@ -262,7 +266,7 @@ function Lanes({ nodes, edges, center, effects, selected, onPick }: {
                transform={`translate(${p.x},${p.y})`} onClick={() => onPick(n)} tabIndex={0}
                onKeyDown={(ev) => { if (ev.key === "Enter") onPick(n); }}>
               <rect width={BOX_W} height={BOX_H} rx={6} />
-              <text x={8} y={19}><tspan className="box-kind">{n.kind}</tspan> {label}</text>
+              <text x={8} y={19} clipPath={`url(#${clipId})`}><tspan className="box-kind">{n.kind.replaceAll("_", " ")}</tspan> {label}</text>
               <title>{`${n.kind} ${n.name}${eff ? ` · ${eff.effect === "schema" ? "may break" : "rows change"} · ${eff.confidence}` : ""}`}</title>
             </g>
           );

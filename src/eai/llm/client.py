@@ -494,14 +494,56 @@ class OllamaLLM:
 
         self.name = model
         self.last_call: dict = {}
-        self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0)
+        self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0, timeout=REQUEST_TIMEOUT)
+
+    def _record(self, served, usage, finish) -> None:
+        self.last_call = {"provider": self.provider, "requested": self.name, "served_by": served or self.name,
+                          "usage": _usage_dict(usage), "cost_reported": False,
+                          "finish_reason": finish, "truncated": finish == "length"}
 
     async def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]:
-        response = await self._client.chat.completions.create(
-            model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens)
-        async for chunk in response:
-            if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content
+        self.last_call = {}
+        served, usage, finish, started = None, None, None, False
+        try:
+            response = await self._client.chat.completions.create(
+                model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens,
+                reasoning_effort="none", stream_options={"include_usage": True})
+            async with response:
+                async for chunk in response:
+                    served = chunk.model or served
+                    usage = chunk.usage or usage
+                    if chunk.choices:
+                        choice = chunk.choices[0]
+                        finish = choice.finish_reason or finish
+                        if choice.delta and choice.delta.content:
+                            started = True
+                            yield choice.delta.content
+        except Exception as exc:
+            raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
+        if not started:
+            raise LLMUnavailable("Ollama returned no answer text.")
+        self._record(served, usage, finish)
+
+    async def chat(self, messages: list[dict], temperature: float, max_tokens: int, tools: list[dict] | None = None,
+                   tool_choice: str | dict = "auto") -> ChatTurn:
+        self.last_call = {}
+        checked = check_tools(tools) if tools else None
+        choice = check_tool_choice(tool_choice, checked) if checked else None
+        tool_params = {"tools": checked, "tool_choice": choice} if checked else {}
+        try:
+            response = await self._client.chat.completions.create(
+                model=self.name, messages=messages, temperature=temperature, max_tokens=max_tokens,
+                reasoning_effort="none", **tool_params)
+        except Exception as exc:
+            raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
+        turn = _turn(response)
+        if not turn.content and not turn.tool_calls:
+            raise LLMUnavailable("Ollama returned neither answer text nor tool calls.")
+        self._record(response.model, response.usage, turn.finish_reason)
+        return turn
+
+    async def complete(self, messages: list[dict], temperature: float, max_tokens: int) -> str:
+        return (await self.chat(messages, temperature, max_tokens)).content
 
 
 # ----------------------------------------------------------------------------------------------- factory

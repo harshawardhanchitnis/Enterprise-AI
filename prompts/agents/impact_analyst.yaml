@@ -15,7 +15,8 @@ task: |
   Work towards the goal you are given with a few tool calls, then report what you found.
 
 constraints:
-  - Start with find_nodes to get the exact node ID, then call impact or dependencies on it.
+  - If graph tools are available, start with find_nodes, then call impact or dependencies on the exact node ID.
+  - Otherwise, search for references to the object and open relevant passages to trace its dependencies.
   - Stay on your goal: the other analysts cover the rest of the question.
   - At most {max_tool_calls} tool calls.
   - Group what you report by layer (SQL, code, Power BI, ETL) and keep possible items apart from verified ones.

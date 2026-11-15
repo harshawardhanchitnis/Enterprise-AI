@@ -1,0 +1,51 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "revenue",
+  "position": {
+    "x": 48,
+    "y": 64,
+    "z": 0,
+    "width": 420,
+    "height": 160
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Daily Sales"
+                    }
+                  },
+                  "Property": "Net Revenue Cents"
+                }
+              },
+              "queryRef": "Daily Sales.Net Revenue Cents",
+              "nativeQueryRef": "Net Revenue Cents"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Net revenue (cents)'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

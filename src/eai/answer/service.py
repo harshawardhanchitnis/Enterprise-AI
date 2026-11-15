@@ -56,7 +56,8 @@ class AnswerService:
 
     async def stream(self, question: str, history: list[dict] | None = None, top_k: int | None = None,
                      mode: str | None = None, sources: set[str] | None = None,
-                     scope: dict | None = None, memory=None) -> AsyncIterator[tuple[str, dict]]:
+                     scope: dict | None = None, memory=None, *,
+                     include_evidence: bool = False) -> AsyncIterator[tuple[str, dict]]:
         """memory: an eai.memory.MemoryContext; its history replaces the client's, its search terms widen
         the retrieval query, and its background goes into the prompt."""
         t0 = time.perf_counter()
@@ -98,6 +99,7 @@ class AnswerService:
             background, found = await asyncio.to_thread(guard.clean, background)
             guarded["content"] += [{**f.dict(), "passage": "memory"} for f in found]
         parts: list[str] = []
+        visible_evidence: dict[str, str] | None = {} if include_evidence else None
         if self.llm is None:
             text = extractive_answer(question, handles)
             for token in text.split(" "):
@@ -105,7 +107,7 @@ class AnswerService:
                 yield "token", {"text": token + " "}
         else:
             messages = build_messages(self.template, question, handles, history, self.llm_cfg.context_window,
-                                      background)
+                                      background, visible_evidence)
             async for token in self.llm.stream(messages, self.llm_cfg.temperature, self.llm_cfg.max_tokens):
                 parts.append(token)
                 yield "token", {"text": token}
@@ -127,4 +129,5 @@ class AnswerService:
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             # which model actually served the answer, its token use and the cost OpenRouter reported
             "llm_call": dict(getattr(self.llm, "last_call", {}) or {}) if self.llm else None,
+            **({"evidence": visible_evidence} if include_evidence else {}),
         }

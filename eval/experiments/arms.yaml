@@ -1,6 +1,8 @@
 # Phase 5: the ways of answering that the experiments compare. One file, so an arm means the same in
 # every experiment. Everything not listed here is the project's config/settings.yaml, unchanged.
 arms:
+  c0:
+    runner: fixed             # the application baseline: retrieve, prompt, answer
   c1:
     runner: single            # one ReAct agent with every read tool; no supervisor, checks or verifier
   c1_text:
@@ -8,6 +10,9 @@ arms:
     role: single_agent_text   # search and get_passage only: no graph tools, no database
   c2:
     runner: team              # supervisor, specialists, cross-checks, verifier; hybrid retrieval + reranker
+  c2_no_graph:
+    runner: team
+    knowledge_graph: false    # same team and retrieval; remove graph tools and internal graph lookups
   c2_bm25:
     runner: team
     retrieval_mode: bm25      # every search by BM25 alone, whatever mode a model asks for

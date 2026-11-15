@@ -233,13 +233,28 @@ class GraphStore:
                         if data["type"] in FLOW_EDGES:
                             steps.append((s, d, data, d, (True, True, False, True)))
             else:
+                only = self._sources_for(cur, path)
                 for s, d, data in g.out_edges(cur, data=True):
                     t = data["type"]
+                    if only is not None and t == "reads" and g.nodes[d].get("layer") == "data" \
+                            and g.nodes[d].get("name") not in only:
+                        continue  # this routine reads it for another table it loads, not for the one walked from
                     if t not in STRUCTURAL_EDGES and (flows or t not in FLOW_EDGES):
                         steps.append((s, d, data, d, (False, False, True, True)))
                 for s, d, data in g.in_edges(cur, data=True):  # whoever writes cur is upstream of it
                     if data["type"] in FLOW_EDGES:
                         steps.append((s, d, data, s, (False, False, False, True)))
+                nd = g.nodes[cur]
+                if nd.get("layer") == "data" and nd.get("kind") == "column":
+                    # A table column is filled by whatever writes its table. Loaders (a procedure, an SSIS data
+                    # flow) are linked to the table, not to each column, so which of them fills this column is
+                    # not established: possible.
+                    for table, _, contains in g.in_edges(cur, data=True):
+                        if contains["type"] != "contains":
+                            continue
+                        for s, d, data in g.in_edges(table, data=True):
+                            if data["type"] in FLOW_EDGES:
+                                steps.append((s, d, {**data, "confidence": "possible"}, s, (False, False, False, True)))
             for s, d, data, nxt, nxt_state in steps:
                 nxt_scope = scope
                 props = data.get("props") or {}
@@ -311,6 +326,17 @@ class GraphStore:
             return any(data["type"] == "maps_to" and (data.get("props") or {}).get("entity") == qualified
                        for t in targets for _, _, data in g.in_edges(t, data=True))
         return False
+
+    def _sources_for(self, writer: str, path: list[dict]) -> set[str] | None:
+        """When the walk reached a routine as the writer of one table, the names of what that statement reads
+        (recorded by the SQL connector for routines with several loading statements); None: no restriction."""
+        if not path or path[-1]["type"] != "writes" or path[-1]["src"] != writer:
+            return None
+        for data in (self.graph.get_edge_data(writer, path[-1]["dst"]) or {}).values():
+            sources = (data.get("props") or {}).get("sources")
+            if data["type"] == "writes" and sources:
+                return set(sources)
+        return None
 
     @staticmethod
     def _edge(s: str, d: str, data: dict) -> dict:

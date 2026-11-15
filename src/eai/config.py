@@ -91,6 +91,9 @@ class SandboxConfig:
     db_name: str | None = None
     schemas: list[str] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)  # the indexed sources whose database it copies (empty: its system)
+    # Selected tables of a second backup (the data warehouse), copied beside the transactional tables under
+    # schema-prefixed names: {"backup": Path, "db_name": str, "tables": ["Fact.Sale", ...], "sources": [...]}
+    warehouse: dict | None = None
 
 
 @dataclass
@@ -279,6 +282,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
         llm.provider = os.environ["EAI_LLM_PROVIDER"]
     if os.environ.get("EAI_LLM_MODEL"):
         llm.model = os.environ["EAI_LLM_MODEL"]
+    if os.environ.get("EAI_LLM_CONTEXT_WINDOW"):
+        llm.context_window = int(os.environ["EAI_LLM_CONTEXT_WINDOW"])
     _apply_model_overrides(llm)
 
     prompts = {k: _resolve(v) for k, v in raw.get("prompts", {}).items()}
@@ -297,6 +302,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
             db_name=sb.get("db_name"),
             schemas=list(sb.get("schemas", [])),
             sources=list(sb.get("sources", [])),
+            warehouse={"backup": _resolve(wh["backup"]), "db_name": wh["db_name"], "tables": list(wh["tables"]),
+                       "sources": list(wh.get("sources", []))} if (wh := sb.get("warehouse")) else None,
         )
 
     sandbox = sandbox_config(dict(raw.get("sandbox") or {}), data_dir / "sandbox" / "petclinic.db", "petclinic")

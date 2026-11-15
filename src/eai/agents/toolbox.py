@@ -23,13 +23,13 @@ from fastmcp import Client, FastMCP
 from eai.control.hooks import PostHook, PreHook, ToolCall, permission_hook
 from eai.mcp.common import parse_error
 
-READ_TOOLS = ("search", "get_passage", "find_nodes", "get_node", "impact", "dependencies", "list_tables",
+READ_TOOLS = ("search", "get_passage", "find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "list_tables",
               "describe_table", "run_select")
 WRITE_TOOLS = frozenset({"file_ticket"})
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    "code_analyst": ("search", "get_passage", "find_nodes", "get_node", "dependencies"),
-    "data_analyst": ("search", "get_passage", "find_nodes", "get_node", "list_tables", "describe_table", "run_select"),
-    "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "search", "get_passage"),
+    "code_analyst": ("search", "get_passage", "find_nodes", "get_node", "dependencies", "trace_lineage"),
+    "data_analyst": ("search", "get_passage", "find_nodes", "get_node", "trace_lineage", "list_tables", "describe_table", "run_select"),
+    "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "search", "get_passage"),
     "single_agent": READ_TOOLS,  # the C1 baseline: every read tool, no write tool
     "single_agent_text": ("search", "get_passage"),  # experiment E4: no graph and no database, text only
     "action": ("get_passage", "list_tickets", "get_ticket", "file_ticket"),
@@ -202,6 +202,11 @@ class ToolBox:
                 mark(n, n.get("passage_id"))
         elif outcome.tool == "get_node":
             mark(d, d.get("passage_id"))
+        elif outcome.tool == "trace_lineage":
+            for item in d["nodes"]:
+                mark(item, item.get("passage_id"))
+            for edge in d["edges"]:
+                mark(edge, edge.get("evidence"))
         elif outcome.tool in ("impact", "dependencies"):
             for i in d["items"]:
                 mark(i, i.get("passage_id"))

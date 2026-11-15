@@ -80,6 +80,23 @@ def test_only_the_action_agent_may_write():
     assert "file_ticket" in ROLE_TOOLS["action"] and "run_select" not in ROLE_TOOLS["impact_analyst"]
 
 
+def test_graph_ablation_preserves_search_and_sandbox(team):
+    settings, runtime = team
+
+    async def compare():
+        async with AgentService.open(settings, runtime, checkpoints="memory", use_knowledge_graph=False) as svc:
+            tools = {row["function"]["name"] for row in svc.ctx.toolbox.schemas("single_agent")}
+            assert {"search", "get_passage", "run_select"} <= tools
+            assert not ({"find_nodes", "get_node", "impact", "dependencies"} & tools)
+            found = await svc.ctx.toolbox.call("impact_analyst", "search", {"query": "customers phone"})
+            assert found.ok and found.data["hits"]
+            assert all(p.get("node_id") is None for p in found.data["hits"])
+            assert svc.ctx.graph.graph.number_of_nodes() == 0
+            assert runtime.graph.graph.number_of_nodes() > 0
+
+    run(compare())
+
+
 def test_toolbox_refuses_tools_outside_a_role(team):
     settings, rt = team
 
