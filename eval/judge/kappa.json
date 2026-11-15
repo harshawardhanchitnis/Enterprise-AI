@@ -1,6 +1,6 @@
 {
  "labelled_by": "AI reviewer A, in place of a person",
- "labelled_on": "2026-11-16",
+ "labelled_on": "2026-11-15",
  "note": "Labels were given from the question, the reference answer, the answer and the saved cited evidence, before the judge's scores were looked at. Saved evidence is cut to 600 or 1,500 characters per passage; faithfulness was labelled against what is saved.",
  "sample": 30,
  "labelled": 30,
