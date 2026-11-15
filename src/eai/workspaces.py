@@ -184,10 +184,13 @@ def schema(settings, graph, system: str) -> list[dict]:
     g = graph.graph
     sources = set(settings.systems().get(system, []))
     rows_in: dict[str, int] = {}
+    qualified: dict[str, str] = {}
     box = settings.sandboxes(built_only=True).get(system)
     if box is not None:
         try:
-            rows_in = {o["name"].lower(): o["rows"] for o in SandboxDB(box.database, dialect=box.dialect).objects()}
+            db = SandboxDB(box.database, dialect=box.dialect)
+            rows_in = {o["name"].lower(): o["rows"] for o in db.objects()}
+            qualified = db.qualified
         except SandboxError:
             rows_in = {}
     out = []
@@ -198,7 +201,14 @@ def schema(settings, graph, system: str) -> list[dict]:
         readers = [s for s, _, e in g.in_edges(n, data=True) if e["type"] not in STRUCTURAL_EDGES]
         name = d.get("name") or ""
         cols = [g.nodes[c].get("name", "").split(".")[-1] for _, c, e in g.out_edges(n, data=True) if e["type"] == "contains"]
-        rows = rows_in.get(name.split(".")[-1]) if d.get("source") in copied else None
+        warehouse_sources = set((box.warehouse or {}).get("sources", [])) if box is not None else set()
+        if d.get("source") in warehouse_sources:
+            # Only explicitly copied warehouse tables have rows. Never match a warehouse
+            # definition to an unrelated transactional table with the same bare name.
+            physical = qualified.get(".".join(name.lower().split(".")[-2:]))
+            rows = rows_in.get(physical.lower()) if physical else None
+        else:
+            rows = rows_in.get(name.split(".")[-1].lower()) if d.get("source") in copied else None
         out.append({"name": name, "id": n, "kind": d.get("kind"), "source": d.get("source"), "columns": cols,
                     "sample_rows": rows, "used_by": len(readers)})
     return out
@@ -207,6 +217,7 @@ _OVERVIEW_KINDS = {
     "workspace", "workspace_report", "shared_model", "report", "model", "package", "job", "schedule",
     "script", "file", "external_endpoint", "data_source", "procedure", "table", "view", "freshness", "metric", "quality_check",
     "runbook", "glossary",
+    "endpoint", "class", "interface",
 }
 _BI_PARTS = {"report", "page", "visual", "table", "column", "measure"}
 _PIPELINE_PARTS = {"package", "sequence", "loop", "data_flow", "execute_sql", "job_step"}

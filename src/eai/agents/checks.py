@@ -25,6 +25,28 @@ def _graph_lookup(ctx: AgentContext, name: str) -> dict | None:
         n = (hit.get("name") or "").lower()
         if hit.get("layer") == "data" and (n == q or n.endswith("." + q)):
             return hit
+    # Restored warehouse physical names retain their schema (Fact_Sale), while graph names
+    # remain database.schema.table. Compare the approved metadata, not underscore guesses.
+    from eai.sandbox import SandboxDB
+
+    parts = name.lower().split('.')
+    for cfg in ctx.settings.sandboxes(built_only=True).values():
+        qualified = SandboxDB(cfg.database).qualified
+        for logical, physical in qualified.items():
+            suffix = ''
+            if parts[-1] == physical.lower():
+                pass
+            elif len(parts) >= 2 and parts[-2] == physical.lower():
+                suffix = '.' + parts[-1]
+            else:
+                continue
+            target = logical + suffix
+            allowed = set((cfg.warehouse or {}).get('sources', []))
+            for hit in ctx.graph.search_nodes(target, 12, DATA_KINDS):
+                raw = ctx.graph.graph.nodes[hit['id']]
+                if (hit.get('layer') == 'data' and (hit.get('name') or '').lower().endswith('.' + target)
+                        and (not allowed or raw.get('source') in allowed)):
+                    return hit
     return None
 
 

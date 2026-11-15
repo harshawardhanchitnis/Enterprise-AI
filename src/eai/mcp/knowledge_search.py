@@ -78,14 +78,32 @@ def build(rt: Runtime, include_graph_ids: bool = True) -> FastMCP:
     def get_passage(
         id: Annotated[str, Field(min_length=1, max_length=600, description="A passage ID from search")],
         max_chars: Annotated[int, Field(ge=200, le=12000)] = 4000,
+        focus: Annotated[str, Field(max_length=500, description="Optional symbol/field to locate inside a long passage")] = "",
     ) -> PassageText:
         """The full text and exact location of one passage."""
         p = rt.store.by_id.get(id)
         if p is None:
             fail("not_found", f"No passage with ID '{id}'.", "Use an ID exactly as search returned it.")
+        from eai.source_evidence import excerpt
+
         return PassageText(id=p.id, source=p.source, path=p.path, layer=p.layer, kind=p.kind, symbol=p.symbol,
                            start_line=p.start_line, end_line=p.end_line, commit=p.commit,
                            node_id=p.node_id if include_graph_ids else None,
-                           text=p.text[:max_chars], truncated=len(p.text) > max_chars)
+                           text=excerpt(p.text, focus, max_chars) if focus else p.text[:max_chars], truncated=len(p.text) > max_chars)
+
+    if include_graph_ids:
+        @mcp.tool(annotations=READ_ONLY)
+        def inspect_asset(
+            id: Annotated[str, Field(min_length=1, max_length=600, description="A graph node ID returned by search/find_nodes")],
+            focus: Annotated[str, Field(max_length=500, description="The question or field whose source path needs explanation")] = "",
+        ) -> dict:
+            """Inspect a full call/source path with actual source windows, field mappings, DAX and confidence.
+            Prefer this after locating an endpoint, method or BI field; it follows upstream dependencies.
+            """
+            from eai.source_evidence import inspect
+
+            if id not in rt.graph.graph:
+                fail("not_found", "No graph node with that ID.", "Use an ID from search/find_nodes.")
+            return inspect(rt.graph, rt.store.by_id.get, id, focus)
 
     return mcp

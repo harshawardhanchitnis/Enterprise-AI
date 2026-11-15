@@ -40,3 +40,7 @@ indexed. Add each new source here, with its licence, before indexing it.
 
 The `commerceops` estate in `demo-estate/commerce/` is team-authored. All order records and job
 history are synthetic. The two Power BI workspaces and the fulfilment URL are fixtures.
+
+The contracts, metric definitions, quality rules and notes in `demo-estate/wwi-operations/` are
+team-authored. Their queries run against the existing Microsoft sample; they add no third-party rows
+and do not create a live refresh or job-history claim.

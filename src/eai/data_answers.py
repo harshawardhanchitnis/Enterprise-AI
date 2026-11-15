@@ -112,7 +112,12 @@ class Linked:
 def link_schema(db: SandboxDB, question: str, joins: list[tuple[str, str, str, str]], limit: int = SCHEMA_TABLES,
                 samples: bool = True) -> Linked:
     """The tables (with columns, row counts and, if samples, one sample row) a question is most likely about."""
+    from eai.query_semantics import domain, logical_names, warehouse_tables
+
     objs = db.objects()
+    requested, warehouse, logical = domain(db, question), warehouse_tables(db), logical_names(db)
+    if requested:
+        objs = [o for o in objs if (o["name"].lower() in warehouse) == (requested == "warehouse")]
     words = {_singular(w) for w in _WORD.findall(question)}
     total_cols = sum(len(o["columns"]) for o in objs)
     scored = []
@@ -139,6 +144,8 @@ def link_schema(db: SandboxDB, question: str, joins: list[tuple[str, str, str, s
     for o in picked:
         cols = ", ".join(f"{c['name']} {c['type'] or ''}".strip() for c in o["columns"])
         lines.append(f"{o['kind']} {o['name']} ({o['rows']} rows): {cols}")
+        if o['name'].lower() in logical:
+            lines.append(f"  Warehouse source: {logical[o['name'].lower()]} (physical sandbox name: {o['name']}).")
         try:
             sample = db.describe(o["name"], 1)["sample_rows"] if samples else []
         except SandboxError:
@@ -203,6 +210,29 @@ class DataAnswerService:
     def boxes(self) -> dict[str, SandboxConfig]:
         return self.settings.sandboxes(built_only=True)
 
+    def joins(self, system: str):
+        from eai.query_semantics import declared_joins
+
+        return declared_joins(self.graph, self.db(system), set(self.settings.systems().get(system, [])) or None)
+
+    def validate_query(self, sql: str, system: str | None, question: str = "") -> str:
+        from eai.query_semantics import validate
+
+        if not system:
+            holding = []
+            for name in self.boxes():
+                try:
+                    self.db(name).check(sql)
+                    holding.append(name)
+                except SandboxError:
+                    continue
+            if len(holding) != 1:
+                return ""  # the MCP server reports ambiguity/invalid SQL; do not guess a system
+            system = holding[0]
+        if system not in self.boxes():
+            raise SandboxError("unknown_system", f"No built sample database for {system}.")
+        return validate(self.db(system), sql, question, self.joins(system))
+
     def db(self, system: str) -> SandboxDB:
         """One SandboxDB per system: its catalog (with row counts) is read once."""
         cache = self.__dict__.setdefault("_dbs", {})
@@ -246,18 +276,20 @@ class DataAnswerService:
         goes through its hooks (permission, budget, data role, audit); sample rows are then left out of the
         schema the model sees. candidates: the systems the question may use (its scope)."""
         from eai.llm.client import LLMUnavailable
-        from eai.operations import choose_metric, metric_context
+        from eai.operations import choose_metric, metric_context, route_metric
 
         t0 = time.perf_counter()
         curated = choose_metric(self.settings, question, system, candidates, metric)
         if curated is not None:
             return await self._metric_answer(question, curated, run_sql, period_start, period_end, t0)
+        routed = route_metric(self.settings, question, system, candidates) if metric is None else None
+        if routed and period_start is None and period_end is None:
+            return await self._metric_answer(question, routed.curated, run_sql, routed.start, routed.end, t0, routed.limit)
         if period_start is not None or period_end is not None:
             raise ValueError("Date filters require a defined business metric.")
         system = self.pick_system(question, system, candidates)
         db = self.db(system)
-        sources = set(self.settings.sandboxes()[system].sources or self.settings.systems().get(system, []))
-        linked = link_schema(db, question, graph_joins(self.graph, {o["name"] for o in db.objects()}, sources),
+        linked = link_schema(db, question, self.joins(system),
                              samples=run_sql is None)
         ans = DataAnswer(question=question, system=system, status="error", text="", schema_tables=linked.tables)
         if self.llm is None:
@@ -280,6 +312,7 @@ class DataAnswerService:
                 try:
                     if not sql:
                         raise SandboxError("invalid_sql", "The reply held no SQL query.")
+                    self.validate_query(sql, system, question)
                     result = await run_sql(sql, system) if run_sql is not None else db.select(sql)
                     ans.attempts.append({"sql": sql, "ok": True, "rows": len(result.rows)})
                     ans.sql = sql
@@ -302,7 +335,7 @@ class DataAnswerService:
         await self._write(ans, question)
         return self._done(ans, t0)
 
-    async def _metric_answer(self, question, curated, run_sql, start, end, t0) -> DataAnswer:
+    async def _metric_answer(self, question, curated, run_sql, start, end, t0, limit=None) -> DataAnswer:
         from eai.operations import metric_sql
 
         source, system, key, definition = curated
@@ -311,6 +344,12 @@ class DataAnswerService:
                          metric={"id": key, "title": definition.title, "description": definition.description,
                                  "unit": definition.unit, "source": source})
         ans.sql = metric_sql(definition, start, end)
+        if limit is not None:
+            import sqlglot
+
+            ans.sql = sqlglot.parse_one(self.db(system).check(ans.sql), read='sqlite').limit(limit).sql(dialect='sqlite')
+        ans.metric['parameters'] = {'start': start.isoformat() if start else None,
+                                    'end': end.isoformat() if end else None, 'limit': limit}
         try:
             result = await run_sql(ans.sql, system) if run_sql is not None else self.db(system).select(ans.sql)
         except SandboxError as exc:

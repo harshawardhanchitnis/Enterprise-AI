@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from eai.agents.checks import describe, rules_replan
 from eai.agents.context import AgentContext, unavailable
 from eai.agents.state import Plan, ReplanSteps, parse_model
-from eai.answer.citations import HANDLE, check_citations
+from eai.answer.citations import HANDLE, check_citations, handles_in
 from eai.llm.client import LLMUnavailable
 from eai.models import Passage
 
@@ -112,8 +112,11 @@ def _evidence_list(state: dict, limit_chars: int = 14000) -> str:
     entries = sorted(state.get("evidence", {}).values(), key=lambda e: (e["handle"] not in cited, int(e["handle"][1:])))
     out, used = [], 0
     for e in entries:
+        from eai.source_evidence import excerpt
+
+        text = excerpt(e.get('text') or '', state.get('question', ''), 1400)
         line = (f"[{e['handle']}] {e.get('kind')} `{e.get('symbol')}` ({e.get('layer')}, {e.get('path')} "
-                f"lines {e.get('start_line')}-{e.get('end_line')}): {' '.join((e.get('text') or '').split())[:500]}")
+                f"lines {e.get('start_line')}-{e.get('end_line')}): {text}")
         if used + len(line) > limit_chars:
             break
         out.append(line)
@@ -152,7 +155,86 @@ async def write_answer(ctx: AgentContext, state: dict) -> tuple[str, str, list[d
     text = turn.content.strip()
     if not text:
         return rules_answer(state), "rules (the model returned no answer)", [record]
-    return text, "model", [record]
+    return source_definitions(ctx, state, text), "model", [record]
+
+
+def source_definitions(ctx: AgentContext, state: dict, text: str) -> str:
+    """Keep source attribution and actual requested formulas separate from generated paraphrases.
+
+    Only evidence already obtained through tools can supply a definition. This is not an answer cache
+    or a list of expected facts; the formulas and symbols come from the current indexed source.
+    """
+    from eai.source_evidence import excerpt, named_assets, terms
+
+    evidence = state.get('evidence', {})
+    cited = set(handles_in(text))
+    for entry in evidence.values():
+        if entry.get('handle') in cited and entry.get('kind') == 'method':
+            symbol = '.'.join(entry.get('symbol', '').split('.')[-2:])
+            if symbol and symbol.casefold() not in text.casefold():
+                text += f"\n\nSource function: `{symbol}` [{entry['handle']}]."
+            break
+    if not ctx.use_knowledge_graph:
+        return text
+    sources = set(ctx.settings.sources_for(state['systems'])) if state.get('systems') else None
+    for nid in named_assets(ctx.graph, state.get('question', ''), sources):
+        node = ctx.graph.graph.nodes[nid]
+        pid = node.get('passage_id')
+        if node.get('kind') != 'measure' or pid not in evidence:
+            continue
+        passage = ctx.lookup(pid)
+        if passage is None or 'DAX:\n' not in passage.text:
+            continue
+        formula = passage.text.split('DAX:\n', 1)[1].strip()
+        if not formula or len(formula) > 2000:
+            continue
+        if re.sub(r'\s+', '', formula).casefold() not in re.sub(r'\s+', '', text).casefold():
+            name = (node.get('props') or {}).get('measure') or node.get('name', '').rsplit('.', 1)[-1].strip('[]')
+            text += f"\n\nSource DAX for `{name}` [{evidence[pid]['handle']}]:\n```dax\n{formula}\n```"
+        if re.search(r'\bsource\s+file\b|\blineage\b|\bwhat\s+feeds\b|\bwhere\b.{0,70}\bcome\b',
+                     state.get('question', ''), re.I):
+            fields = [n for n in ctx.graph.dependencies(nid, 12)
+                      if n.get('layer') == 'data' and n.get('kind') == 'column'
+                      and n.get('passage_id') in evidence]
+            if fields:
+                text += (f"\n\nStatic source-field mappings for this measure [{evidence[pid]['handle']}]. "
+                         "Possible links require runtime confirmation.\n\n"
+                         "| Source field | Confidence | Evidence |\n|---|---|---|\n")
+                for field in fields[:10]:
+                    label = field['name'].replace('|', r'\|')
+                    handle = evidence[field['passage_id']]['handle']
+                    text += f"| `{label}` | {field.get('confidence', 'possible')} | [{handle}] |\n"
+                if len(fields) > 10:
+                    text += f"\n{len(fields) - 10} further field mappings are omitted; inspect the full lineage.\n"
+    question = state.get('question', '')
+    query_question = bool(re.search(r'\bquery\b', question, re.I))
+    cleaning_question = bool(re.search(r'\b(cleaned|cleaning|normaliz\w*|transform\w*)\b', question, re.I))
+    if query_question or cleaning_question:
+        snippets = []
+        # Retrieve only already-registered source evidence, never a case/reference answer.
+        for pid, entry in evidence.items():
+            p = ctx.lookup(pid)
+            if not p:
+                continue
+            if query_question and p.kind == 'method' and re.search(r'\bSELECT\b|createQuery|CriteriaBuilder', p.text, re.I):
+                snippets.append(('Query implementation', p, entry))
+            elif cleaning_question and p.kind == 'procedure' and re.search(r'\bCASE\b|\bREPLACE\s*\(', p.text, re.I):
+                snippets.append(('Transformation definition', p, entry))
+        words = terms(question)
+        fields = [n.get('name', '').split('.')[-1] for _, n in ctx.graph.graph.nodes(data=True)
+                  if n.get('kind') == 'field' and n.get('passage_id') in evidence
+                  and words & terms(n.get('name', '').split('.')[-1])]
+        snippets.sort(key=lambda s: (-sum(20 if f.lower().endswith(('id', 'key')) else 5 for f in fields
+                                         if re.search(r'\b' + re.escape(f) + r'\b', s[1].text, re.I)),
+                                     -sum(s[1].text.lower().count(w) for w in words)))
+        for title, p, entry in snippets[:1]:
+            # The focused registered window includes lineage field aliases (e.g. an abbreviated
+            # database column) that may not occur in the user's everyday wording.
+            focus = question + ' ' + entry.get('text', '')
+            window = excerpt(p.text, focus, 1500)
+            language = 'java' if p.kind == 'method' else 'sql'
+            text += f"\n\n{title}: `{p.symbol}` [{entry['handle']}]:\n```{language}\n{window}\n```"
+    return text
 
 
 # ------------------------------------------------------------------------------------------------ verify
@@ -172,16 +254,20 @@ PASSAGE_CHARS = 2500
 EVIDENCE_CHARS = 16000
 
 
-def cited_evidence(ctx: AgentContext, handles: dict[str, Passage], cited: list[dict]) -> str:
+def cited_evidence(ctx: AgentContext, handles: dict[str, Passage], cited: list[dict], question: str = "") -> str:
     """What the verifier reads for each cited handle: the full indexed passage (the register keeps only an
     excerpt, which once made a supported claim look unsupported), or the tool's fact as recorded."""
     out, used = [], 0
     for c in cited:
         p = None if c["passage_id"].startswith(TOOL_FACTS) else ctx.lookup(c["passage_id"])
-        text = " ".join((p.text if p else handles[c["handle"]].text).split())[:PASSAGE_CHARS]
+        from eai.source_evidence import excerpt
+
+        registered = handles[c["handle"]].text
+        text = excerpt(p.text, question + " " + registered, PASSAGE_CHARS) if p else registered[:PASSAGE_CHARS]
         if used + len(text) > EVIDENCE_CHARS:
             text = text[:max(0, EVIDENCE_CHARS - used)] + " ... (cut)"
-        out.append(f"[{c['handle']}] {text}")
+        source = p or handles[c['handle']]
+        out.append(f"[{c['handle']}] {source.kind} {source.symbol} ({source.path}): {text}")
         used += len(text)
         if used >= EVIDENCE_CHARS:
             break
@@ -204,9 +290,26 @@ async def verify(ctx: AgentContext, state: dict) -> tuple[dict, list[dict]]:
     for c in state.get("contradictions", []):
         if c["subject"].split(".")[-1].lower() not in draft.lower():
             problems.append(f"The answer does not mention that the tools disagree about `{c['subject']}` ({c['kind']}).")
+    cited_handles = {c['handle'] for c in cit['cited']}
+    query_evidence = {e['handle']: e for e in state.get('evidence', {}).values()
+                      if e.get('handle') in cited_handles and e.get('kind') == 'query_result' and 'query_rows' in e}
+    if query_evidence:
+        from eai.data_answers import untraced_numbers
+
+        extra = []
+        # Graph counts and source line numbers have their own evidence. Check the claims
+        # citing query results, not unrelated numeric facts in another analyst's paragraph.
+        for claim in re.split(r'(?<=[.!?])\s+|\n+', draft):
+            used = [e for h, e in query_evidence.items() if f'[{h}]' in claim]
+            if used:
+                plain = re.sub(r'`[^`]*`', '', claim)
+                extra.extend(untraced_numbers(plain, state.get('question', ''), [r for e in used for r in e['query_rows']]))
+        if extra:
+            problems.append('These final-answer numbers are not in the cited query results: '
+                            + ', '.join(f'{n:g}' for n in sorted(set(extra))) + '. Compute them in SQL or remove them.')
     checked_by, calls = ["code"], []
     if ctx.llm is not None and cit["cited"] and not cit["unknown"]:
-        cited = cited_evidence(ctx, handles, cit["cited"])
+        cited = cited_evidence(ctx, handles, cit["cited"], state.get('question', ''))
         established = "\n".join(f"- {describe(c)}" for c in state.get("contradictions", []))
         messages = [{"role": "system", "content": ctx.prompt("verifier")},
                     {"role": "user", "content": f"Draft:\n{draft}\n\nEvidence it cites:\n{cited}"

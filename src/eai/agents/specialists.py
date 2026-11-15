@@ -22,6 +22,9 @@ COUNT_WORDS = re.compile(r"\b(how many|count|number of)\b", re.I)
 # "what does X depend on", "where does X come from": walk upstream; otherwise downstream (what X affects)
 UPSTREAM = re.compile(r"\b(does \S+(?: \S+)? depend on|depends? on what|come from|comes from|built from|"
                       r"sources? of|upstream)\b", re.I)
+TRACE_REQUEST = re.compile(r"\b(trace|lineage|call.chain|request.flow|upstream|feeds?|calculated|cleaned)\b|"
+                           r"which.{0,100}\bmethods?\b|where.{0,100}\b(come|source|built)\b|"
+                           r"\b(table and column|source file)\b", re.I)
 
 ROLE_PROMPT = {"code_analyst": "code_analyst", "data_analyst": "data_analyst", "impact_analyst": "impact_analyst",
                "single_agent": "single_agent", "single_agent_text": "single_agent"}
@@ -36,10 +39,11 @@ class StepRun:
         self.outcomes: list[ToolOutcome] = []
         self.events: list[dict] = []
         self.calls: list[dict] = []
+        self.question = ""
 
     async def tool(self, name: str, args: dict) -> ToolOutcome:
         emit("tool_call", step=self.step_id, agent=self.role, tool=name, args=args)
-        outcome = await self.ctx.toolbox.call(self.role, name, args, self.thread_id)
+        outcome = await self.ctx.toolbox.call(self.role, name, args, self.thread_id, question=self.question)
         self.ctx.toolbox.cite(outcome, self.evidence, self.role)
         self.outcomes.append(outcome)
         event = {"step": self.step_id, "agent": self.role, "tool": name, "args": args, "ok": outcome.ok,
@@ -92,7 +96,7 @@ class StepRun:
             elif o.tool in ("impact", "dependencies"):
                 verb = "may be affected" if o.tool == "impact" else "is depended on"
                 by_layer: dict[str, list[str]] = {}
-                for i in d["items"][:14]:
+                for i in d["items"][:80]:
                     tag = f"`{i['name']}` ({i['kind']}, {i['confidence']})" + (f" [{i['cite']}]" if i.get("cite") else "")
                     by_layer.setdefault(i["layer"], []).append(tag)
                 lines.append(f"- {d['total']} objects {verb} from `{d['node']}` [{d['cite']}]:")
@@ -113,19 +117,88 @@ class StepRun:
 
 async def react(run: StepRun, question: str, goal: str, prior: str, systems: list[str] | None) -> str:
     ctx = run.ctx
+    run.question = question
     schemas = ctx.toolbox.schemas(run.role)
+    source_only = bool(systems and not set(systems) & set(ctx.sandbox_catalogs))
+    if source_only:
+        schemas = [s for s in schemas if s['function']['name'] not in {'list_tables', 'describe_table', 'run_select'}]
     messages = [{"role": "system", "content": ctx.prompt(ROLE_PROMPT[run.role])},
                 {"role": "user", "content": (
                     f"Question from the user: {question}\nYour goal: {goal}\n"
                     f"Systems to look in: {', '.join(systems) if systems else 'all'}\n"
+                    + ("This scope has source definitions only, no queryable sample database. Use search and source inspection.\n" if source_only else "")
                     + (f"What the team found so far:\n{prior}\n" if prior else "")
                     + "Cite handles exactly as the tool output gives them, for example [S3].")}]
-    budget, used = ctx.cfg.max_tool_calls, 0
+    budget, used, trace_reminded = ctx.cfg.max_tool_calls, 0, False
+    needs_trace = (ctx.use_knowledge_graph and run.role in {"code_analyst", "impact_analyst", "data_analyst"}
+                   and bool(TRACE_REQUEST.search(question)))
+
+    def trace_checked():
+        return any(o.ok and o.tool in {"dependencies", "trace_lineage", "impact", "inspect_asset"} for o in run.outcomes)
+
+    async def check_source_trace() -> bool:
+        """One source-backed graph check within the existing budget, never a guessed node ID."""
+        nonlocal used
+        from eai.source_evidence import named_assets
+
+        # Exact, unique user-named assets are resolved from real indexed metadata before
+        # related search hits. The resulting inspection still uses normal hooks/budget/audit.
+        candidates = named_assets(ctx.graph, question,
+                                  set(ctx.settings.sources_for(systems)) if systems else None)
+        for outcome in run.outcomes:
+            if not outcome.ok:
+                continue
+            entries = (outcome.data.get("hits", []) if outcome.tool == "search" else
+                       outcome.data if outcome.tool == "find_nodes" else
+                       [outcome.data] if outcome.tool == "get_node" else [])
+            for entry in entries:
+                nid = entry.get("node_id") or entry.get("id")
+                if nid in ctx.graph.graph and ctx.graph.graph.nodes[nid].get("kind") in {
+                    "endpoint", "method", "class", "field", "table", "visual", "measure", "column", "procedure", "view", "package",
+                }:
+                    if systems and ctx.graph.graph.nodes[nid].get("source") not in ctx.settings.sources_for(systems):
+                        continue
+                    candidates.append(nid)
+        if not candidates:
+            return False
+        # Prefer the object actually named in the question over an earlier, related result.
+        original_rank = {nid: i for i, nid in enumerate(candidates)}
+        def named(nid):
+            label = ctx.graph.graph.nodes[nid].get("name", "").split(".")[-1].strip("[]")
+            match = re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", question, re.I) if len(label) > 3 else None
+            return (not bool(match), match.start() if match else original_rank[nid])
+        candidates.sort(key=named)
+        name = "inspect_asset" if "inspect_asset" in ctx.toolbox._schemas else "dependencies"
+        args = {"id": candidates[0], "focus": question[:500]} if name == "inspect_asset" else {"id": candidates[0], "depth": 12}
+        call_id = f"source-trace-{run.step_id}-{used}"
+        outcome = await run.tool(name, args)
+        run.events[-1]["selection"] = "source_trace_check"
+        messages.extend([{"role": "assistant", "content": None, "tool_calls": [{"id": call_id,
+            "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]},
+            {"role": "tool", "tool_call_id": call_id, "content": outcome.for_model()}])
+        used += 1
+        return True
+
     while True:
+        if needs_trace and not trace_checked() and (used == 1 or used == budget - 1):
+            await check_source_trace()
         last_turn = used >= budget
         turn, record = await ctx.ask(run.role, messages, schemas, "none" if last_turn else "auto")
         run.calls.append({**record, "step": run.step_id})
         if not turn.tool_calls or last_turn:
+            if not last_turn and not trace_reminded and needs_trace and not trace_checked():
+                if await check_source_trace():
+                    trace_reminded = True
+                    continue
+                # One bounded reminder when a source-tracing task stops at a search excerpt.
+                # The model still chooses the exact object/tool; no expected answer is injected.
+                messages += [turn.assistant_message(), {"role": "user", "content": (
+                    "This goal asks for a multi-step source or call path. You have not checked a graph walk yet. "
+                    "Use a node_id from search or find_nodes, then dependencies for the upstream path. "
+                    "Use trace_lineage for producers/ETL. Keep uncertain links uncertain, and say if coverage ends. "
+                    "Do not stop at a wrapper merely because its direct call is visible.")}]
+                trace_reminded = True
+                continue
             return turn.content.strip()
         messages.append(turn.assistant_message())
         for tc in turn.tool_calls:
@@ -265,9 +338,12 @@ async def work_step(ctx: AgentContext, role: str, step_id: str, question: str, g
                     systems: list[str] | None, evidence: dict, thread_id: str | None = None) -> tuple[StepRun, str, str]:
     """Run one step: with the model when there is one, else (or if no free model can answer) by rules."""
     run = StepRun(ctx, role, step_id, evidence, thread_id)
+    run.question = question
     text, how = "", "rules"
     if role == "data_analyst" and ctx.llm is not None and ctx.data_answers is not None:
-        text, how = await verified_data_step(run, goal or question, systems)
+        # Preserve the user's dataset, period and business meaning; a planner's shortened goal
+        # must not silently turn a warehouse question into an OLTP query.
+        text, how = await verified_data_step(run, question, systems)
     if how == NO_MODEL:  # the chain was just tried for this step: go to the rule-based recipe
         how = "rules (no free model could answer the data step)"
     elif how == NOT_IN_DATA:

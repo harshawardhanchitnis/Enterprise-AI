@@ -147,8 +147,9 @@ def freeze(settings, path: Path = PLAYBOOK) -> dict:
     decisions = [json.loads(line) for line in DECISIONS.read_text(encoding="utf-8").splitlines()] if DECISIONS.exists() else []
     rejected = [d for d in decisions if d["decision"] == "rejected"]
     lines = ["# Reflexion playbook (Phase 5)", "",
-             "Lessons proposed by a model from failed development answers and approved by a person",
-             "(`eval/golden/lesson-decisions.jsonl` holds every decision). Frozen before the first held-out run.",
+             "Lessons proposed by a model from failed development answers; each was approved or rejected by the",
+             "reviewer named in `eval/golden/lesson-decisions.jsonl`, with a reason. Frozen before any run of the",
+             "`c2_playbook` arm; the held-out cases were not read for it.",
              "The `c2_playbook` arm gives these lines to the team's planner and writer as background.", ""]
     lines += [f"- {e['text']}" for e in approved]
     lines += ["", f"Approved: {len(approved)}. Rejected: {len(rejected)}."]

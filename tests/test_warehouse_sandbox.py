@@ -116,3 +116,49 @@ def test_adding_again_replaces_the_warehouse_tables_but_never_a_transactional_on
     with pytest.raises(ValueError, match="not a table"):
         add_warehouse_tables(*args, ["Fact.Nothing"], log=lambda *_: None, connect=_Conn)
     assert SandboxDB(sandbox).describe("Fact_Sale")["rows"] == 3  # a failed build leaves the sandbox as it was
+
+
+def test_schema_explorer_counts_only_explicitly_copied_warehouse_tables(sandbox, tmp_path):
+    from types import SimpleNamespace
+
+    import networkx as nx
+
+    from eai.workspaces import schema
+
+    add_warehouse_tables(tmp_path / "dw.bak", sandbox, "image", "WideWorldImportersDW",
+                         ["Fact.Sale", "Dimension.City"], log=lambda *_: None, connect=_Conn)
+    with sqlite3.connect(sandbox) as conn:
+        conn.execute("CREATE TABLE Sale (id INTEGER)")
+        conn.execute("INSERT INTO Sale VALUES (1)")
+    graph = nx.DiGraph()
+    for name, source in [("WideWorldImporters.Sales.Sale", "oltp"),
+                         ("WideWorldImportersDW.Fact.Sale", "dw"),
+                         ("WideWorldImportersDW.Dimension.City", "dw"),
+                         ("WideWorldImportersDW.Other.Sale", "dw")]:
+        graph.add_node(name, name=name, source=source, layer="data", kind="table")
+    box = SimpleNamespace(database=sandbox, dialect="tsql", sources=["oltp"], warehouse={"sources": ["dw"]})
+    settings = SimpleNamespace(systems=lambda: {"wwi": ["oltp", "dw"]},
+                               sandboxes=lambda **_: {"wwi": box})
+    rows = {r["name"]: r["sample_rows"] for r in schema(settings, SimpleNamespace(graph=graph), "wwi")}
+    assert rows == {"WideWorldImporters.Sales.Sale": 1, "WideWorldImportersDW.Fact.Sale": 3,
+                    "WideWorldImportersDW.Dimension.City": 2, "WideWorldImportersDW.Other.Sale": None}
+
+
+def test_contradiction_check_resolves_physical_warehouse_names_to_their_source(sandbox, tmp_path):
+    from types import SimpleNamespace
+
+    from eai.agents.checks import _graph_lookup
+    from eai.graph import GraphStore
+    from eai.models import Node
+
+    add_warehouse_tables(tmp_path / 'dw.bak', sandbox, 'image', 'WideWorldImportersDW',
+                         ['Fact.Sale'], log=lambda *_: None, connect=_Conn)
+    graph = GraphStore('sqlite:///' + (tmp_path / 'alias.db').as_posix())
+    graph.replace_all([
+        Node(id='data:table:example.fact.sale', name='example.fact.sale', kind='table', layer='data', source='dw'),
+        Node(id='bi:table:Fact_Sale', name='Fact_Sale', kind='table', layer='bi', source='report'),
+    ], [])
+    cfg = SimpleNamespace(database=sandbox, warehouse={'sources': ['dw']})
+    ctx = SimpleNamespace(graph=graph, settings=SimpleNamespace(sandboxes=lambda **_: {'sample': cfg}))
+    assert _graph_lookup(ctx, 'Fact_Sale')['id'] == 'data:table:example.fact.sale'
+    assert _graph_lookup(ctx, 'Missing_Table') is None

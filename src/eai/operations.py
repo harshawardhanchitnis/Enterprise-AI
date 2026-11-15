@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
@@ -17,12 +18,20 @@ class Asset(BaseModel):
     assets: list[str] = Field(default_factory=list, max_length=30)
 
 
+class MetricIntent(BaseModel):
+    required: list[list[str]] = Field(min_length=1, max_length=8)
+    vocabulary: list[str] = Field(default_factory=list, max_length=50)
+    allow_top: bool = False
+
+
 class Metric(Asset):
     sql: str = Field(min_length=1, max_length=8000)
     unit: str = Field(max_length=40)
     aliases: list[str] = Field(default_factory=list, max_length=20)
     joins: list[str] = Field(default_factory=list, max_length=20)
-    period_column: str | None = Field(default=None, pattern=r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$")
+    intent: MetricIntent | None = None
+    period_column: str | None = Field(default=None, pattern=(
+        r"^(?:[A-Za-z_]\w*|\[[A-Za-z_][\w ]*\])(?:\.(?:[A-Za-z_]\w*|\[[A-Za-z_][\w ]*\]))?$"))
 
 
 class QualityCheck(Asset):
@@ -108,6 +117,69 @@ def choose_metric(settings: Settings, question: str, system: str | None = None,
     matches = [(rel, c.system, key, m) for rel, c, key, m in allowed
                if normalized in {" ".join(a.casefold().strip(" ?.").split()) for a in m.aliases}]
     return matches[0] if len(matches) == 1 else None
+
+
+class MetricRequest(NamedTuple):
+    curated: tuple
+    start: date | None
+    end: date | None
+    limit: int | None
+
+
+_INTENT_FILLER = set('a an the and or in of for during calendar year was were is are what which how much '
+                     'give show me tell with had has have their its name total highest largest greatest most '
+                     'top by per each all warehouse data sale'.split())
+
+
+def route_metric(settings: Settings, question: str, system=None, candidates=None) -> MetricRequest | None:
+    """A closed, opt-in grammar over versioned metric metadata; no model and no stored results.
+
+    Only an optional calendar year and numeric top-N are supported. Unknown words, exclusions,
+    fiscal periods, dates, extra numbers and ambiguous definitions fall back to the regular SQL path.
+    They are never silently dropped from a business question.
+    """
+    from eai.data_answers import _singular
+
+    if any(op in question for op in '%=<>+*/$-') or any(ch.isalpha() and not ch.isascii() for ch in question):
+        return None  # do not discard operators, non-English filters or geography names while tokenising
+    if not re.search(r'^\s*(?:which|what|show|give|tell|how\s+much)\b', question, re.I):
+        return None
+    if re.search(r'^\s*(?:which|what)\s+(?:data\s+)?warehouse\s+(?:has|had|is|was)\b', question, re.I):
+        return None
+    if re.search(r'^\s*(?:is|was|are|were|has|have|had|did|does|do|can|will)\b', question, re.I):
+        return None  # a yes/no proposition is not a request for a ranked metric table
+    if re.search(r'\b(?:which|what)\s+(?:calendar\s+)?years?\b', question, re.I):
+        return None  # do not substitute a state ranking when the requested output is a year
+    words = {_singular(w) for w in re.findall(r'[A-Za-z_]+', question)}
+    years = re.findall(r'\b(?:19|20)\d{2}\b', question)
+    top = re.search(r'\btop\s+(\d{1,3})\b', question, re.I)
+    if len(years) > 1:
+        return None
+    allowed_numbers = set(years + ([top[1]] if top else []))
+    if set(re.findall(r'\d+', question)) != allowed_numbers:
+        return None
+    ranked = bool(words & {'highest', 'largest', 'greatest', 'most'})
+    if (top or ranked) and words & {'each', 'all'}:
+        return None
+    limit = int(top[1]) if top else 1 if ranked else None
+    if limit is not None and not 1 <= limit <= 200:
+        return None
+    found = []
+    for rel, c, key, metric in _metric_candidates(settings, system, candidates):
+        intent = metric.intent
+        if intent is None or (limit is not None and not intent.allow_top):
+            continue
+        groups = [{_singular(w) for w in group} for group in intent.required]
+        if not all(group & words for group in groups):
+            continue
+        vocabulary = _INTENT_FILLER | {_singular(c.system)} | set().union(*groups) | {
+            _singular(w) for w in intent.vocabulary}
+        if words - vocabulary or (years and not metric.period_column):
+            continue
+        year = int(years[0]) if years else None
+        found.append(MetricRequest((rel, c.system, key, metric), date(year, 1, 1) if year else None,
+                                   date(year, 12, 31) if year else None, limit))
+    return found[0] if len(found) == 1 else None
 
 
 def metric_context(settings: Settings, system: str) -> str:

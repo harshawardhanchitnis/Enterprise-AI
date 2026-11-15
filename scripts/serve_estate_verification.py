@@ -23,6 +23,7 @@ from eai.sandbox import build_sandbox
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18741)
+    parser.add_argument("--all-sources", action="store_true", help="Use the existing full index and built sandboxes")
     parser.add_argument("--work-dir", type=Path, default=PROJECT_ROOT / "data/verification" / ("browser-" + uuid4().hex[:8]))
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
@@ -43,11 +44,17 @@ def main() -> None:
         agents=replace(source.agents, checkpoints=sqlite("checkpoints.db"), change_desk=here / "desk.db",
                        control_db=here / "control.db", approval_key=here / "approval.key"),
         memory=replace(source.memory, enabled=False), guard=replace(source.guard, classifier=False))
-    build_sandbox(cfg.sandbox.database, cfg.sandbox.scripts)
-    result = run_ingest(cfg, embedder=HashEmbedder())
-    if result.errors:
-        raise RuntimeError(str(result.errors))
-    runtime = build_runtime(cfg, embedder=HashEmbedder(), llm=None, reranker=None)
+    if args.all_sources:
+        cfg = replace(cfg, data_dir=source.data_dir, index_dir=source.index_dir, graph_db_url=source.graph_db_url,
+                      sources=source.sources, sandbox=source.sandbox, extra_sandboxes=source.extra_sandboxes,
+                      retrieval=source.retrieval)
+        runtime = build_runtime(cfg, llm=None, reranker=None)
+    else:
+        build_sandbox(cfg.sandbox.database, cfg.sandbox.scripts)
+        result = run_ingest(cfg, embedder=HashEmbedder())
+        if result.errors:
+            raise RuntimeError(str(result.errors))
+        runtime = build_runtime(cfg, embedder=HashEmbedder(), llm=None, reranker=None)
     app = create_app(runtime)
     app.mount("/", StaticFiles(directory=PROJECT_ROOT / "apps/web/dist", html=True))
     print(f"Existing app, isolated test configuration: http://127.0.0.1:{args.port}; data: {here}", flush=True)

@@ -129,11 +129,12 @@ def run_answers(settings, which: str, arm_name: str = "c2", split: str = "dev", 
     rows = []
 
     async def go():
-        async with AgentService.open(settings, rt) as svc:
+        async with AgentService.open(settings, rt, checkpoints="memory",
+                                     use_knowledge_graph=arm.get("knowledge_graph", True)) as svc:
             for c in cases:
                 t0 = time.perf_counter()
                 try:
-                    ans = await answer_case(svc, arm, c)
+                    ans = await answer_case(svc, rt, arm, c)
                 except Exception as exc:
                     ans = {"degraded": True, "error": f"{type(exc).__name__}: {exc}"[:300]}
                 if ans.get("degraded"):
@@ -141,8 +142,12 @@ def run_answers(settings, which: str, arm_name: str = "c2", split: str = "dev", 
                                  "why": ans.get("error") or "no free model answered (rules fallback)"})
                     print(f"{c['id']}: no model answer; not scored", flush=True)
                     continue
-                row = {**golden.check(c, ans), "answered": True, "arm": arm_name,
-                       **{k: ans[k] for k in ("text", "cited_paths", "model_calls", "served_by", "seconds") if k in ans}}
+                row = {**golden.check(c, ans), **ans, "answered": True, "arm": arm_name}
+                if ans.get("thread_id"):
+                    state = await svc.values(ans["thread_id"])
+                    row["trace"] = state.get("trace", [])
+                    row["findings"] = state.get("findings", [])
+                    row["tool_events"] = state.get("tool_events", [])
                 rows.append(row)
                 print(f"{c['id']} {arm_name}: {'pass' if row['passed'] else 'FAIL'} facts={row['facts']} "
                       f"numbers={row['numbers']} cited={row['cited']} missed={row['facts_missed']} "

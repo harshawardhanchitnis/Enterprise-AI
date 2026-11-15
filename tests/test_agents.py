@@ -575,3 +575,84 @@ def test_the_verifier_is_told_what_code_established(team):
             return await verify(svc.ctx, state)
     verdict, _ = run(go())
     assert verdict["passed"] and "Established by code checks" in seen[0] and "`deliveries`" in seen[0]
+
+
+def test_long_graph_results_keep_tail_citations_and_uncertainty_as_valid_json():
+    from eai.agents.toolbox import GRAPH_OUTPUT_CHARS, ToolOutcome
+
+    items = [{"id": f"code:method:example.Service.stage{i}", "name": f"Service.stage{i}", "kind": "method",
+              "depth": i, "confidence": "possible" if i == 14 else "verified", "cite": f"S{i + 1}",
+              "path": "src/" + "repeated/" * 30 + "Service.java", "via": [{"evidence": "long" * 500}]}
+             for i in range(15)]
+    outcome = ToolOutcome("dependencies", {"id": "code:endpoint:GET /example"}, True,
+                          {"node": "code:endpoint:GET /example", "total": 15, "truncated": False, "items": items})
+    rendered = outcome.for_model()
+    data = json.loads(rendered)
+    assert len(rendered) <= GRAPH_OUTPUT_CHARS and data["omitted"] == 0 and len(data["items"]) == 15
+    assert data["items"][-1]["cite"] == "S15" and data["items"][-1]["confidence"] == "possible"
+
+
+def test_large_graph_compaction_reports_omissions_without_dropping_confidence():
+    from eai.agents.toolbox import ToolOutcome
+
+    nodes = [{"name": "x" * 300 + str(i), "kind": "column", "confidence": "possible", "cite": f"S{i}"}
+             for i in range(80)]
+    data = json.loads(ToolOutcome("dependencies", {}, True, {"items": nodes, "truncated": True}).for_model())
+    assert data["truncated"] and data["omitted"] > 0
+    assert len(data["items"]) + data["omitted"] == 80
+    assert all(row["confidence"] == "possible" for row in data["items"])
+
+
+def test_call_chain_task_inspects_source_before_stopping(team):
+    from eai.agents.specialists import work_step
+
+    settings, rt = team
+    llm = ScriptedLLM({"code": [call("find_nodes", query="customers.phone"),
+        ChatTurn("The dependency set is now checked.", [])]})
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=llm, checkpoints="memory") as svc:
+            return await work_step(svc.ctx, "code_analyst", "p1", "Trace the source of the customer field",
+                                   "Follow the upstream call chain", "", ["shop"], {})
+
+    result, text, how = run(go())
+    assert [e["tool"] for e in result.events] == ["find_nodes", "inspect_asset"]
+    assert text == "The dependency set is now checked." and how == "model"
+
+
+def test_final_numeric_check_rejects_query_inventions_without_rejecting_graph_counts(team):
+    from eai.agents.supervisor import verify
+
+    settings, rt = team
+    evidence = {
+        'sandbox:query-test': {'id': 'sandbox:query-test', 'handle': 'S1', 'source': 'data-sandbox',
+            'path': 'sandbox/shop', 'layer': 'data', 'kind': 'query_result', 'symbol': 'count',
+            'start_line': 0, 'end_line': 0, 'text': 'Query result: orders 7', 'query_rows': [[7]]},
+        'graph:test': {'id': 'graph:test', 'handle': 'S2', 'source': 'knowledge-graph',
+            'path': 'graph', 'layer': 'data', 'kind': 'dependencies_walk', 'symbol': 'upstream',
+            'start_line': 0, 'end_line': 0, 'text': '60 upstream objects reached'},
+    }
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints='memory') as svc:
+            bad, _ = await verify(svc.ctx, {'question': 'How many orders?', 'evidence': evidence,
+                'draft': 'There are 60 upstream objects [S2].\nThe query returned 999 orders [S1].'})
+            good, _ = await verify(svc.ctx, {'question': 'How many orders?', 'evidence': evidence,
+                'draft': 'There are 60 upstream objects [S2].\nThe query returned 7 orders [S1].'})
+            return bad, good
+
+    bad, good = run(go())
+    assert not bad['passed'] and any('999' in p for p in bad['problems'])
+    assert all('60' not in p for p in bad['problems']) and good['passed']
+
+
+def test_failed_source_verification_withholds_the_draft_and_keeps_it_for_audit():
+    from eai.agents.graph import build_answer
+
+    state = {'draft': 'The invented satisfaction score is 99 [S99].', 'evidence': {},
+             'verdict': {'passed': False, 'problems': ['Unknown citation S99'],
+                         'citations': {'cited': [], 'unknown': ['S99']}}}
+    answer = build_answer(state)
+    assert answer['withheld'] and not answer['verified']
+    assert '99' not in answer['text'] and 'invented satisfaction' not in answer['text']
+    assert 'cannot answer' in answer['text'] and state['draft'].startswith('The invented')

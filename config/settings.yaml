@@ -71,6 +71,10 @@ sources:
     system: wideworldimporters
     path: data/repos/sql-server-samples/samples/databases/wide-world-importers/power-bi-dashboards
     include: ["**/*.pbix"]
+  - name: wwi-operations              # team-authored contracts over the restored Microsoft sample
+    system: wideworldimporters
+    path: demo-estate/wwi-operations
+    include: ["*.operations.json", "*.md"]
 
   # Shopizer (Apache 2.0), an e-commerce application: the orders feature only, pinned to commit 6a4a0a65
   # (upstream branch 3.2.7) by scripts/fetch_demo_estate.py. Reference material: no sample database.
@@ -193,7 +197,7 @@ agents:
   checkpoints: sqlite:///data/checkpoints.db   # EAI_CHECKPOINTS overrides (PostgreSQL in Docker)
   max_replans: 2
   max_tool_calls: 4                     # per specialist step (each call is one more model turn)
-  max_revisions: 1                      # verifier -> revise loops
+  max_revisions: 2                      # allow a second correction of a source/SQL explanation
   prompts: prompts/agents
   # Phase 3 control: every write waits for a person's approval, bound to the exact payload
   control_db: data/control.db           # action requests, their history, the tool audit log

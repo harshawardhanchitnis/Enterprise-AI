@@ -321,6 +321,12 @@ class SqlConnector:
                 continue
             if tree is None:
                 continue
+            # sqlglot wraps a statement followed by a trailing comment in Block(Create,
+            # Semicolon). It is still one CREATE, not an unparsed view without columns.
+            if isinstance(tree, exp.Block):
+                statements = [s for s in tree.expressions if not isinstance(s, exp.Semicolon)]
+                if len(statements) == 1:
+                    tree = statements[0]
             if isinstance(tree, exp.Create):
                 kind = (tree.args.get("kind") or "").upper()
                 if kind == "TABLE":

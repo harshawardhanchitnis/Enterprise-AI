@@ -1,0 +1,100 @@
+{
+  "system": "wideworldimporters",
+  "metrics": {
+    "warehouse_sales_totals": {
+      "title": "Warehouse sales, tax and profit",
+      "description": "One row per sale line in Fact.Sale. Sales excluding tax, tax, sales including tax and profit are distinct stored amounts. Sale lines are not invoice counts. This historical sample is not a current operational feed.",
+      "unit": "source monetary units and sale lines",
+      "sql": "SELECT ROUND(SUM(f.[Total Excluding Tax]), 2) AS sales_excluding_tax, ROUND(SUM(f.[Tax Amount]), 2) AS tax_amount, ROUND(SUM(f.[Total Including Tax]), 2) AS sales_including_tax, ROUND(SUM(f.Profit), 2) AS profit, COUNT(*) AS sale_lines FROM Fact_Sale f WHERE 1=1 /*period*/",
+      "period_column": "f.[Invoice Date Key]",
+      "aliases": ["What are the warehouse sales totals", "Show warehouse sales, tax and profit"],
+      "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    },
+    "warehouse_profit_by_state": {
+      "intent": {"required": [["profit"], ["state", "province"]], "vocabulary": ["amount", "corresponding", "wwi"], "allow_top": true},
+      "title": "Warehouse profit by state or province",
+      "description": "Sum Fact.Sale.Profit using the warehouse City Key to Dimension.City.City Key. A City Key is a warehouse surrogate, not the transactional Cities.CityID.",
+      "unit": "source monetary units",
+      "sql": "SELECT d.[State Province] AS state_province, ROUND(SUM(f.Profit), 2) AS profit FROM Fact_Sale f JOIN Dimension_City d ON f.[City Key] = d.[City Key] WHERE 1=1 /*period*/ GROUP BY d.[State Province] ORDER BY profit DESC, state_province",
+      "period_column": "f.[Invoice Date Key]",
+      "joins": ["Fact_Sale.[City Key] = Dimension_City.[City Key]"],
+      "aliases": ["Show warehouse profit by state", "Show warehouse profit by province"],
+      "assets": ["data:table:wideworldimportersdw.fact.sale", "data:table:wideworldimportersdw.dimension.city"]
+    },
+    "warehouse_sales_by_city": {
+      "title": "Warehouse sales excluding tax by city",
+      "description": "Sum the stored Total Excluding Tax, grouped by city and state. Use the warehouse City Key. Cities with identical names in different states remain separate.",
+      "unit": "source monetary units",
+      "sql": "SELECT d.City AS city, d.[State Province] AS state_province, ROUND(SUM(f.[Total Excluding Tax]), 2) AS sales_excluding_tax FROM Fact_Sale f JOIN Dimension_City d ON f.[City Key] = d.[City Key] WHERE 1=1 /*period*/ GROUP BY d.City, d.[State Province] ORDER BY sales_excluding_tax DESC, city, state_province LIMIT 100",
+      "period_column": "f.[Invoice Date Key]",
+      "joins": ["Fact_Sale.[City Key] = Dimension_City.[City Key]"],
+      "aliases": ["Show the top 100 warehouse cities by sales excluding tax"],
+      "assets": ["data:table:wideworldimportersdw.fact.sale", "data:table:wideworldimportersdw.dimension.city"]
+    },
+    "warehouse_sales_coverage": {
+      "title": "Warehouse sale-line coverage",
+      "description": "Actual row count and earliest/latest Invoice Date Key of Fact.Sale. This is not the transactional Invoices table and does not imply complete coverage for other warehouse tables.",
+      "unit": "sale lines and ISO dates",
+      "sql": "SELECT COUNT(*) AS sale_lines, MIN([Invoice Date Key]) AS first_invoice_date, MAX([Invoice Date Key]) AS last_invoice_date FROM Fact_Sale WHERE 1=1 /*period*/",
+      "period_column": "[Invoice Date Key]",
+      "aliases": ["Show warehouse sale-line coverage"],
+      "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    }
+  },
+  "checks": {
+    "warehouse_not_empty": {
+      "title": "Warehouse sale rows present", "description": "An empty restored fact is a failed load, not a zero-sales business result.",
+      "sql": "SELECT CASE WHEN COUNT(*) = 0 THEN 1 ELSE 0 END FROM Fact_Sale", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    },
+    "sale_key_unique": {
+      "title": "Sale keys unique and present", "description": "One warehouse row per Sale Key.",
+      "sql": "SELECT COUNT(*) - COUNT(DISTINCT [Sale Key]) FROM Fact_Sale", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    },
+    "city_key_unique": {
+      "title": "Dimension city keys unique and present", "description": "The surrogate City Key identifies one dimension version.",
+      "sql": "SELECT COUNT(*) - COUNT(DISTINCT [City Key]) FROM Dimension_City", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.dimension.city"]
+    },
+    "date_key_unique": {
+      "title": "Dimension dates unique and present", "description": "The date dimension has one row per Date.",
+      "sql": "SELECT COUNT(*) - COUNT(DISTINCT Date) FROM Dimension_Date", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.dimension.date"]
+    },
+    "sale_city_reference": {
+      "title": "Every sale resolves to its warehouse city", "description": "Check the declared warehouse foreign key, including missing or NULL fact keys.",
+      "sql": "SELECT COUNT(*) FROM Fact_Sale f LEFT JOIN Dimension_City d ON f.[City Key] = d.[City Key] WHERE d.[City Key] IS NULL", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.fact.sale", "data:table:wideworldimportersdw.dimension.city"]
+    },
+    "sale_invoice_date_reference": {
+      "title": "Every invoice date resolves to the date dimension", "description": "Check the invoice date key, independently of delivery date.",
+      "sql": "SELECT COUNT(*) FROM Fact_Sale f LEFT JOIN Dimension_Date d ON f.[Invoice Date Key] = d.Date WHERE d.Date IS NULL", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.fact.sale", "data:table:wideworldimportersdw.dimension.date"]
+    },
+    "sale_money_present": {
+      "title": "Sale financial amounts present", "description": "NULL monetary values must not silently disappear in SUM.",
+      "sql": "SELECT COUNT(*) FROM Fact_Sale WHERE [Total Excluding Tax] IS NULL OR [Tax Amount] IS NULL OR [Total Including Tax] IS NULL OR Profit IS NULL", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    },
+    "sale_tax_reconciles": {
+      "title": "Tax-inclusive sales reconcile", "description": "Including-tax amount equals excluding-tax amount plus tax to one cent, allowing floating-point representation tolerance.",
+      "sql": "SELECT COUNT(*) FROM Fact_Sale WHERE ABS([Total Including Tax] - [Total Excluding Tax] - [Tax Amount]) > 0.010001", "expected": 0,
+      "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    }
+  },
+  "runbooks": {
+    "warehouse_validation": {
+      "title": "Warehouse investigation and sample boundaries",
+      "description": "Investigate keys, tax reconciliation, table identity and partial restored coverage before trusting a report.",
+      "document": "warehouse-contract.md", "assets": ["data:table:wideworldimportersdw.fact.sale"]
+    }
+  },
+  "glossary": {
+    "warehouse_meanings": {
+      "title": "Warehouse keys, sales grain and monetary definitions",
+      "description": "Sale lines versus invoices; warehouse City Key versus OLTP CityID; including versus excluding tax.",
+      "document": "warehouse-contract.md", "assets": ["data:table:wideworldimportersdw.fact.sale", "data:table:wideworldimportersdw.dimension.city"]
+    }
+  }
+}

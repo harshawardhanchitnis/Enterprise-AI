@@ -1,0 +1,39 @@
+{
+ "labelled_by": "AI reviewer A, in place of a person",
+ "labelled_on": "2026-11-16",
+ "note": "Labels were given from the question, the reference answer, the answer and the saved cited evidence, before the judge's scores were looked at. Saved evidence is cut to 600 or 1,500 characters per passage; faithfulness was labelled against what is saved.",
+ "sample": 30,
+ "labelled": 30,
+ "judge_labelled": 30,
+ "items": 30,
+ "correctness": {
+  "kappa": 0.821,
+  "weighted_kappa": 0.872,
+  "exact_agreement": 0.9,
+  "human_counts": [
+   5,
+   7,
+   18
+  ],
+  "judge_counts": [
+   6,
+   6,
+   18
+  ]
+ },
+ "faithfulness": {
+  "kappa": 0.578,
+  "weighted_kappa": 0.626,
+  "exact_agreement": 0.767,
+  "human_counts": [
+   4,
+   7,
+   19
+  ],
+  "judge_counts": [
+   8,
+   4,
+   18
+  ]
+ }
+}

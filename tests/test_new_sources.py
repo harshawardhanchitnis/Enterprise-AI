@@ -69,6 +69,16 @@ def _java() -> ConnectorResult:
     return raw
 
 
+def test_java_only_system_is_visible_in_the_estate_overview(tmp_path):
+    from eai.workspaces import estate_overview
+
+    graph = _store(tmp_path, _java())
+    result = estate_overview(graph, {"shop"}, system_groups={"storefront": ["shop"]})
+    assert result["total"] > 0
+    assert any(n["kind"] == "endpoint" and "/auth/orders" in n["name"] for n in result["nodes"])
+    assert result["groups"]["storefront"]["class"] > 0
+
+
 def test_each_overload_is_its_own_method_and_an_endpoint_leads_to_its_own(tmp_path):
     g = _store(tmp_path, _java())
     first, second = f"code:method:{PKG}.OrderApi.list", f"code:method:{PKG}.OrderApi.list~2"

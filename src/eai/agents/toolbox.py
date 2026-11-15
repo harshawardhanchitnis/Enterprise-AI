@@ -23,13 +23,13 @@ from fastmcp import Client, FastMCP
 from eai.control.hooks import PostHook, PreHook, ToolCall, permission_hook
 from eai.mcp.common import parse_error
 
-READ_TOOLS = ("search", "get_passage", "find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "list_tables",
+READ_TOOLS = ("search", "get_passage", "inspect_asset", "find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "list_tables",
               "describe_table", "run_select")
 WRITE_TOOLS = frozenset({"file_ticket"})
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    "code_analyst": ("search", "get_passage", "find_nodes", "get_node", "dependencies", "trace_lineage"),
-    "data_analyst": ("search", "get_passage", "find_nodes", "get_node", "trace_lineage", "list_tables", "describe_table", "run_select"),
-    "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "search", "get_passage"),
+    "code_analyst": ("search", "get_passage", "inspect_asset", "find_nodes", "get_node", "dependencies", "trace_lineage"),
+    "data_analyst": ("search", "get_passage", "inspect_asset", "find_nodes", "get_node", "trace_lineage", "list_tables", "describe_table", "run_select"),
+    "impact_analyst": ("find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "search", "get_passage", "inspect_asset"),
     "single_agent": READ_TOOLS,  # the C1 baseline: every read tool, no write tool
     "single_agent_text": ("search", "get_passage"),  # experiment E4: no graph and no database, text only
     "action": ("get_passage", "list_tickets", "get_ticket", "file_ticket"),
@@ -37,6 +37,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
 assert all(not (WRITE_TOOLS & set(tools)) for role, tools in ROLE_TOOLS.items() if role != "action")
 
 OUTPUT_CHARS = 3500  # tool output shown to a model, per call
+GRAPH_OUTPUT_CHARS = 7000  # compact graph labels and citations, without repeated full paths
 
 
 @dataclass
@@ -52,7 +53,38 @@ class ToolOutcome:
 
     def for_model(self) -> str:
         body = self.data if self.ok else {"error": self.error}
+        if self.ok and self.tool == "inspect_asset":
+            from eai.source_evidence import excerpt
+
+            rows = []
+            for i in body["items"]:
+                row = {k: i.get(k) for k in ("name", "kind", "confidence", "cite", "via", "declaration", "usage")}
+                if i.get("layer") == "code":
+                    row["via"] = [{**e, "from": ".".join((e.get("from") or "").split(".")[-2:]),
+                                   "to": ".".join((e.get("to") or "").split(".")[-2:])} for e in i["via"]]
+                rows.append(row)
+            available = max(150, min(900, (14000 - len(json.dumps(rows))) // max(1, len(rows))))
+            for row, item in zip(rows, body["items"], strict=True):
+                row["source_excerpt"] = excerpt(item.get("text", ""), body.get("focus", ""), available)
+            return json.dumps({"items": rows, "total": body["total"],
+                               "omitted": body["total"] - len(rows), "note": body["note"]}, ensure_ascii=False)
         text = json.dumps(body, ensure_ascii=False, default=str)
+        if self.ok and self.tool in {"dependencies", "impact"} and len(text) > OUTPUT_CHARS:
+            # Repeated source paths and multi-hop `via` lists can hide most of a graph result.
+            # Keep citable labels/confidence as valid JSON, with explicit coverage limits.
+            items = body.get("items", [])
+            compact = {k: body[k] for k in ("node", "direction", "total", "truncated") if k in body}
+            compact.update(items=[], returned=len(items), omitted=0,
+                           detail="Graph dependency set, not an ordered call chain. Use find_nodes on a name for its ID; retain possible links as uncertain.")
+            for item in items:
+                row = {k: item.get(k) for k in ("name", "kind", "depth", "confidence", "cite")}
+                compact["items"].append(row)
+                candidate = json.dumps(compact, ensure_ascii=False, default=str)
+                if len(candidate) > GRAPH_OUTPUT_CHARS - 100:
+                    compact["items"].pop()
+                    break
+            compact["omitted"] = len(items) - len(compact["items"])
+            return json.dumps(compact, ensure_ascii=False, default=str)
         return text if len(text) <= OUTPUT_CHARS else text[:OUTPUT_CHARS] + ' ... (cut; ask for less)"'
 
     def summary(self) -> str:
@@ -124,6 +156,7 @@ class ToolBox:
         self._where: dict[str, str] = {}
         self._schemas: dict[str, dict] = {}
         self.queries = 0  # sandbox query results registered, for their evidence IDs
+        self.query_validator = None
 
     async def load(self) -> ToolBox:
         for name, server in self.servers.items():
@@ -138,7 +171,7 @@ class ToolBox:
     def schemas(self, role: str) -> list[dict]:
         return [self._schemas[n] for n in ROLE_TOOLS[role] if n in self._schemas]
 
-    async def call(self, role: str, name: str, args: dict, thread_id: str | None = None) -> ToolOutcome:
+    async def call(self, role: str, name: str, args: dict, thread_id: str | None = None, *, question: str = "") -> ToolOutcome:
         if not isinstance(args, dict):
             args = {}
             outcome = ToolOutcome(name, args, False, error={"code": "invalid_arguments",
@@ -146,6 +179,14 @@ class ToolBox:
         else:
             outcome = None
         call = ToolCall(thread_id=thread_id, role=role, tool=name, args=args)
+        if outcome is None:
+            if name == "run_select" and self.query_validator:
+                from eai.sandbox import SandboxError
+
+                try:
+                    self.query_validator(args.get("sql", ""), args.get("system"), question)
+                except SandboxError as exc:
+                    outcome = ToolOutcome(name, args, False, error={"code": exc.code, "message": str(exc)})
         if outcome is None:
             for hook in self.pre_hooks:
                 denial = hook(call)
@@ -196,7 +237,16 @@ class ToolBox:
                                                      "end_line")} | {"text": h["excerpt"]})
         elif outcome.tool == "get_passage":
             mark(d, d["id"], {k: d[k] for k in ("source", "path", "layer", "kind", "symbol", "start_line",
-                                                 "end_line")} | {"text": d["text"][:1500]})
+                                                 "end_line")} | {"text": d["text"][:4000]})
+        elif outcome.tool == "inspect_asset":
+            for item in d["items"]:
+                if item.get("text"):
+                    fields = {k: item[k] for k in ("source", "path", "layer", "kind", "symbol", "start_line", "end_line", "text")}
+                    pid = item.get("passage_id")
+                    if pid in evidence.items:
+                        evidence.items[pid] = {**evidence.items[pid], **fields}
+                        evidence.new[pid] = evidence.items[pid]
+                    mark(item, pid, fields)
         elif outcome.tool == "find_nodes":
             for n in d:
                 mark(n, n.get("passage_id"))
@@ -229,6 +279,7 @@ class ToolBox:
             mark(d, f"sandbox:query-{len(evidence.items) + 1}", {
                 "source": "data-sandbox", "path": f"sandbox/{d.get('system', '')}", "layer": "data",
                 "kind": "query_result", "symbol": d["executed_sql"][:200], "start_line": 0, "end_line": 0,
+                "query_rows": d["rows"], "query_sql": outcome.args.get("sql", ""),
                 "text": f"SQL ({d.get('system', '')}): {outcome.args.get('sql', '')}\nResult ({d['row_count']} rows"
                         f"{', more not shown' if d['truncated'] else ''}): {preview}"[:1500]})
         elif outcome.tool == "describe_table":

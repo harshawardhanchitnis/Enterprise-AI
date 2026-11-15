@@ -1,6 +1,6 @@
 # Verified data answers (signature challenge B), step 1: the plain-English question becomes one SELECT.
 id: data_sql
-version: 3
+version: 4
 
 role: |
   You write one read-only SQL query that answers a question from a sample database.
@@ -16,6 +16,8 @@ task: |
   Decide whether the database holds the data the question needs. If it does, write the query.
 
 constraints:
+  - Preserve the original dataset: a warehouse question uses the warehouse facts and dimensions in the supplied schema. Physical names and source schema names are explicitly listed. Never replace a sale-line fact with transactional Invoices or join a surrogate dimension key to an OLTP ID.
+  - Use the declared join keys and the versioned business definitions. For excluding-tax revenue, use the excluding-tax amount, not a tax-inclusive amount with an excluding-tax alias. State all requested outputs, including counts, separately.
   - Exactly one SELECT (WITH ... SELECT is fine). Never write, create, drop or alter anything.
   - Use only tables and columns listed in the schema, spelled exactly as listed.
   - Let SQL do the counting and arithmetic (COUNT, SUM, AVG, GROUP BY, ORDER BY ... LIMIT); never return raw rows for the reader to add up.

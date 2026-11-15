@@ -86,7 +86,11 @@ def cited_evidence(state: dict) -> list[dict]:
 
 def build_answer(state: dict) -> dict:
     verdict = state.get("verdict", {})
-    return {"text": state.get("draft", ""), "verified": bool(verdict.get("passed")), "problems": verdict.get("problems", []),
+    withheld = not bool(verdict.get('passed'))
+    text = ("I cannot answer this reliably from the available evidence. "
+            "The generated draft failed its source checks and was withheld. "
+            "The verification details explain what could not be confirmed.") if withheld else state.get('draft', '')
+    return {"text": text, "verified": not withheld, "withheld": withheld, "problems": verdict.get("problems", []),
             "checked_by": verdict.get("checked_by", []), "citations": verdict.get("citations", {}),
             "evidence": cited_evidence(state), "evidence_found": len(state.get("evidence", {})),
             "contradictions": state.get("contradictions", []), "replans": state.get("replans", 0),
@@ -314,10 +318,10 @@ class AgentService:
                            prompts=prompts, graph=knowledge_graph, lookup=lookup, control=control, guard=guard,
                            use_knowledge_graph=use_knowledge_graph)
         ctx.load_sandbox_catalog()
-        if ctx.llm is not None:  # Phase 4: data steps become verified data answers (one checked SELECT, traced numbers)
-            from eai.data_answers import DataAnswerService
+        from eai.data_answers import DataAnswerService
 
-            ctx.data_answers = DataAnswerService(settings, ctx.llm, knowledge_graph, settings.agents.prompts)
+        ctx.data_answers = DataAnswerService(settings, ctx.llm, knowledge_graph, settings.agents.prompts)
+        toolbox.query_validator = ctx.data_answers.validate_query
         try:
             async with open_checkpointer(checkpoints or settings.agents.checkpoints) as saver:
                 yield cls(ctx, build_graph(ctx, saver))
