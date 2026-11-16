@@ -1,11 +1,11 @@
 # Accuracy work: run golden cases on the local evaluation model (same settings as E1 to E4).
-#   -Split dev|heldout   -Arms c2,...   -Runs 1..3   -Cases <jsonl>   -Ids P05,W16   -Final (held-out only)
+#   -Split dev|heldout   -Arms c2   -Runs 1,2,3   -Cases <jsonl>   -Ids P05,W16   -Final (held-out only)
 # Results go to -ReportsDirectory (git-ignored). Resumable: an answered case is skipped.
 param(
     [string]$ReportsDirectory = 'eval/reports/accuracy/dev',
     [string]$Split = 'dev',
     [string[]]$Arms = @('c2'),
-    [int[]]$Runs = @(1),
+    [string]$Runs = '1',   # one or more run numbers: 1 or 1,2,3 (a string: -File passes 1,2,3 as one word)
     [string]$Cases = '',
     [string[]]$Ids = @(),
     [switch]$Final
@@ -47,7 +47,7 @@ try {
         ConvertTo-Json | Set-Content -LiteralPath $manifest
 
     $eai = Join-Path $project '.venv/Scripts/eai.exe'
-    foreach ($number in $Runs) {
+    foreach ($number in ($Runs -split ',' | ForEach-Object { [int]$_.Trim() })) {
         foreach ($arm in $Arms) {
             $cli = @('golden', 'run', '--arm', $arm, '--split', $Split, '--run', $number)
             if ($Final) { $cli += '--final' }
