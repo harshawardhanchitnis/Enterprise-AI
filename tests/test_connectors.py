@@ -101,3 +101,14 @@ def test_snake_case_matches_spring_naming():
     assert snake_case("firstName") == "first_name"
     assert snake_case("birthDate") == "birth_date"
     assert snake_case("URLPath") == "url_path"
+
+
+def test_an_annotated_field_gets_its_own_passage_and_its_node_points_there():
+    result, text = _parse(JavaConnector(), MINI / "app", "src/com/acme/shop/Customer.java")
+    field = next(p for p in result.passages if p.symbol == "com.acme.shop.Customer.orders")
+    assert field.kind == "field" and "@JoinColumn(name = \"customer_id\")" in field.text
+    assert "Field of the JPA entity Customer (table customers)" in field.text
+    assert line_slice(text, field.start_line, field.end_line) in field.text
+    node = next(n for n in result.nodes if n.id.endswith("field:com.acme.shop.Customer.orders"))
+    cls = next(p for p in result.passages if p.kind == "class")
+    assert node.passage_id == field.id and node.props["class_passage"] == cls.id

@@ -16,6 +16,7 @@ the same thread ID, and finished steps (and their tool and model calls) are not 
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -30,7 +31,7 @@ from eai.agents.context import AgentContext, emit
 from eai.agents.prompts import load_prompts
 from eai.agents.specialists import work_step
 from eai.agents.state import SPECIALISTS, AgentState
-from eai.agents.supervisor import make_plan, make_replan, verify, write_answer
+from eai.agents.supervisor import DATA_WORDS, make_plan, make_replan, verify, write_answer
 from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS, ToolBox
 from eai.answer.citations import handles_in
 
@@ -119,6 +120,8 @@ def build_answer(state: dict) -> dict:
 
 SEED_HITS = 6
 SEED_CHARS = 1500
+WEB_APP = re.compile(r"\bweb (?:app|application|form|page|ui)\b|\bweb app's\b", re.I)
+API_WORDS = re.compile(r"\b(?:rest|api|openapi|endpoint|swagger)\b", re.I)
 
 
 async def seed_search(ctx: AgentContext, state: dict) -> tuple[Evidence, list[dict], str]:
@@ -132,8 +135,14 @@ async def seed_search(ctx: AgentContext, state: dict) -> tuple[Evidence, list[di
     seed = Evidence(state.get("evidence", {}), ctx.lookup)
     if "search" not in ctx.toolbox._schemas:
         return seed, [], ""
-    args = {"query": question[:500], "top_k": SEED_HITS, **({"systems": systems} if systems else {})}
+    # "The web app" and "the REST API" are different applications of one system: a question naming only the web
+    # app does not start from the API spec (which otherwise outranks the controllers for words like "owner").
+    web_only = bool(WEB_APP.search(question)) and not API_WORDS.search(question)
+    args = {"query": question[:500], "top_k": SEED_HITS * (2 if web_only else 1),
+            **({"systems": systems} if systems else {})}
     outcome = await ctx.toolbox.call("code_analyst", "search", args, state.get("thread_id"), question=question)
+    if outcome.ok and web_only:
+        outcome.data["hits"] = [h for h in outcome.data["hits"] if h.get("layer") != "api"][:SEED_HITS]
     ctx.toolbox.cite(outcome, seed, "search")
     if not outcome.ok:
         return seed, [], ""
@@ -158,7 +167,14 @@ def build_graph(ctx: AgentContext, checkpointer=None):
         seed, events, seed_text = await seed_search(ctx, state)
         plan, how, calls = await make_plan(ctx, state["question"], state.get("systems"), state.get("allow_actions", False),
                                            state.get("background", ""), seed_text)
-        steps = [{"id": f"p{i}", "agent": s.agent, "goal": s.goal, "status": "pending"} for i, s in enumerate(plan.steps, 1)]
+        chosen = list(plan.steps)
+        if len(chosen) > 1 and not DATA_WORDS.search(state["question"]):
+            # A question that asks for no rows, counts or values gets no sample-database step beside the others:
+            # such a step only reports what the copy lacks, and the writer then doubted sound source evidence.
+            kept = [s for s in chosen if s.agent != "data_analyst"]
+            if kept and len(kept) < len(chosen):
+                chosen, how = kept, how + "; sample-database step dropped (the question asks for no data)"
+        steps = [{"id": f"p{i}", "agent": s.agent, "goal": s.goal, "status": "pending"} for i, s in enumerate(chosen, 1)]
         emit("plan", steps=steps, source=how, draft_ticket=plan.draft_ticket, rationale=plan.rationale)
         return {"plan": steps, "plan_source": how, "draft_ticket": plan.draft_ticket, "replans": 0, "revisions": 0,
                 "seed": seed_text, "evidence": seed.new, "tool_events": events,
@@ -171,8 +187,9 @@ def build_graph(ctx: AgentContext, checkpointer=None):
             emit("step", step=step["id"], agent=role, goal=step["goal"])
             prior = "\n".join(f"- {f['agent']}: {f['text'][:600]}" for f in state.get("findings", []))
             if state.get("seed"):
-                prior = (f"A search for the whole question found these passages (open or inspect the relevant ones; "
-                         f"cite them by their handles):\n{state['seed']}" + (f"\n{prior}" if prior else ""))
+                prior = (f"A search for the whole question found these passages. Open the relevant ones with "
+                         f"get_passage or inspect_asset, giving the handle as the id (for example S2), and cite them "
+                         f"by their handles:\n{state['seed']}" + (f"\n{prior}" if prior else ""))
             run, text, how = await work_step(ctx, role, step["id"], state["question"], step["goal"], prior,
                                              state.get("systems"), state.get("evidence", {}), state.get("thread_id"))
             handles = {e["handle"] for e in run.evidence.items.values()}

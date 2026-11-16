@@ -33,6 +33,44 @@ def named_assets(graph, question: str, sources: set[str] | None = None) -> list[
     return [values[0][1] for _, values in sorted(matches.items(), key=lambda pair: pair[1][0][0]) if len(values) == 1]
 
 
+CHANGE_KINDS = {"column": 0, "field": 0, "measure": 1, "table": 2, "view": 2, "procedure": 3, "class": 3,
+                "method": 4, "package": 4}
+
+
+def _norm(text: str) -> str:
+    return " " + re.sub(r"\s+", " ", re.sub(r"[\[\]`'\"(),?]", " ", text.lower())) + " "
+
+
+def change_target(graph, question: str, sources: set[str] | None = None) -> str | None:
+    """The object a change question is about ("if owners.telephone is renamed", "the [Is Salesperson] column of
+    Dimension.Employee"), resolved from real graph names: its last name part must be written in the question,
+    and every further part written there (table, schema) makes it more specific. None when it is ambiguous."""
+    q = _norm(question)
+    q_dots = _norm(question.replace(".", " "))
+    scored = []
+    for nid, node in graph.graph.nodes(data=True):
+        kind = node.get("kind")
+        if kind not in CHANGE_KINDS or (sources and node.get("source") not in sources):
+            continue
+        name = node.get("name") or ""
+        parts = [p.strip() for p in re.sub(r"[\[\]]", ".", name.lower()).split(".") if p.strip()]
+        if not parts or len(parts[-1]) < 3:
+            continue
+        leaf = parts[-1]
+        if f" {leaf} " not in q_dots:
+            continue
+        ancestors = sum(1 for p in parts[:-1] if f" {p} " in q_dots)
+        if not ancestors and (len(leaf) < 6 or (" " not in leaf and not re.search(r"[_A-Z]", name.split(".")[-1]))):
+            continue  # a bare everyday word ("name", "date") names nothing by itself
+        scored.append((-(1 + ancestors), CHANGE_KINDS[kind], -len(leaf), nid, leaf))
+    if not scored:
+        return None
+    scored.sort()
+    best = scored[0]
+    rival = next((s for s in scored[1:] if s[:3] == best[:3] and s[4] != best[4]), None)
+    return None if rival else best[3]
+
+
 def excerpt(text: str, focus: str, size: int = 1400) -> str:
     """A real, contiguous source window, centred on the most informative matching region."""
     if len(text) <= size:

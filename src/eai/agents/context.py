@@ -168,13 +168,19 @@ class AgentContext:
                   tool_choice: str = "auto", max_tokens: int | None = None) -> tuple[ChatTurn, dict]:
         """One model call through the free-only chain, recorded (which model served it, tokens, cost).
         max_tokens: more room for calls whose hidden reasoning is long (the verifier); free, only slower."""
+        from eai.llm.client import PURPOSE
+
         t0 = time.perf_counter()
         s = self.settings.llm
         limit = max(max_tokens or 0, s.max_tokens)
-        if hasattr(self.llm, "chat"):
-            turn = await self.llm.chat(messages, s.temperature, limit, tools, tool_choice)
-        else:  # a client without tool calling (Ollama): plain completion
-            turn = ChatTurn(await self.llm.complete(messages, s.temperature, limit), [], None)
+        token = PURPOSE.set(purpose)
+        try:
+            if hasattr(self.llm, "chat"):
+                turn = await self.llm.chat(messages, s.temperature, limit, tools, tool_choice)
+            else:  # a client without tool calling (Ollama): plain completion
+                turn = ChatTurn(await self.llm.complete(messages, s.temperature, limit), [], None)
+        finally:
+            PURPOSE.reset(token)
         last = dict(getattr(self.llm, "last_call", {}) or {})
         record = {"purpose": purpose, "ms": int((time.perf_counter() - t0) * 1000),
                   **{k: last.get(k) for k in ("provider", "requested", "served_by", "served_by_verified_free", "usage",

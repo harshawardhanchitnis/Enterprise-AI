@@ -20,6 +20,7 @@ sets ``provider.require_parameters``, so it is routed only to free endpoints tha
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import copy
 import logging
 import os
@@ -49,6 +50,11 @@ log = logging.getLogger("eai")
 
 OLLAMA_URL = "http://localhost:11434/v1"
 REQUEST_TIMEOUT = 120.0  # seconds per request
+# What the current model call is for ("answer", "verify", "code_analyst"...), set by the agents: a local model
+# may reason before answering for some purposes only (EAI_OLLAMA_THINK=answer,verify), as that costs time.
+PURPOSE: contextvars.ContextVar[str] = contextvars.ContextVar("eai_llm_purpose", default="")
+THINK_TOKENS = 6000  # room for the hidden reasoning, which counts against max_tokens
+THINK_TIMEOUT = 300.0
 PROVIDERS_WITH_KEYS = {"openrouter": "OPENROUTER_API_KEY", "gemini": "GEMINI_API_KEY"}
 
 
@@ -489,12 +495,21 @@ class OllamaLLM:
 
     provider = "ollama"
 
-    def __init__(self, model: str, base_url: str):
+    def __init__(self, model: str, base_url: str, think_for: set[str] | None = None):
         from openai import AsyncOpenAI
 
         self.name = model
         self.last_call: dict = {}
-        self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0, timeout=REQUEST_TIMEOUT)
+        self.think_for = think_for if think_for is not None else {
+            p.strip() for p in os.environ.get("EAI_OLLAMA_THINK", "").split(",") if p.strip()}
+        self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0,
+                                   timeout=THINK_TIMEOUT if self.think_for else REQUEST_TIMEOUT)
+
+    def _effort(self, max_tokens: int) -> tuple[str, int]:
+        """Reasoning off, or on (with room for it) when the current purpose is one that may think."""
+        if PURPOSE.get() in self.think_for:
+            return "medium", max_tokens + THINK_TOKENS
+        return "none", max_tokens
 
     def _record(self, served, usage, finish) -> None:
         self.last_call = {"provider": self.provider, "requested": self.name, "served_by": served or self.name,
@@ -530,10 +545,11 @@ class OllamaLLM:
         checked = check_tools(tools) if tools else None
         choice = check_tool_choice(tool_choice, checked) if checked else None
         tool_params = {"tools": checked, "tool_choice": choice} if checked else {}
+        effort, max_tokens = self._effort(max_tokens)
         try:
             response = await self._client.chat.completions.create(
                 model=self.name, messages=messages, temperature=temperature, max_tokens=max_tokens,
-                reasoning_effort="none", **tool_params)
+                reasoning_effort=effort, **tool_params)
         except Exception as exc:
             raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
         turn = _turn(response)

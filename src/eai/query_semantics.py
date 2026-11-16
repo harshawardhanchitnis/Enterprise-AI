@@ -61,6 +61,54 @@ def declared_joins(graph, db: SandboxDB, sources: set[str] | None = None) -> lis
     return result
 
 
+def _connected(scope, base: dict[str, str], keys: set) -> set[str]:
+    """The aliases of a scope that its equality predicates join to the first one through declared keys."""
+    connected = set()
+    for eq in scope.expression.find_all(exp.EQ):
+        if eq.find_ancestor(exp.Select) is not scope.expression:
+            continue
+        left, right = eq.this, eq.expression
+        if not isinstance(left, exp.Column) or not isinstance(right, exp.Column):
+            continue
+        a, b = base.get(left.table.lower()), base.get(right.table.lower())
+        if not a or not b or left.table.lower() == right.table.lower():
+            continue
+        if frozenset(((a, left.name.lower()), (b, right.name.lower()))) in keys:
+            connected.add(frozenset((left.table.lower(), right.table.lower())))
+    reached = {next(iter(base))} if base else set()
+    while True:
+        more = reached | {a for edge in connected if edge & reached for a in edge}
+        if more == reached:
+            return reached
+        reached = more
+
+
+def _declared_joins_only(db: SandboxDB, tree, checked: str, joins) -> str:
+    """Tables of a transactional database join only on keys the database declares: a join on anything else
+    (or none, a cross join) multiplies rows into facts the data does not hold, such as a vet for every visit."""
+    keys = {frozenset(((a.lower(), ca.lower()), (b.lower(), cb.lower()))) for a, ca, b, cb in joins}
+    if not keys:
+        return checked  # nothing declared for this database: nothing to hold the query to
+    views = {o["name"].lower() for o in db.objects() if o.get("kind") == "view"}
+    for scope in traverse_scope(tree):
+        base = {alias.lower(): table.name.lower() for alias, table in scope.sources.items() if isinstance(table, exp.Table)}
+        if len(base) < 2 or len(base) != len(scope.sources):
+            continue  # one table, or a derived table whose key lineage is not checked here
+        if any(j.args.get("using") for j in scope.expression.args.get("joins") or []):
+            continue
+        if set(base.values()) & views:
+            continue  # a view carries no declared keys of its own: not judged
+        reached = _connected(scope, base, keys)
+        if len(reached) != len(base):
+            used = set(base.values())
+            allowed = "; ".join(f"{a}.{ca} = {b}.{cb}" for a, ca, b, cb in joins if a.lower() in used and b.lower() in used)
+            raise SandboxError("unapproved_join", "These tables must join on the keys the database declares; "
+                               + (f"declared keys between them: {allowed}." if allowed else
+                                  "no declared key relates them, so the database does not link these records.")
+                               + " If no declared key gives what the question asks for, the data does not hold it.")
+    return checked
+
+
 def validate(db: SandboxDB, sql: str, question: str = "", joins=()) -> str:
     """Return checked SQLite SQL; reject domain substitution and unknown warehouse key joins.
 
@@ -82,7 +130,7 @@ def validate(db: SandboxDB, sql: str, question: str = "", joins=()) -> str:
                                    'Use Total Excluding Tax, or subtract the tax amount explicitly.')
     ware = warehouse_tables(db)
     if not ware:
-        return checked
+        return _declared_joins_only(db, tree, checked, joins)
     requested = domain(db, question)
     actual = {t.name.lower() for scope in traverse_scope(tree) for t in scope.tables
               if isinstance(scope.sources.get(t.alias_or_name), exp.Table)}

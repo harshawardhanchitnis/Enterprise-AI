@@ -260,13 +260,35 @@ class JavaConnector:
                             "annotations": _annotations(fmods),
                             "static": _has_modifier(fmods, "static"),
                             "line": _lines(member)[0],
+                            "lines": _lines(member),
                         }
 
+        entity_table = None
+        if "Entity" in ann_names:
+            table_ann = next((a for a in anns if a["name"] == "Table"), None)
+            entity_table = (table_ann["args"].get("name") or [None])[0] if table_ann else name
         for fname, f in fields.items():
             fid = node_id("code", "field", f"{qualified}.{fname}")
+            fpid = pid
+            # An annotated field (validation, mapping, injection) gets its own small passage: inside the long class
+            # passage its rules lose the ranking to the short getter and setter passages.
+            if f["annotations"] and not f["static"] and f.get("lines"):
+                fstart, fend = f["lines"]
+                fpid = passage_id(ctx.source, ctx.commit, ctx.path, fstart, fend)
+                head = [f"JAVA FIELD {qualified}.{fname}", f"Class: {qualified}", f"File: {ctx.path}",
+                        "Annotations: " + ", ".join("@" + a["name"] for a in f["annotations"]),
+                        f"Type: {f['refs'][0] if f['refs'] else '?'}"]
+                if entity_table:
+                    head.append(f"Field of the JPA entity {name} (table {entity_table})")
+                result.passages.append(Passage(
+                    id=fpid, source=ctx.source, path=ctx.path, layer="code", language="java", kind="field",
+                    symbol=f"{qualified}.{fname}", start_line=fstart, end_line=fend, commit=ctx.commit,
+                    commit_date=ctx.commit_date, text="\n".join(head) + "\n\n" + line_slice(ctx.text, fstart, fend),
+                    node_id=fid))
             result.nodes.append(Node(id=fid, kind="field", layer="code", name=f"{name}.{fname}", source=ctx.source,
-                                     path=ctx.path, passage_id=pid,
-                                     props={"line": f["line"], "type": f["refs"][0] if f["refs"] else None}))
+                                     path=ctx.path, passage_id=fpid,
+                                     props={"line": f["line"], "type": f["refs"][0] if f["refs"] else None,
+                                            "class_passage": pid}))
             edges.append(Edge(src=cid, dst=fid, type="contains", evidence=pid))
             for ref in f["refs"]:
                 target = res.qualify(ref)

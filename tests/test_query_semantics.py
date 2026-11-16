@@ -85,3 +85,23 @@ def test_including_tax_cannot_be_relabelled_as_excluding_tax(warehouse):
     validate(db, 'SELECT SUM([Total Including Tax] - [Tax Amount]) FROM Fact_Trade', 'Sales excluding tax')
     validate(db, 'SELECT SUM([Total Including Tax]), SUM([Total Excluding Tax]) FROM Fact_Trade',
              'Sales including tax and excluding tax')
+
+
+def test_transactional_tables_join_only_on_declared_keys(tmp_path):
+    import sqlite3
+
+    from eai.query_semantics import validate
+    from eai.sandbox import SandboxDB, SandboxError
+
+    path = tmp_path / "clinic.db"
+    with sqlite3.connect(path) as c:
+        c.executescript("CREATE TABLE pets (id INTEGER, name TEXT); CREATE TABLE visits (id INTEGER, pet_id INTEGER);"
+                        "CREATE TABLE vets (id INTEGER, last_name TEXT);")
+    db = SandboxDB(path)
+    joins = [("visits", "pet_id", "pets", "id")]
+    validate(db, "SELECT v.id, p.name FROM visits v JOIN pets p ON p.id = v.pet_id", "", joins)
+    for bad in ("SELECT v.id, x.last_name FROM visits v, vets x",
+                "SELECT v.id, p.name FROM visits v JOIN pets p ON p.id = v.id"):
+        with pytest.raises(SandboxError, match="declares"):
+            validate(db, bad, "", joins)
+    validate(db, "SELECT v.id, x.last_name FROM visits v, vets x", "", [])  # nothing declared: not judged

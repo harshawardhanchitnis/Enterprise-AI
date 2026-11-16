@@ -116,6 +116,10 @@ def link_schema(db: SandboxDB, question: str, joins: list[tuple[str, str, str, s
 
     objs = db.objects()
     requested, warehouse, logical = domain(db, question), warehouse_tables(db), logical_names(db)
+    if requested is None and warehouse:
+        # The warehouse rows were added beside the system's own database: a question that does not ask for the
+        # warehouse is shown the transactional tables ("invoices issued in 2014" counts invoices, not sale lines).
+        requested = "transactional"
     if requested:
         objs = [o for o in objs if (o["name"].lower() in warehouse) == (requested == "warehouse")]
     words = {_singular(w) for w in _WORD.findall(question)}

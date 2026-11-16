@@ -83,3 +83,26 @@ def test_source_lineage_retains_exact_intermediate_fields_only_when_evidence_was
     state['evidence']['field'] = {'handle': 'S2', 'kind': 'column'}
     text = source_definitions(ctx, state, 'Cost [S1].')
     assert 'retail.refined.products.unit_cost' in text and '| possible | [S2]' in text
+
+
+def test_a_change_question_resolves_the_object_it_names_and_refuses_to_guess():
+    from types import SimpleNamespace
+
+    import networkx as nx
+
+    from eai.source_evidence import change_target
+
+    g = nx.DiGraph()
+    g.add_node('data:column:owners.telephone', name='owners.telephone', kind='column', source='app')
+    g.add_node('code:field:Owner.telephone', name='Owner.telephone', kind='field', source='app')
+    g.add_node('bi:column:Contacts.telephone', name='Owner Contacts[telephone]', kind='column', source='bi')
+    g.add_node('data:column:dw.dim.employee.is salesperson', name='dw.dimension.employee.is salesperson',
+               kind='column', source='dw')
+    g.add_node('data:column:dw.stage.is salesperson', name='dw.integration.employee_staging.is salesperson',
+               kind='column', source='dw')
+    g.add_node('data:column:a.name', name='a.name', kind='column', source='app')
+    store = SimpleNamespace(graph=g)
+    assert change_target(store, 'If owners.telephone were renamed, what breaks?') == 'data:column:owners.telephone'
+    assert change_target(store, 'What breaks if the [Is Salesperson] column of Dimension.Employee is renamed?') \
+        == 'data:column:dw.dim.employee.is salesperson'
+    assert change_target(store, 'What if the name changes?') is None  # an everyday word names nothing

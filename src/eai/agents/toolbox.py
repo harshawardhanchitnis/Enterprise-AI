@@ -261,12 +261,14 @@ class ToolBox:
             for i in d["items"]:
                 mark(i, i.get("passage_id"))
             # the walk itself is a fact too ("these N objects are reached"), citable as one piece of evidence
-            listed = "; ".join(f"{i['name']} ({i['kind']}, {i['layer']}, {i['confidence']})" for i in d["items"][:40])
+            listed = "; ".join(f"{i['name']} ({i['kind']}, {i['layer']}, {i['confidence']})" for i in d["items"][:60])
             mark(d, f"graph:{outcome.tool}:{d['node']}", {
                 "source": "knowledge-graph", "path": "graph", "layer": "data", "kind": f"{outcome.tool}_walk",
                 "symbol": d["node"], "start_line": 0, "end_line": 0,
+                "walk_items": [{k: i.get(k) for k in ("name", "kind", "layer", "confidence", "cite")}
+                               for i in d["items"][:60]], "walk_total": d["total"],
                 "text": f"{outcome.tool} of {d['node']}: {d['total']} objects reached"
-                        f"{' (first 40 listed)' if d['total'] > 40 else ''}: {listed}"[:1500]})
+                        f"{' (first 60 listed)' if d['total'] > 60 else ''}: {listed}"[:4000]})
         elif outcome.tool == "list_tables":
             listed = "; ".join(f"{t['kind']} {t['name']} ({t['rows']} rows)" for t in d["tables"])
             mark(d, f"sandbox:catalog:{d['system']}", {

@@ -236,7 +236,33 @@ def source_definitions(ctx: AgentContext, state: dict, text: str) -> str:
             window = excerpt(p.text, focus, 1500)
             language = 'java' if p.kind == 'method' else 'sql'
             text += f"\n\n{title}: `{p.symbol}` [{entry['handle']}]:\n```{language}\n{window}\n```"
-    return text
+    return text + walk_listing(ctx, state, text)
+
+
+WALK_LISTED = 40
+
+
+def walk_listing(ctx: AgentContext, state: dict, text: str) -> str:
+    """For a change question, everything the dependency walk from the changed object reached, by layer and
+    with its confidence: the written answer keeps to a few bullets, and an omitted dependant is a wrong answer."""
+    question = state.get("question", "")
+    if not IMPACT_WORDS.search(question):
+        return ""
+    walks = [e for e in state.get("evidence", {}).values() if e.get("kind") == "impact_walk" and e.get("walk_items")]
+    out = ""
+    for walk in walks[:2]:
+        node = ctx.graph.graph.nodes.get(walk.get("symbol"), {}) if ctx.graph is not None else {}
+        label = node.get("name") or walk.get("symbol", "")
+        by_layer: dict[str, list[str]] = {}
+        for item in walk["walk_items"][:WALK_LISTED]:
+            by_layer.setdefault(item.get("layer") or "other", []).append(
+                f"`{item['name']}` ({item.get('kind')}, {item.get('confidence')})")
+        total = walk.get("walk_total") or len(walk["walk_items"])
+        more = f", the first {WALK_LISTED} listed" if total > WALK_LISTED else ""
+        out += (f"\n\nEverything the dependency walk from `{label}` reaches ({total} objects{more}) "
+                f"[{walk['handle']}]:\n" + "\n".join(f"- {layer}: " + "; ".join(names) + f" [{walk['handle']}]"
+                                                    for layer, names in by_layer.items()))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ verify
@@ -253,6 +279,7 @@ TOOL_FACTS = ("sandbox:", "graph:")
 
 
 PASSAGE_CHARS = 2500
+TOOL_FACT_CHARS = 4000  # a dependency walk lists up to 60 objects
 EVIDENCE_CHARS = 16000
 
 
@@ -265,7 +292,7 @@ def cited_evidence(ctx: AgentContext, handles: dict[str, Passage], cited: list[d
         from eai.source_evidence import excerpt
 
         registered = handles[c["handle"]].text
-        text = excerpt(p.text, question + " " + registered, PASSAGE_CHARS) if p else registered[:PASSAGE_CHARS]
+        text = excerpt(p.text, question + " " + registered, PASSAGE_CHARS) if p else registered[:TOOL_FACT_CHARS]
         if used + len(text) > EVIDENCE_CHARS:
             text = text[:max(0, EVIDENCE_CHARS - used)] + " ... (cut)"
         source = p or handles[c['handle']]

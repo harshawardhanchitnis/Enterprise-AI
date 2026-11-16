@@ -41,7 +41,24 @@ class StepRun:
         self.calls: list[dict] = []
         self.question = ""
 
+    def resolve_handle(self, name: str, args: dict) -> dict:
+        """Models often pass a handle they were shown ("S3") where a tool wants a passage or node ID."""
+        ref = str(args.get("id", "")).strip("[] ") if isinstance(args, dict) else ""
+        if not re.fullmatch(r"S\d+", ref):
+            return args
+        entry = next((e for e in self.evidence.items.values() if e["handle"] == ref), None)
+        if entry is None:
+            return args
+        if name == "get_passage":
+            return {**args, "id": entry["id"]}
+        if name in ("inspect_asset", "get_node", "dependencies", "impact", "trace_lineage"):
+            passage = self.ctx.lookup(entry["id"])
+            if passage is not None and passage.node_id:
+                return {**args, "id": passage.node_id}
+        return args
+
     async def tool(self, name: str, args: dict) -> ToolOutcome:
+        args = self.resolve_handle(name, args)
         emit("tool_call", step=self.step_id, agent=self.role, tool=name, args=args)
         outcome = await self.ctx.toolbox.call(self.role, name, args, self.thread_id, question=self.question)
         self.ctx.toolbox.cite(outcome, self.evidence, self.role)
@@ -129,7 +146,7 @@ async def react(run: StepRun, question: str, goal: str, prior: str, systems: lis
                     + ("This scope has source definitions only, no queryable sample database. Use search and source inspection.\n" if source_only else "")
                     + (f"What the team found so far:\n{prior}\n" if prior else "")
                     + "Cite handles exactly as the tool output gives them, for example [S3].")}]
-    budget, used, trace_reminded = ctx.cfg.max_tool_calls, 0, False
+    budget, used, trace_reminded, tool_reminded = ctx.cfg.max_tool_calls, 0, False, False
     needs_trace = (ctx.use_knowledge_graph and run.role in {"code_analyst", "impact_analyst", "data_analyst"}
                    and bool(TRACE_REQUEST.search(question)))
 
@@ -179,6 +196,24 @@ async def react(run: StepRun, question: str, goal: str, prior: str, systems: lis
         used += 1
         return True
 
+    if run.role == "impact_analyst" and ctx.use_knowledge_graph:
+        # A change question is answered by the dependency walk from the object it names: run that walk first,
+        # from the exact graph node, instead of hoping the model gets there within its tool budget.
+        from eai.source_evidence import change_target
+
+        sources = set(ctx.settings.sources_for(systems)) if systems else None
+        start = change_target(ctx.graph, question, sources) or change_target(ctx.graph, goal, sources)
+        if start is not None:
+            name = "dependencies" if UPSTREAM.search(question) else "impact"
+            args = {"id": start}
+            outcome = await run.tool(name, args)
+            run.events[-1]["selection"] = "change_target_walk"
+            call_id = f"walk-{run.step_id}"
+            messages.extend([{"role": "assistant", "content": None, "tool_calls": [{"id": call_id,
+                "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]},
+                {"role": "tool", "tool_call_id": call_id, "content": outcome.for_model()}])
+            used += 1
+
     while True:
         if needs_trace and not trace_checked() and (used == 1 or used == budget - 1):
             await check_source_trace()
@@ -198,6 +233,15 @@ async def react(run: StepRun, question: str, goal: str, prior: str, systems: lis
                     "Use trace_lineage for producers/ETL. Keep uncertain links uncertain, and say if coverage ends. "
                     "Do not stop at a wrapper merely because its direct call is visible.")}]
                 trace_reminded = True
+                continue
+            if not last_turn and not run.outcomes and not tool_reminded:
+                # Starting from the seed search's list, a model sometimes reports without opening anything:
+                # one reminder to read the source before answering (it still chooses what to read).
+                messages += [turn.assistant_message(), {"role": "user", "content": (
+                    "You have not called a tool yet. The list you were given only names passages. Open the ones "
+                    "that answer your goal (get_passage or inspect_asset with its id), or search with your own "
+                    "words, then report from what the tools return.")}]
+                tool_reminded = True
                 continue
             return turn.content.strip()
         messages.append(turn.assistant_message())

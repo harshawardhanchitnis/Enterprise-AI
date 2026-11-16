@@ -395,7 +395,8 @@ def test_the_data_step_without_a_sample_database_falls_back(team, tmp_path):
     settings, rt = team
     bare = replace(settings, sandbox=replace(settings.sandbox, database=tmp_path / "missing.db"), extra_sandboxes=[])
     llm = ScriptedLLM({"supervisor": _one_data_step(),
-                       "data": [ChatTurn("- The sample database has not been built.", [])],
+                       # reporting without a tool call gets one reminder to read the sources first
+                       "data": [ChatTurn("- The sample database has not been built.", [])] * 2,
                        "writer": [ChatTurn("No sample data is available.", [])] * 2,
                        "verifier": _verifier_ok()})
     state = run(_run(bare, rt, COUNT_PHONES, llm=llm))  # used to crash: max() of no sample databases
