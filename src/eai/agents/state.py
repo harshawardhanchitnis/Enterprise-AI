@@ -29,6 +29,7 @@ class AgentState(TypedDict, total=False):
     plan: list[dict]  # {"id", "agent", "goal", "status": pending | done | dropped}
     plan_source: str  # model | rules (and why)
     draft_ticket: bool
+    seed: str  # the passages one search for the whole question found, before planning, as handle lines
     replans: int
     addressed: Annotated[list[str], operator.add]  # contradictions a replan has already answered ("kind:subject")
     # what the specialists found

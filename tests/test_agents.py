@@ -363,7 +363,7 @@ def test_a_data_step_the_data_cannot_answer_runs_no_query_and_looks_in_the_sourc
         "data_sql": [ChatTurn(json.dumps({"answerable": False, "sql": "", "reason": "no column records an age"}), [])],
         # the same step may be about an ETL job or a report: the analyst is asked once more, with the verdict
         "data": [lambda m: ChatTurn("No source records a customer's age either; the sample database does not "
-                                    "record it " + re.search(r"\[S\d+\]", m[-1]["content"]).group(0), [])],
+                                    "record it " + re.search(r"checked first:.*?(\[S\d+\])", m[-1]["content"], re.S).group(1), [])],
         "writer": [ChatTurn("The sample database does not record customers' ages.", [])] * 2,  # may be revised once
         "verifier": [ChatTurn('{"supported": true, "problems": []}', [])] * 2,
     })
@@ -498,6 +498,17 @@ def test_a_killed_process_resumes_from_its_last_checkpoint(indexed, tmp_path):
     impact_calls = [e for e in state["tool_events"] if e["tool"] == "impact"]
     assert len(impact_calls) == 1  # the finished step's tool calls were not repeated
     assert [t["node"] for t in state["trace"]].count("plan") == 1 and state["answer"]["verified"]
+
+
+# (before the API tests: the API app closes the shared runtime when its test client shuts down)
+def test_one_search_for_the_whole_question_runs_before_planning_and_reaches_every_step(team):
+    settings, rt = team
+    state = run(_run(settings, rt, "Where is the owner search implemented?"))
+    first = state["tool_events"][0]
+    assert first["agent"] == "search" and first["tool"] == "search" and first["step"] == "p0"
+    assert state["seed"] and all(f"[{h}]" in state["seed"] for h in first["cites"])
+    seeded = [e for e in state["evidence"].values() if e["found_by"] == "search"]
+    assert seeded and {e["handle"] for e in seeded} == set(first["cites"])
 
 
 # ----------------------------------------------------------------------- API
@@ -656,3 +667,33 @@ def test_failed_source_verification_withholds_the_draft_and_keeps_it_for_audit()
     assert answer['withheld'] and not answer['verified']
     assert '99' not in answer['text'] and 'invented satisfaction' not in answer['text']
     assert 'cannot answer' in answer['text'] and state['draft'].startswith('The invented')
+
+
+# ----------------------------------------------------------------------- accuracy work: seed search, confirmed claims
+
+def test_a_failed_check_removes_only_the_unconfirmed_statements():
+    from eai.agents.graph import build_answer
+
+    evidence = {f"p{i}": {"id": f"p{i}", "handle": f"S{i}"} for i in (1, 2, 3)}
+    draft = ("Renaming `owners.telephone` breaks the view `analytics.v_owner_contacts` [S1]. The Owner entity maps "
+             "it [S2].\nThe change also breaks the nightly backup job that exports phone numbers.\n"
+             "- The card counts blank numbers [S3].\n- It is refreshed every hour from the gateway server [S3].\n\n"
+             "Sources: [S1][S2][S3]")
+    problem = "The claim that it is refreshed every hour from the gateway server is not supported by [S3]."
+    answer = build_answer({"draft": draft, "evidence": evidence,
+                           "verdict": {"passed": False, "problems": [problem], "citations": {}}})
+    assert answer["partial"] and not answer["verified"] and not answer["withheld"]
+    assert answer["removed_statements"] == 2 and answer["draft"] == draft
+    text = answer["text"]
+    assert "v_owner_contacts" in text and "counts blank numbers" in text
+    assert "gateway" not in text and "backup job" not in text and "2 statements removed" in text
+
+
+def test_numbers_no_query_produced_are_removed_with_their_sentence():
+    from eai.answer.confirmed import keep_confirmed
+
+    problems = ["These final-answer numbers are not in the cited query results: 1.03417e+06. Compute them in SQL "
+                "or remove them."]
+    text, removed = keep_confirmed("Item 187 has 1,034,169 units [S1]. The query ran on StockItemHoldings [S1].",
+                                   problems, {"S1"})
+    assert removed == 1 and "1,034,169" not in text and "StockItemHoldings" in text

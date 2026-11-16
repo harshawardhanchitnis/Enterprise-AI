@@ -84,13 +84,31 @@ def cited_evidence(state: dict) -> list[dict]:
     return [{k: by_handle[h].get(k) for k in EVIDENCE_FIELDS} for h in cited if h in by_handle]
 
 
-def build_answer(state: dict) -> dict:
-    verdict = state.get("verdict", {})
-    withheld = not bool(verdict.get('passed'))
-    text = ("I cannot answer this reliably from the available evidence. "
+WITHHELD = ("I cannot answer this reliably from the available evidence. "
             "The generated draft failed its source checks and was withheld. "
-            "The verification details explain what could not be confirmed.") if withheld else state.get('draft', '')
-    return {"text": text, "verified": not withheld, "withheld": withheld, "problems": verdict.get("problems", []),
+            "The verification details explain what could not be confirmed.")
+
+
+def build_answer(state: dict) -> dict:
+    """The verified draft; or, when its last check failed, the draft without the statements the checks could
+    not confirm (marked as such); or, when nothing cited is left, no answer."""
+    from eai.answer.confirmed import keep_confirmed
+
+    verdict = state.get("verdict", {})
+    draft = state.get("draft", "")
+    verified = bool(verdict.get("passed"))
+    removed = 0
+    if verified:
+        text = draft
+    else:
+        known = {e["handle"] for e in state.get("evidence", {}).values()}
+        text, removed = keep_confirmed(draft, verdict.get("problems", []), known)
+    withheld = text is None
+    if withheld:
+        text = WITHHELD
+    return {"text": text, "verified": verified, "withheld": withheld, "partial": not verified and not withheld,
+            "removed_statements": removed, "draft": None if verified else draft,
+            "problems": verdict.get("problems", []),
             "checked_by": verdict.get("checked_by", []), "citations": verdict.get("citations", {}),
             "evidence": cited_evidence(state), "evidence_found": len(state.get("evidence", {})),
             "contradictions": state.get("contradictions", []), "replans": state.get("replans", 0),
@@ -99,14 +117,52 @@ def build_answer(state: dict) -> dict:
             "approval": state.get("approval"), "llm": cost_summary(state.get("llm_calls", []))}
 
 
+SEED_HITS = 6
+SEED_CHARS = 1500
+
+
+async def seed_search(ctx: AgentContext, state: dict) -> tuple[Evidence, list[dict], str]:
+    """One search for the whole question before anything is planned (no model call). Its passages get the
+    first handles, so the planner routes by what the sources hold, every specialist starts from them, and the
+    writer always has the passages a plain retrieve-and-answer would have had."""
+    from eai.agents.toolbox import Evidence
+    from eai.source_evidence import excerpt
+
+    question, systems = state["question"], state.get("systems")
+    seed = Evidence(state.get("evidence", {}), ctx.lookup)
+    if "search" not in ctx.toolbox._schemas:
+        return seed, [], ""
+    args = {"query": question[:500], "top_k": SEED_HITS, **({"systems": systems} if systems else {})}
+    outcome = await ctx.toolbox.call("code_analyst", "search", args, state.get("thread_id"), question=question)
+    ctx.toolbox.cite(outcome, seed, "search")
+    if not outcome.ok:
+        return seed, [], ""
+    lines = []
+    for hit in outcome.data["hits"]:
+        entry = seed.items.get(hit["id"])
+        passage = ctx.lookup(hit["id"])
+        if entry is None:
+            continue
+        if passage is not None:  # the whole passage, focused on the question, not the 600-character excerpt
+            entry["text"] = excerpt(passage.text, question, SEED_CHARS)
+        lines.append(f"- [{entry['handle']}] `{hit['symbol']}` ({hit['layer']} {hit['kind']}, {hit['path']} "
+                     f"lines {hit['start_line']}-{hit['end_line']})")
+    event = {"step": "p0", "agent": "search", "tool": "search", "args": args, "ok": outcome.ok,
+             "summary": outcome.summary(), "cites": outcome.cites, "ms": outcome.ms}
+    emit("tool_result", **event)
+    return seed, [event], "\n".join(lines)
+
+
 def build_graph(ctx: AgentContext, checkpointer=None):
     async def plan_node(state: AgentState) -> dict:
+        seed, events, seed_text = await seed_search(ctx, state)
         plan, how, calls = await make_plan(ctx, state["question"], state.get("systems"), state.get("allow_actions", False),
-                                           state.get("background", ""))
+                                           state.get("background", ""), seed_text)
         steps = [{"id": f"p{i}", "agent": s.agent, "goal": s.goal, "status": "pending"} for i, s in enumerate(plan.steps, 1)]
         emit("plan", steps=steps, source=how, draft_ticket=plan.draft_ticket, rationale=plan.rationale)
         return {"plan": steps, "plan_source": how, "draft_ticket": plan.draft_ticket, "replans": 0, "revisions": 0,
-                "llm_calls": calls, "trace": [{"node": "plan", "how": how,
+                "seed": seed_text, "evidence": seed.new, "tool_events": events,
+                "llm_calls": calls, "trace": [{"node": "plan", "how": how, "seed": seed_text,
                                                "steps": [f"{s['id']} {s['agent']}: {s['goal']}" for s in steps]}]}
 
     def specialist(role: str):
@@ -114,6 +170,9 @@ def build_graph(ctx: AgentContext, checkpointer=None):
             step = current_step(state)
             emit("step", step=step["id"], agent=role, goal=step["goal"])
             prior = "\n".join(f"- {f['agent']}: {f['text'][:600]}" for f in state.get("findings", []))
+            if state.get("seed"):
+                prior = (f"A search for the whole question found these passages (open or inspect the relevant ones; "
+                         f"cite them by their handles):\n{state['seed']}" + (f"\n{prior}" if prior else ""))
             run, text, how = await work_step(ctx, role, step["id"], state["question"], step["goal"], prior,
                                              state.get("systems"), state.get("evidence", {}), state.get("thread_id"))
             handles = {e["handle"] for e in run.evidence.items.values()}

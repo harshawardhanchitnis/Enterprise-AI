@@ -23,17 +23,24 @@ try {
     $env:EAI_DOTENV = Join-Path $reports 'no-dotenv'
     $env:EAI_LLM_PROVIDER = 'ollama'
     $env:EAI_LLM_MODEL = $model
-    $env:EAI_LLM_CONTEXT_WINDOW = '8192'
+    $env:EAI_LLM_CONTEXT_WINDOW = '16384'
     $env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1'
     $env:EAI_GOLDEN_REPORTS = $reports
     $env:HF_HUB_OFFLINE = '1'
     $env:PYTHONUTF8 = '1'
     if ($Cases) { $env:EAI_GOLDEN_CASES = (Resolve-Path $Cases).Path } else { Remove-Item Env:EAI_GOLDEN_CASES -ErrorAction SilentlyContinue }
+    # The server's real context, not the one assumed: Ollama's default on an 8 GB GPU is 4,096 tokens.
+    # Start it with scripts/start_local_model.ps1. The model must also sit wholly on the GPU (speed).
+    $loaded = (Invoke-RestMethod 'http://127.0.0.1:11434/api/ps' -TimeoutSec 5).models | Where-Object name -eq $model
+    if (-not $loaded) { throw "Load $model first: scripts/start_local_model.ps1" }
+    if ($loaded.context_length -lt 16384) { throw "The server gives $model a $($loaded.context_length)-token context; start it with scripts/start_local_model.ps1." }
+    if ($loaded.size_vram -lt $loaded.size) { Write-Warning "Only part of $model is on the GPU; runs will be slow." }
     $manifest = Join-Path $reports 'model.json'
     if ((Test-Path -LiteralPath $manifest) -and ((Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json).digest -ne $installed.digest)) {
         throw 'The installed model digest changed. Use a new reports directory.'
     }
-    @{ model = $model; digest = $installed.digest; context = 8192; cases = $Cases } | ConvertTo-Json | Set-Content -LiteralPath $manifest
+    @{ model = $model; digest = $installed.digest; server_context = $loaded.context_length; cases = $Cases } |
+        ConvertTo-Json | Set-Content -LiteralPath $manifest
 
     $eai = Join-Path $project '.venv/Scripts/eai.exe'
     foreach ($number in $Runs) {

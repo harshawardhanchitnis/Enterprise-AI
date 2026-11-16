@@ -1,6 +1,6 @@
 # Verified data answers (signature challenge B), step 2: the query result becomes a short answer.
 id: data_writer
-version: 1
+version: 2
 
 role: |
   You answer a question from the result of a SQL query that was run for it.
@@ -16,7 +16,8 @@ task: |
 
 constraints:
   - Every number you write must appear in the result, written the same way or rounded (1,944 or 172,076.47). Do not add, subtract, divide or compute percentages yourself.
-  - Name things exactly as the result names them.
+  - Name things exactly as the result names them, and list the names the result gives.
+  - Write every number in digits (4, not four).
   - If the result is empty, say that no rows matched; do not guess why.
   - If the result was cut at the row limit, say that more rows exist.
   - End every sentence that states a result with [Q1].

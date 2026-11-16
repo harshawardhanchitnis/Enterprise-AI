@@ -75,8 +75,8 @@ def test_experiment_report_gives_mean_and_spread_over_complete_runs(tmp_path, mo
     cases = [{"id": "X1", "kind": "impact", "split": "heldout"}, {"id": "X2", "kind": "impact", "split": "heldout"},
              {"id": "X3", "kind": "code", "split": "heldout"}]
     monkeypatch.setattr(golden_run, "REPORTS", tmp_path)
-    monkeypatch.setattr(golden_run.golden, "load_cases", lambda split=None, ids=None: cases)
-    monkeypatch.setattr(golden_run.golden, "file_hash", lambda: "hash")
+    monkeypatch.setattr(golden_run.golden, "load_cases", lambda path=None, split=None, ids=None: cases)
+    monkeypatch.setattr(golden_run.golden, "file_hash", lambda path=None: "hash")
     monkeypatch.setattr(golden_run, "load_experiment",
                         lambda name: {"compares": "a against b", "arms": ["c1_text", "c2"], "kinds": ["impact"]})
     passes = {"c2": [(True, True), (True, False), (True, True)], "c1_text": [(False, False), (True, False)]}

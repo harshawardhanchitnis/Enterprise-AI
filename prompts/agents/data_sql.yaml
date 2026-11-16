@@ -1,6 +1,6 @@
 # Verified data answers (signature challenge B), step 1: the plain-English question becomes one SELECT.
 id: data_sql
-version: 4
+version: 5
 
 role: |
   You write one read-only SQL query that answers a question from a sample database.
@@ -26,6 +26,11 @@ constraints:
   - Date ranges: compare ISO text, for example d >= '2015-01-01' AND d < '2016-01-01'.
   - Label periods so each reads on its own: a month as strftime('%Y-%m', d), not the month number alone.
   - Return a person's name as one column (first_name || ' ' || last_name AS name), not as separate parts.
+  - Return names, never bare IDs; when the answer is a thing (a stock item, a customer, a salesperson, a supplier),
+    join to the table that holds its name (for example People.FullName for a SalespersonPersonID) and select the
+    name next to the number.
+  - When a count covers a small set (at most about 10 things), also return their names in the same query, for
+    example with GROUP_CONCAT(name, ', '), so the answer can list them.
   - If no listed table or column records what the question asks for, say so instead of guessing.
 
 format: |

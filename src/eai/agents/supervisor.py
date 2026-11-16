@@ -52,13 +52,15 @@ def rules_plan(question: str, allow_actions: bool) -> Plan:
 
 
 async def make_plan(ctx: AgentContext, question: str, systems, allow_actions: bool,
-                    background: str = "") -> tuple[Plan, str, list[dict]]:
+                    background: str = "", seed: str = "") -> tuple[Plan, str, list[dict]]:
     if ctx.llm is None:
         return rules_plan(question, allow_actions), "rules (no model configured)", []
     messages = [{"role": "system", "content": ctx.prompt("supervisor")},
                 {"role": "user", "content": (f"Background from memory (not evidence):\n{background}\n\n" if background else "")
                  + f"Question: {question}\nSystems chosen by the user: "
-                 f"{', '.join(systems) if systems else 'none (all)'}\nMay draft a change ticket: {allow_actions}"}]
+                 f"{', '.join(systems) if systems else 'none (all)'}\nMay draft a change ticket: {allow_actions}"
+                 + (f"\n\nA search for the question found these passages (where the answer probably lives):\n{seed}"
+                    if seed else "")}]
     try:
         turn, record = await ctx.ask("plan", messages, max_tokens=STRUCTURED_TOKENS)
     except LLMUnavailable as exc:
