@@ -509,7 +509,7 @@ def test_one_search_for_the_whole_question_runs_before_planning_and_reaches_ever
     assert first["agent"] == "search" and first["tool"] == "search" and first["step"] == "p0"
     assert state["seed"] and all(f"[{h}]" in state["seed"] for h in first["cites"])
     seeded = [e for e in state["evidence"].values() if e["found_by"] == "search"]
-    assert seeded and {e["handle"] for e in seeded} == set(first["cites"])
+    assert seeded and set(first["cites"]) <= {e["handle"] for e in seeded}  # plus a shared parent's passage
 
 
 # ----------------------------------------------------------------------- API

@@ -55,6 +55,8 @@ REQUEST_TIMEOUT = 120.0  # seconds per request
 PURPOSE: contextvars.ContextVar[str] = contextvars.ContextVar("eai_llm_purpose", default="")
 THINK_TOKENS = 6000  # room for the hidden reasoning, which counts against max_tokens
 THINK_TIMEOUT = 300.0
+LOCAL_RETRIES = 2  # a malformed tool call (HTTP 500) or an empty turn from the local model is asked again
+LOCAL_TIMEOUT = 300.0  # a local call with a long prompt may need more than two minutes; it costs nothing
 PROVIDERS_WITH_KEYS = {"openrouter": "OPENROUTER_API_KEY", "gemini": "GEMINI_API_KEY"}
 
 
@@ -503,7 +505,7 @@ class OllamaLLM:
         self.think_for = think_for if think_for is not None else {
             p.strip() for p in os.environ.get("EAI_OLLAMA_THINK", "").split(",") if p.strip()}
         self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0,
-                                   timeout=THINK_TIMEOUT if self.think_for else REQUEST_TIMEOUT)
+                                   timeout=THINK_TIMEOUT if self.think_for else LOCAL_TIMEOUT)
 
     def _effort(self, max_tokens: int) -> tuple[str, int]:
         """Reasoning off, or on (with room for it) when the current purpose is one that may think."""
@@ -546,15 +548,25 @@ class OllamaLLM:
         choice = check_tool_choice(tool_choice, checked) if checked else None
         tool_params = {"tools": checked, "tool_choice": choice} if checked else {}
         effort, max_tokens = self._effort(max_tokens)
-        try:
-            response = await self._client.chat.completions.create(
-                model=self.name, messages=messages, temperature=temperature, max_tokens=max_tokens,
-                reasoning_effort=effort, **tool_params)
-        except Exception as exc:
-            raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
-        turn = _turn(response)
-        if not turn.content and not turn.tool_calls:
-            raise LLMUnavailable("Ollama returned neither answer text nor tool calls.")
+        for attempt in range(LOCAL_RETRIES + 1):
+            # A local model now and then writes a tool call the server cannot parse (HTTP 500) or an empty
+            # turn: the same request again, a little warmer, often comes back well formed. When it keeps writing
+            # the same broken call, the last try offers no tools, so it reports in text from what it has.
+            last = attempt == LOCAL_RETRIES
+            params = {} if last and tool_params else tool_params
+            try:
+                response = await self._client.chat.completions.create(
+                    model=self.name, messages=messages, temperature=temperature + 0.3 * attempt,
+                    max_tokens=max_tokens, reasoning_effort=effort, **params)
+            except Exception as exc:
+                if not last and "500" in str(exc):
+                    continue
+                raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
+            turn = _turn(response)
+            if turn.content or turn.tool_calls:
+                break
+            if attempt == LOCAL_RETRIES:
+                raise LLMUnavailable("Ollama returned neither answer text nor tool calls.")
         self._record(response.model, response.usage, turn.finish_reason)
         return turn
 

@@ -156,10 +156,91 @@ async def seed_search(ctx: AgentContext, state: dict) -> tuple[Evidence, list[di
             entry["text"] = excerpt(passage.text, question, SEED_CHARS)
         lines.append(f"- [{entry['handle']}] `{hit['symbol']}` ({hit['layer']} {hit['kind']}, {hit['path']} "
                      f"lines {hit['start_line']}-{hit['end_line']})")
+    lines += _parent_passages(ctx, seed, outcome.data["hits"], question)
+    lines += _callee_passages(ctx, seed, outcome.data["hits"], question)
     event = {"step": "p0", "agent": "search", "tool": "search", "args": args, "ok": outcome.ok,
              "summary": outcome.summary(), "cites": outcome.cites, "ms": outcome.ms}
     emit("tool_result", **event)
     return seed, [event], "\n".join(lines)
+
+
+def _callee_passages(ctx: AgentContext, seed, hits: list[dict], question: str, limit: int = 2) -> list[str]:
+    """A method among the top hits that calls a method whose name is made of the question's own words ("is a pet
+    new" -> isNew): that callee's passage is added, as behaviour often lives one call away (Owner.addPet asks
+    BaseEntity.isNew) and the callee's short text ranks low."""
+    from eai.source_evidence import terms
+
+    if ctx.graph is None:
+        return []
+    g = ctx.graph.graph
+    wanted = {w for w in terms(question) if len(w) >= 3}
+    out = []
+    for hit in hits[:4]:
+        nid = hit.get("node_id")
+        kind = g.nodes[nid].get("kind") if nid in g else None
+        if kind == "template":
+            # A template's ${vet.specialties} is a call to the getter, where the behaviour lives (sorting).
+            for _, field, data in g.out_edges(nid, data=True):
+                name = (g.nodes[field].get("name") or "").split(".")[-1]
+                if data.get("type") != "uses" or g.nodes[field].get("kind") != "field" or name.lower() not in wanted:
+                    continue
+                getter = field.replace("code:field:", "code:method:", 1).rsplit(".", 1)
+                getter = f"{getter[0]}.get{name[:1].upper()}{name[1:]}"
+                pid = g.nodes[getter].get("passage_id") if getter in g else None
+                if pid and pid not in seed.items and len(out) < limit and (handle := seed.handle(pid, found_by="search")):
+                    passage = ctx.lookup(pid)
+                    out.append(f"- [{handle}] `{passage.symbol}` ({passage.layer} {passage.kind}, {passage.path} "
+                               f"lines {passage.start_line}-{passage.end_line}; read by `{hit['symbol']}`)")
+            continue
+        if kind != "method":
+            continue
+        for _, callee, data in g.out_edges(nid, data=True):
+            if data.get("type") != "calls" or len(out) >= limit:
+                continue
+            short = (g.nodes[callee].get("name") or "").split(".")[-1].split("~")[0]
+            words = {w.lower() for w in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", short)
+                     if len(w) >= 3} - {"get", "set", "has", "find", "load", "add"}
+            pid = g.nodes[callee].get("passage_id")
+            if not words or not words <= wanted or not pid or pid in seed.items:
+                continue
+            handle = seed.handle(pid, found_by="search")
+            passage = ctx.lookup(pid)
+            if handle and passage is not None:
+                out.append(f"- [{handle}] `{passage.symbol}` ({passage.layer} {passage.kind}, {passage.path} lines "
+                           f"{passage.start_line}-{passage.end_line}; called by `{hit['symbol']}`)")
+    return out
+
+
+def _parent_passages(ctx: AgentContext, seed, hits: list[dict], question: str, limit: int = 2) -> list[str]:
+    """When two or more hits are parts of one thing (containers of one SSIS package, methods of one class), add
+    that thing's own passage: its summary (the package's steps in order, the class's fields) answers questions
+    about the whole that no single part does, and it often ranks below its parts."""
+    from eai.source_evidence import excerpt
+
+    if ctx.graph is None:
+        return []
+    g = ctx.graph.graph
+    counts: dict[str, int] = {}
+    for hit in hits:
+        nid = hit.get("node_id")
+        if not nid or nid not in g:
+            continue
+        for parent, _, data in g.in_edges(nid, data=True):
+            if data.get("type") == "contains":
+                counts[parent] = counts.get(parent, 0) + 1
+    out = []
+    for parent, n in sorted(counts.items(), key=lambda kv: -kv[1])[:limit]:
+        pid = g.nodes[parent].get("passage_id")
+        if n < 2 or not pid or pid in seed.items:
+            continue
+        handle = seed.handle(pid, found_by="search")
+        passage = ctx.lookup(pid)
+        if handle is None or passage is None:
+            continue
+        seed.items[pid]["text"] = excerpt(passage.text, question, SEED_CHARS)
+        out.append(f"- [{handle}] `{passage.symbol}` ({passage.layer} {passage.kind}, {passage.path} lines "
+                   f"{passage.start_line}-{passage.end_line}; contains {n} of the passages above)")
+    return out
 
 
 def build_graph(ctx: AgentContext, checkpointer=None):

@@ -15,6 +15,7 @@ Start-Sleep -Seconds 2
 $env:OLLAMA_CONTEXT_LENGTH = "$Context"
 $env:LLAMA_ARG_FIT_TARGET = "$GpuMarginMiB"
 $env:OLLAMA_MODELS = $Models
+$env:OLLAMA_KEEP_ALIVE = '60m'  # stay loaded between evaluation steps (the default unloads after 5 idle minutes)
 $log = Join-Path $env:TEMP 'ollama-serve.log'
 Start-Process -FilePath $Ollama -ArgumentList 'serve' -WindowStyle Hidden -RedirectStandardError $log `
     -RedirectStandardOutput (Join-Path $env:TEMP 'ollama-serve.out.log')

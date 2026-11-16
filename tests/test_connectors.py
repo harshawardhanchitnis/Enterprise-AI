@@ -112,3 +112,12 @@ def test_an_annotated_field_gets_its_own_passage_and_its_node_points_there():
     node = next(n for n in result.nodes if n.id.endswith("field:com.acme.shop.Customer.orders"))
     cls = next(p for p in result.passages if p.kind == "class")
     assert node.passage_id == field.id and node.props["class_passage"] == cls.id
+
+
+def test_an_index_is_listed_with_its_table():
+    sql = ("CREATE TABLE pets (id INT PRIMARY KEY, name TEXT, owner_id INT);\n"
+           "CREATE UNIQUE INDEX IF NOT EXISTS unique_owner_pet_name ON pets (owner_id, LOWER(name));\n")
+    result = SqlConnector().parse(FileContext(source="db", path="schema.sql", text=sql, commit="abcdef1234",
+                                              sql_dialect="postgres"))
+    assert [p.kind for p in result.passages] == ["table"]  # no passage of its own: it crowded out answers
+    assert "Index: unique_owner_pet_name (UNIQUE) ON pets (owner_id, LOWER(name)) (line 2)" in result.passages[0].text

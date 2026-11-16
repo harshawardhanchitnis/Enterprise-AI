@@ -256,3 +256,29 @@ def test_a_catalogue_outage_starts_the_client_but_sends_nothing_unverified():
     priced = Catalogue(fetch=lambda: [{"id": FREE, "pricing": {"prompt": "0.000001", "completion": "0"}}])
     with pytest.raises(FreeModelError, match="not verifiably free"):
         OpenRouterFreeLLM([FREE], "test-key", catalogue=priced)
+
+
+def test_a_local_tool_call_the_server_cannot_parse_is_asked_again_a_little_warmer():
+    import asyncio
+    from types import SimpleNamespace
+
+    from eai.llm.client import LLMUnavailable, OllamaLLM
+
+    class Completions:
+        def __init__(self, failures):
+            self.failures, self.temps = failures, []
+
+        async def create(self, **kw):
+            self.temps.append(kw["temperature"])
+            if len(self.temps) <= self.failures:
+                raise RuntimeError("Error code: 500 - qwen3.5 tool call parsing failed")
+            msg = SimpleNamespace(content="ok", tool_calls=None)
+            return SimpleNamespace(model="qwen", usage=None, choices=[SimpleNamespace(message=msg, finish_reason="stop")])
+
+    llm = OllamaLLM("qwen", "http://127.0.0.1:11434/v1", think_for=set())
+    llm._client = SimpleNamespace(chat=SimpleNamespace(completions=Completions(2)))
+    turn = asyncio.run(llm.chat([{"role": "user", "content": "hi"}], 0.1, 50))
+    assert turn.content == "ok" and [round(t, 2) for t in llm._client.chat.completions.temps] == [0.1, 0.4, 0.7]
+    llm._client = SimpleNamespace(chat=SimpleNamespace(completions=Completions(3)))
+    with pytest.raises(LLMUnavailable):
+        asyncio.run(llm.chat([{"role": "user", "content": "hi"}], 0.1, 50))

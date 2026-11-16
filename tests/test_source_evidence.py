@@ -106,3 +106,34 @@ def test_a_change_question_resolves_the_object_it_names_and_refuses_to_guess():
     assert change_target(store, 'What breaks if the [Is Salesperson] column of Dimension.Employee is renamed?') \
         == 'data:column:dw.dim.employee.is salesperson'
     assert change_target(store, 'What if the name changes?') is None  # an everyday word names nothing
+
+
+def test_seed_adds_a_called_method_and_a_templates_getter_named_by_the_question():
+    from types import SimpleNamespace
+
+    import networkx as nx
+
+    from eai.agents.graph import _callee_passages
+    from eai.agents.toolbox import Evidence
+
+    g = nx.DiGraph()
+    g.add_node('code:method:a.Owner.addPet', kind='method', name='Owner.addPet', passage_id='p-add')
+    g.add_node('code:method:a.Base.isNew', kind='method', name='Base.isNew', passage_id='p-new')
+    g.add_node('code:method:a.Base.getId', kind='method', name='Base.getId', passage_id='p-id')
+    g.add_edge('code:method:a.Owner.addPet', 'code:method:a.Base.isNew', type='calls')
+    g.add_edge('code:method:a.Owner.addPet', 'code:method:a.Base.getId', type='calls')
+    g.add_node('code:template:vets.html', kind='template', name='vets.html')
+    g.add_node('code:field:a.Vet.specialties', kind='field', name='Vet.specialties', passage_id='p-field')
+    g.add_node('code:method:a.Vet.getSpecialties', kind='method', name='Vet.getSpecialties', passage_id='p-get')
+    g.add_edge('code:template:vets.html', 'code:field:a.Vet.specialties', type='uses')
+    passages = {pid: SimpleNamespace(id=pid, symbol=pid, layer='code', kind='method', path='x.java', start_line=1,
+                                     end_line=2, source='s', text='...') for pid in ('p-add', 'p-new', 'p-id', 'p-get')}
+    ctx = SimpleNamespace(graph=SimpleNamespace(graph=g), lookup=passages.get)
+    seed = Evidence({}, passages.get)
+    lines = _callee_passages(ctx, seed, [{'node_id': 'code:method:a.Owner.addPet', 'symbol': 'addPet'}],
+                             'How does it decide a pet is new?')
+    assert len(lines) == 1 and 'p-new' in lines[0] and 'p-id' not in seed.items
+    seed = Evidence({}, passages.get)
+    lines = _callee_passages(ctx, seed, [{'node_id': 'code:template:vets.html', 'symbol': 'vets.html'}],
+                             "In what order are a vet's specialties listed?")
+    assert len(lines) == 1 and 'p-get' in lines[0]

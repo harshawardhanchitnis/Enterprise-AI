@@ -240,13 +240,16 @@ def source_definitions(ctx: AgentContext, state: dict, text: str) -> str:
 
 
 WALK_LISTED = 40
+# A change question in its inflected forms ("were renamed", "is removed", "would stop working").
+CHANGE_WORDS = re.compile(r"\b(renam\w*|drop\w*|delet\w*|remov\w*|chang\w*|break\w*|broke\w*|affect\w*|impact\w*)\b|"
+                          r"\bstop(?:s|ped)? working\b", re.I)
 
 
 def walk_listing(ctx: AgentContext, state: dict, text: str) -> str:
     """For a change question, everything the dependency walk from the changed object reached, by layer and
     with its confidence: the written answer keeps to a few bullets, and an omitted dependant is a wrong answer."""
     question = state.get("question", "")
-    if not IMPACT_WORDS.search(question):
+    if not (IMPACT_WORDS.search(question) or CHANGE_WORDS.search(question)):
         return ""
     walks = [e for e in state.get("evidence", {}).values() if e.get("kind") == "impact_walk" and e.get("walk_items")]
     out = ""

@@ -31,6 +31,10 @@ try {
     if ($Cases) { $env:EAI_GOLDEN_CASES = (Resolve-Path $Cases).Path } else { Remove-Item Env:EAI_GOLDEN_CASES -ErrorAction SilentlyContinue }
     # The server's real context, not the one assumed: Ollama's default on an 8 GB GPU is 4,096 tokens.
     # Start it with scripts/start_local_model.ps1. The model must also sit wholly on the GPU (speed).
+    # Load the model (it unloads after a few idle minutes) and keep it loaded for the run.
+    $warm = @{ model = $model; prompt = 'Say OK.'; stream = $false; think = $false; keep_alive = '60m'
+               options = @{ num_predict = 2 } } | ConvertTo-Json
+    Invoke-RestMethod 'http://127.0.0.1:11434/api/generate' -Method Post -Body $warm -ContentType 'application/json' -TimeoutSec 300 | Out-Null
     $loaded = (Invoke-RestMethod 'http://127.0.0.1:11434/api/ps' -TimeoutSec 5).models | Where-Object name -eq $model
     if (-not $loaded) { throw "Load $model first: scripts/start_local_model.ps1" }
     if ($loaded.context_length -lt 16384) { throw "The server gives $model a $($loaded.context_length)-token context; start it with scripts/start_local_model.ps1." }

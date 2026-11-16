@@ -166,6 +166,13 @@ def _title(kind: str, written: str | None, name: str) -> str:
 # --------------------------------------------------------------------------- T-SQL CREATE TABLE
 
 _CREATE_TABLE = re.compile(r"\s*CREATE\s+TABLE\b", re.IGNORECASE)
+_CREATE_INDEX = re.compile(r"CREATE\s+(UNIQUE\s+)?(?:CLUSTERED\s+|NONCLUSTERED\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+                           r"([\w\[\]\".]+)\s+ON\s+([\w\[\]\".]+)\s*\((.*)\)", re.IGNORECASE | re.DOTALL)
+
+
+def table_name_text(written: str) -> str:
+    """A table name as written in DDL text ("[Sales].[Invoices]", "pets"), without quoting."""
+    return ".".join(part.strip('[]"') for part in written.split("."))
 _HISTORY_TABLE = re.compile(r"HISTORY_TABLE\s*=\s*(\[[^\]]+\]|\w+)\s*\.\s*(\[[^\]]+\]|\w+)", re.IGNORECASE)
 _TSQL_TABLE_EXTRAS = [
     # dynamic data masking: MASKED WITH (FUNCTION = 'default()')
@@ -288,6 +295,7 @@ class SqlConnector:
 
     def parse(self, ctx: FileContext) -> ConnectorResult:
         result = ConnectorResult()
+        self._indexes: list[tuple[str, str]] = []  # (table, "Index: ...") from CREATE INDEX statements
         script_id = node_id("data", "script", classpath_path(ctx.path) or f"{ctx.source}/{ctx.path}")
         script_used = False
         statements = split_statements(ctx.text, ctx.sql_dialect)
@@ -335,7 +343,8 @@ class SqlConnector:
                     self._view(tree, sql, ctx, start, end, result, q, descs)
                 elif kind in ("PROCEDURE", "FUNCTION"):
                     self._routine(tree, kind.lower(), sql, ctx, start, end, result, q)
-                # CREATE INDEX and similar add no new objects worth citing on their own.
+                elif kind == "INDEX":
+                    self._index(sql, ctx, start, end, result, q)
                 continue
             if header:  # parsed only as a generic Command
                 self._module_scan(header, sql, ctx, start, end, result, q, descs)
@@ -363,7 +372,24 @@ class SqlConnector:
         if script_used:
             result.nodes.append(Node(id=script_id, kind="script", layer="data",
                                      name=classpath_path(ctx.path) or ctx.path, source=ctx.source, path=ctx.path))
+        # A table's indexes (a unique index is a rule: "no two pets of one owner share a name") belong in its
+        # passage, where questions about that table find them.
+        # Not passages of their own: short and full of table words, they crowded out the passages that answer.
+        for p in result.passages:
+            idx = [line for table, line in self._indexes if table == p.symbol]
+            if p.kind == "table" and idx:
+                head, _, body = p.text.partition("\n\n")
+                p.text = f"{head}\n" + "\n".join(idx) + f"\n\n{body}"
+        self._indexes = []
         return result
+
+    def _index(self, sql, ctx, start, end, result: ConnectorResult, q) -> None:
+        m = _CREATE_INDEX.search(sql)
+        if not m:
+            return
+        unique, name, table, columns = bool(m.group(1)), m.group(2).strip('[]"'), q(table_name_text(m.group(3))), m.group(4)
+        self._indexes.append((table, f"Index: {name}{' (UNIQUE)' if unique else ''} ON {table} "
+                                     f"({' '.join(columns.split())}) (line {start})"))
 
     # ---------------------------------------------------------------- objects
     def _described(self, name: str, end: int, descs: Descriptions, head: list[str],
