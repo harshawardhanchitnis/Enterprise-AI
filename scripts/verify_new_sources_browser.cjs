@@ -60,7 +60,10 @@ const open = (page, name) => page.getByRole("navigation").getByRole("link", { na
     // The chat is the home page: a new conversation, then its sources panel holds "Trace a cited source".
     await page.getByRole("button", { name: "New chat", exact: true }).click();
     await page.getByLabel("Search in", { exact: true }).selectOption("shopizer");
-    await page.getByLabel("Retrieval", { exact: true }).selectOption("hybrid");
+    // Retrieval, like the model and answer length, is in the composer's Settings panel.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("dialog", { name: "Answer settings" }).getByLabel("Retrieval", { exact: true }).selectOption("hybrid");
+    await page.getByRole("button", { name: "Close settings", exact: true }).click();
     await page.getByPlaceholder("Ask about your tables, pipelines, code or reports…")
       .fill("Explain OrderApi.list and the customer order endpoint");
     await page.getByRole("button", { name: "Ask", exact: true }).click();

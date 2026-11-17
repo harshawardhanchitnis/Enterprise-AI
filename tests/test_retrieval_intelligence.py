@@ -284,3 +284,41 @@ def test_two_workspace_instances_reusing_one_local_definition_stay_distinct(tmp_
     result = retriever([first, second, local]).search_evidence('List all reports', graph=graph)
     assert result.discovery['returned_assets'] == 2
     assert {a['symbol'] for a in result.discovery['selected_assets']} == {first.symbol, second.symbol}
+
+
+def guide_section(title, body, source='logistics-guide'):
+    return Passage(id=f'{source}/guide/{title}', source=source, path='guide.md', layer='doc', language='markdown',
+                   kind='section', symbol=f'Logistics onboarding guide (draft) > {title}', start_line=1, end_line=9,
+                   text=f'DOC guide.md: {title}\n\n{body}')
+
+
+def test_convention_question_puts_the_curated_guide_first():
+    tables = [passage(f'logistics.dw.depot_{n:02d}', text=f'TABLE depot_{n:02d}\nColumns: id INT, cartons INT, cents INT')
+              for n in range(12)]
+    money = guide_section('Money is stored in cents', 'Warehouse amounts are integer cents; divide by 100 before comparing.')
+    other = guide_section('Who to ask', 'No owner is recorded.')
+    engine = retriever([*tables, money, other])
+    engine.system_of_source = {'logistics': 'logistics', 'logistics-guide': 'logistics'}
+    result = engine.search_evidence('Why does my warehouse total not match the report? Is it stored in cents?')
+    assert result.hits[0].passage.id == money.id and 'guide' in result.hits[0].ranks
+    # A question about one object, with no convention words, is left to the ordinary ranking.
+    plain = engine.search_evidence('Explain logistics.dw.depot_03')
+    assert 'guide' not in plain.hits[0].ranks
+
+
+def test_guide_traps_join_the_metric_rules_for_a_named_view():
+    view = passage('logistics.bi.v_shipments', kind='view', text='VIEW bi.v_shipments\nColumns: shipment_id INT, status TEXT, cartons INT')
+    traps = guide_section('Traps that change the answer', 'bi.v_shipments holds every status; filter status for shipped cartons.')
+    engine = retriever([view, traps])
+    engine.system_of_source = {'logistics': 'logistics', 'logistics-guide': 'logistics'}
+    result = engine.search_evidence('How many cartons are in bi.v_shipments?')
+    assert any(h.passage.id == traps.id and 'metric_rules' in h.ranks for h in result.hits)
+
+
+def test_guides_of_other_systems_stay_out_of_an_unscoped_answer():
+    tables = [passage(f'logistics.dw.depot_{n:02d}') for n in range(6)]
+    foreign = guide_section('Naming conventions', 'Retail prefixes every table with rt_ and stores cents.', source='retail-guide')
+    engine = retriever([*tables, foreign])
+    engine.system_of_source = {'logistics': 'logistics', 'retail-guide': 'retail'}
+    result = engine.search_evidence('What naming conventions do the depot tables follow?')
+    assert all('guide' not in h.ranks for h in result.hits)

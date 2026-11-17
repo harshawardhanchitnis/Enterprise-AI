@@ -10,6 +10,7 @@ import re
 from collections import deque
 from dataclasses import dataclass
 
+from eai.guides import GUIDE_SUFFIX
 from eai.models import Passage
 from eai.retrieval.hybrid import Hit, SearchResult
 
@@ -30,6 +31,16 @@ _OVERVIEW = re.compile(r"\b(?:overview|summari[sz]e|explain|describe|understand)
 _DATASET = re.compile(r"\b(?:dataset|database|schema|warehouse|data model|estate|tables|this data|the data|"
                       r"power\s*bi|presentation|dashboard|pipeline|architecture)\b", re.I)
 PROFILE_KIND, CATALOG_KIND = "table_profile", "data_catalog"
+# A source named "<system>-guide" is a curated onboarding guide: conventions, traps and definitions.
+GUIDE_SECTIONS = 3
+# Questions about conventions, definitions and traps, which a curated guide answers before any single object does.
+_CONVENTION = re.compile(
+    r"\b(?:conventions?|naming|prefix(?:es)?|onboard\w*|new (?:analyst|joiner|starter|hire|to)|first day|"
+    r"where (?:do|should|can) (?:i|we) (?:start|begin)|get(?:ting)? started|start here|"
+    r"which (?:table|view|object|source)s? (?:should|do|to|can) (?:i|we)?|traps?|gotchas?|pitfalls?|mistakes?|"
+    r"common errors?|best practices?|cents|dollars|currency|units? of|defined|definitions?|difference between|"
+    r"(?:doesn'?t|does not|don'?t|do not) match|wrong (?:number|total|figure)|who (?:owns|to ask|do i ask)|"
+    r"owners?|stewards?|unverified|what is verified|grain)\b", re.I)
 _KINDS = {"table": {"table"}, "view": {"view", "materialized_view"}, "report": {"report", "workspace_report"},
           "workspace": {"workspace"}, "model": {"model", "shared_model"}, "measure": {"measure"},
           "procedure": {"procedure"}}
@@ -128,6 +139,14 @@ def _metric_dictionary_for(passage: Passage, dictionaries: list[Passage], defini
     matches = [d for d in dictionaries if names_match(passage, d)
                and len({_identity(p) for p in definitions if names_match(p, d)}) == 1]
     return min(matches, key=lambda p: p.id) if matches else None
+
+
+def is_guide(p: Passage) -> bool:
+    return p.kind == "section" and p.source.endswith(GUIDE_SUFFIX)
+
+
+def is_convention_question(query: str) -> bool:
+    return bool(_CONVENTION.search(query))
 
 
 def _graph_signals(passage: Passage, graph, sources) -> tuple[int, list[str], int | None]:
@@ -263,6 +282,24 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
             if any(c.path.split("/")[-1].startswith(part) for part in parts):
                 add(c, "catalog")
 
+    from eai.source_evidence import terms
+
+    hit_order = {hit.passage.id: n for n, hit in enumerate(base.hits)}
+    query_terms = terms(query)
+
+    def guide_sections(limit: int) -> list[Passage]:
+        # Unscoped: only the guides of systems the best other search hits come from; a guide never selects itself.
+        wanted = None if sources is not None else {systems.get(h.passage.source, h.passage.source)
+                                                   for h in [h for h in base.hits if not is_guide(h.passage)][:6]}
+        candidates = [p for p in scoped if is_guide(p) and (wanted is None or systems.get(p.source, p.source) in wanted)]
+        overlap = {p.id: len(query_terms & terms(p.text)) for p in candidates}
+        # Sections the search ranked come first in its order; the rest must share words with the question.
+        useful = [p for p in candidates if p.id in hit_order or overlap[p.id] > 0]
+        return sorted(useful, key=lambda p: (p.id not in hit_order, hit_order.get(p.id, 0), -overlap[p.id], p.id))[:limit]
+
+    if is_convention_question(query):
+        for p in guide_sections(GUIDE_SECTIONS):
+            add(p, "guide")
     if catalog and (plan.intent in {"inventory", "overview"} and plan.asset in {None, "table", "view"} or
                     (not named and _DATASET.search(query))):
         add_catalog(("overview", "central"))
@@ -364,11 +401,10 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                 if dictionary:
                     add(dictionary, 'metric_description')
         if any(p.kind in {'measure', 'metric_dictionary', 'view'} for p in named_ranked):
-            from eai.source_evidence import terms
-
-            query_terms = terms(query)
+            # A guide's traps and definitions are metric rules too: they say which filter or grain gives the number.
             rules = [p for p in scoped if p.kind == 'section' and
-                     re.search(r'\b(?:metric rules|business definitions|metric definitions)\b', p.symbol, re.I)]
+                     re.search(r'\b(?:metric rules|business definitions|metric definitions)\b', p.symbol, re.I)
+                     or is_guide(p) and re.search(r'\b(?:traps?|definitions?)\b', p.symbol, re.I)]
             relevant_rules = sorted((p for p in rules if query_terms & terms(p.text)),
                                     key=lambda p: (-len(query_terms & terms(p.text)), p.id))
             for doc in relevant_rules[:2]:
@@ -397,9 +433,7 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                     for neighbor in neighbors[:max(budget, 10)]:
                         if not sql_view_question or neighbor.layer != 'bi':
                             nearby.setdefault(neighbor.id, neighbor)
-            from eai.source_evidence import terms
-
-            wanted = terms(query)
+            wanted = query_terms
             supporting = sorted(graph_evidence.values(), key=lambda p: (
                 -len(wanted & terms(p.text)), p.id))
             for related in [p for p in supporting if p.id not in seen][:4]:

@@ -94,6 +94,25 @@ export interface GuardReport {
   output: { check: string; detail: string }[];
 }
 
+export type AnswerMode = "auto" | "quick" | "explain";
+
+/** A model the person may choose per question. Keys are never sent: only whether one is configured. */
+export interface ModelChoice {
+  id: string;
+  label: string;
+  provider: string;
+  local: boolean;
+  available: boolean;
+  reason: string;
+  reasoning: boolean;
+}
+
+/** A calculation answered in chat by the verified data service. */
+export interface DataResult {
+  status: string; system: string; sql: string; columns: string[]; rows: unknown[][]; truncated: boolean;
+  untraced: number[]; checked_filters: string[]; how: string; seconds: number;
+}
+
 /** A diagram drawn in an answer (or from the graph), each edge checked against the knowledge graph. */
 export interface DiagramNode {
   id: string;
@@ -131,6 +150,7 @@ export interface StoredMessage {
     model?: string; elapsed_ms?: number; citations?: Citations; diagram?: Diagram | null;
     architecture?: { system: string; target?: string } | null; guard?: GuardReport | null; memory?: MemoryUse | null;
     blocked?: boolean; stopped?: boolean; error?: string; passages?: PassageSummary[]; scope?: Scope; mode?: string;
+    answer_mode?: AnswerMode | "data" | null; data?: DataResult; coverage?: AnswerCoverage;
   } | null;
 }
 export interface StoredConversation {
@@ -152,6 +172,12 @@ export interface ChatHandlers {
     coverage?: AnswerCoverage;
   }) => void;
   onToken: (text: string) => void;
+  /** The finished answer, shown at once; the source review then arrives with done. */
+  onAnswer?: (data: {
+    final_text: string; citations: Citations; diagram?: Diagram | null; coverage?: AnswerCoverage;
+    model: string; answer_mode?: AnswerMode | "data" | null; reviewing?: boolean; elapsed_ms: number;
+    data?: DataResult;
+  }) => void;
   onDone: (data: {
     citations: Citations;
     model: string;
@@ -160,6 +186,8 @@ export interface ChatHandlers {
     final_text?: string;
     architecture?: { system: string; target?: string } | null;
     diagram?: Diagram | null;
+    answer_mode?: AnswerMode | "data" | null;
+    data?: DataResult;
     scope?: Scope;
     discovery?: EvidenceDiscovery;
     coverage?: AnswerCoverage;
@@ -309,6 +337,10 @@ export async function streamChat(
     systems?: string[];
     auto_scope?: boolean;
     conversation_id?: string;
+    model?: string;
+    answer_mode?: AnswerMode;
+    think?: boolean;
+    top_k?: number;
   },
   handlers: ChatHandlers,
   signal: AbortSignal,
@@ -316,6 +348,7 @@ export async function streamChat(
   await postEvents("/api/chat", body, (event, payload) => {
     if (event === "retrieval") handlers.onRetrieval(payload);
     else if (event === "token") handlers.onToken(payload.text);
+    else if (event === "answer") handlers.onAnswer?.(payload);
     else if (event === "done") handlers.onDone(payload);
     else if (event === "error") handlers.onError(payload.message);
   }, signal);
@@ -570,6 +603,12 @@ export const fetchMemory = () => getJson<MemoryView>("/api/memory");
 export const saveProfile = (p: Profile) => sendJson<Profile>("PUT", "/api/memory/profile", p);
 export const deleteConversation = (id: string) =>
   sendJson<{ deleted: string }>("DELETE", `/api/memory/conversations/${encodeURIComponent(id)}`);
+
+export const fetchFlow = (system: string, sources = true) =>
+  getJson<Diagram & { truncated?: boolean; total?: number }>(
+    addQuery("/api/graph/flow", { system, sources: sources ? "true" : "false" }));
+
+export const fetchModels = () => getJson<{ default: string; models: ModelChoice[] }>("/api/models");
 
 // Chat history: the conversation list in the sidebar.
 export const fetchHistory = (q = "") =>

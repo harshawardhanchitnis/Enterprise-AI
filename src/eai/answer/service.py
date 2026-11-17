@@ -8,6 +8,7 @@ experiment E1 once the LangGraph agent team exists.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -20,12 +21,26 @@ from eai.models import Passage
 from eai.retrieval.hybrid import Hit, HybridRetriever, SearchResult
 
 LONG_ANSWER_TOKENS = 3072  # production answers: a direct answer, several sections and a diagram block
+QUICK_ANSWER_TOKENS = 900  # quick answers: the direct answer and a few supporting facts
+QUICK_PASSAGES = 10  # quick answers read fewer excerpts, so the prompt is read faster
 
 
 def passage_summary(p: Passage, handle: str, score: float, ranks: dict) -> dict:
     return {"handle": handle, "id": p.id, "source": p.source, "path": p.path, "layer": p.layer, "kind": p.kind,
             "symbol": p.symbol, "start_line": p.start_line, "end_line": p.end_line, "commit": p.commit,
             "commit_date": p.commit_date, "score": score, "ranks": ranks, "excerpt": p.text[:700]}
+
+
+def untraced_numbers(answer: str, question: str, evidence: list[str]) -> list[float]:
+    """Numbers in an answer that neither the question nor any excerpt it was given contains. Citation handles,
+    code and diagram blocks, list numbering and small counts (up to 12) are ignored."""
+    from eai.data_answers import _matches, numbers_in
+
+    text = re.sub(r"```.*?```", " ", answer, flags=re.S)
+    text = re.sub(r"\[\s*[SQ]\d+(?:\s*[,;]\s*[SQ]\d+)*\s*\]", " ", text)
+    text = re.sub(r"(?m)^\s*(?:#+\s*)?\d+[.)]\s", " ", text)
+    known = numbers_in(question) + [n for t in evidence for n in numbers_in(t)]
+    return [n for n in numbers_in(text) if abs(n) > 12 and not any(_matches(n, v) for v in known)]
 
 
 def extractive_answer(question: str, handles: dict[str, Passage]) -> str:
@@ -61,6 +76,14 @@ class AnswerService:
     def model_name(self) -> str:
         return self.llm.name if self.llm else "extractive-fallback"
 
+    @property
+    def quick_template(self) -> PromptTemplate:
+        if getattr(self, "_quick", None) is None:
+            from eai.config import PROJECT_ROOT
+
+            self._quick = PromptTemplate.load(PROJECT_ROOT / "prompts" / "answer_quick.yaml")
+        return self._quick
+
     def _diagram(self, question: str, answer: str, sources: set[str] | None, discovery: dict) -> dict | None:
         """The answer's diagram block checked against the graph, or one from the graph when a diagram was asked for."""
         from eai.answer import diagram as diagrams
@@ -81,10 +104,17 @@ class AnswerService:
                      mode: str | None = None, sources: set[str] | None = None,
                      scope: dict | None = None, memory=None, *,
                      include_evidence: bool = False, verify_support: bool = False,
-                     enhance_evidence: bool = False) -> AsyncIterator[tuple[str, dict]]:
+                     enhance_evidence: bool = False, llm=None, answer_mode: str | None = None,
+                     ) -> AsyncIterator[tuple[str, dict]]:
         """memory: an eai.memory.MemoryContext; its history replaces the client's, its search terms widen
-        the retrieval query, and its background goes into the prompt."""
+        the retrieval query, and its background goes into the prompt. llm: the model chosen for this question
+        (default: the configured one). answer_mode: quick, explain or auto (production Ask only).
+
+        Events: retrieval, token..., then ``answer`` (the finished text, citations and diagram, shown at once),
+        then ``done`` after the source review, which no longer holds the answer back."""
         t0 = time.perf_counter()
+        model = llm if llm is not None else self.llm
+        model_name = model.name if model else "extractive-fallback"
         template = (self.assistant_template or self.template) if enhance_evidence else self.template
         guard, guarded = self.guard, {"input": [], "content": [], "output": []}
         if guard is not None:
@@ -117,6 +147,15 @@ class AnswerService:
             result = await asyncio.to_thread(self.retriever.search, search_query, top_k, mode, None, sources)
             consumers = None
         discovery = (getattr(result, 'discovery', None) or {}) if enhance_evidence else {}
+        resolved = None
+        if enhance_evidence:
+            from eai.answer.modes import resolve
+
+            # No explicit mode keeps the full answer (API callers before modes existed); the chat sends auto.
+            resolved = resolve(answer_mode, question, discovery) if answer_mode else "explain"
+            if resolved == "quick":
+                template = self.quick_template
+                result.hits = result.hits[:QUICK_PASSAGES]  # a smaller prompt is read faster
         passages = [h.passage for h in result.hits]
         if guard is not None:  # instructions hidden in the evidence are removed before the model reads it
             cleaned = await asyncio.to_thread(lambda: [guard.clean_passage(p) for p in passages])
@@ -128,7 +167,7 @@ class AnswerService:
         yield "retrieval", {
             "mode": result.mode, "rewritten": result.rewritten, "added_terms": result.added_terms,
             "sources": result.sources, "scope": scope or {"systems": None, "how": "all"},
-            **({'discovery': discovery} if enhance_evidence else {}),
+            **({'discovery': discovery, 'answer_mode': resolved} if enhance_evidence else {}),
             "passages": [passage_summary(p, f"S{i}", h.score, h.ranks)
                          for i, (p, h) in enumerate(zip(passages, result.hits, strict=True), start=1)],
         }
@@ -144,7 +183,8 @@ class AnswerService:
             from eai.answer.planning import answer_limit, build_assistant_messages
 
             # Explanatory answers (several sections, a diagram) need more room than the C0 baseline.
-            output_limit = max(answer_limit(output_limit, discovery), LONG_ANSWER_TOKENS)
+            output_limit = (QUICK_ANSWER_TOKENS if resolved == "quick"
+                            else max(answer_limit(output_limit, discovery), LONG_ANSWER_TOKENS))
         prepared: str | None = None  # facts rendered in code, explained by the model
 
         def messages_for_answer():
@@ -175,7 +215,7 @@ class AnswerService:
                 direct_answer = render_grain(question, handles, self.retriever.system_of_source)
             if direct_answer is None:
                 direct_answer = render_foreign_keys(question, handles, self.retriever.system_of_source)
-            if self.llm is not None and direct_answer is not None:
+            if model is not None and direct_answer is not None:
                 # With a model, the rendered facts become input: the model writes the full explanation around them.
                 prepared, direct_answer = direct_answer, None
         if direct_answer is not None:
@@ -183,14 +223,14 @@ class AnswerService:
             if visible_evidence is not None:
                 visible_evidence.update({key: p.text for key, p in handles.items()})
             yield 'token', {'text': direct_answer}
-        elif self.llm is None:
+        elif model is None:
             text = extractive_answer(question, handles)
             for token in text.split(" "):
                 parts.append(token + " ")
                 yield "token", {"text": token + " "}
         else:
             messages = messages_for_answer()
-            async for token in self.llm.stream(messages, self.llm_cfg.temperature, output_limit):
+            async for token in model.stream(messages, self.llm_cfg.temperature, output_limit):
                 parts.append(token)
                 yield "token", {"text": token}
 
@@ -203,12 +243,22 @@ class AnswerService:
                                 "text": out.text}
                 answer = out.text
         # Save the writer call before the optional review uses the same model client.
-        call = dict(getattr(self.llm, "last_call", {}) or {}) if self.llm and direct_answer is None else None
-        sent = {key: handles[key] for key in visible_evidence} if verify_support and self.llm else handles
+        call = dict(getattr(model, "last_call", {}) or {}) if model and direct_answer is None else None
+        sent = {key: handles[key] for key in visible_evidence} if verify_support and model else handles
         citations = check_citations(answer, sent)
         from eai.answer.planning import check_coverage
 
         coverage = check_coverage(answer, discovery)
+        diagram = None
+        if enhance_evidence and self.graph is not None and answer:
+            diagram = await asyncio.to_thread(self._diagram, question, answer, sources, discovery)
+        reviewing = bool(verify_support and direct_answer is None and model is not None)
+        if enhance_evidence:
+            # The answer is complete: show it now; the source review below only updates its badge.
+            yield "answer", {"final_text": answer, "citations": citations, "diagram": diagram, "coverage": coverage,
+                             "model": model_name if direct_answer is None else 'Indexed sources',
+                             "answer_mode": resolved, "reviewing": reviewing,
+                             "elapsed_ms": int((time.perf_counter() - t0) * 1000)}
         if verify_support and direct_answer is not None:
             if answer == direct_answer and citations['valid']:
                 citations['support'] = {'status': 'source_backed', 'problems': []}
@@ -221,13 +271,20 @@ class AnswerService:
             review_prompt = (self.assistant_verifier or PROJECT_ROOT / 'prompts/verifier_assistant.yaml') if enhance_evidence else (
                 PROJECT_ROOT / 'prompts/agents/verifier.yaml')
             review_limit = 2000 if enhance_evidence else 700  # long answers carry many claims to check
-            citations["support"] = await review_support(answer, citations, visible_evidence or {}, self.llm,
+            citations["support"] = await review_support(answer, citations, visible_evidence or {}, model,
                                                        review_prompt, review_limit)
             incomplete = bool(coverage.get('missing_assets'))
-            if (citations["support"]["status"] == "unsupported" or incomplete) and callable(getattr(self.llm, "complete", None)):
+            # Production answers are corrected once, after they are shown, only for a serious flag: a requested
+            # inventory that left out evidenced assets, or a flagged answer whose numbers no excerpt contains.
+            # Other flags are shown beside the answer instead of replacing it. The baseline keeps one correction.
+            flagged = citations["support"]["status"] == "unsupported"
+            serious = flagged and (bool(citations.get("unknown")) or bool(
+                untraced_numbers(answer, question, list((visible_evidence or {}).values()))))
+            rewrite = incomplete or serious if enhance_evidence else flagged
+            if rewrite and callable(getattr(model, "complete", None)):
                 from eai.llm.client import LLMUnavailable
 
-                # Replace the displayed draft once. The existing done event carries final_text to the client.
+                # Replace the displayed draft once. The done event carries final_text to the client.
                 messages = messages_for_answer()
                 issues = list(citations['support']['problems'])
                 if incomplete:
@@ -240,11 +297,11 @@ class AnswerService:
                               "that claim. Do not add a disclaimer at the start. If a requested detail is truly absent, "
                               "mention it once in a short final section. Review findings:\n" + "\n".join(issues)}]
                 try:
-                    revised = (await self.llm.complete(messages, self.llm_cfg.temperature, output_limit)).strip()
+                    revised = (await model.complete(messages, self.llm_cfg.temperature, output_limit)).strip()
                 except LLMUnavailable:
                     revised = ""
                 if revised:
-                    call = dict(getattr(self.llm, "last_call", {}) or {})
+                    call = dict(getattr(model, "last_call", {}) or {})
                     if guard is not None:
                         screened = guard.check_output(revised, [p.text for p in sent.values()])
                         revised = screened.text
@@ -252,21 +309,20 @@ class AnswerService:
                     answer = revised
                     citations = check_citations(answer, sent)
                     coverage = check_coverage(answer, discovery)
-                    citations["support"] = await review_support(answer, citations, visible_evidence or {}, self.llm,
+                    citations["support"] = await review_support(answer, citations, visible_evidence or {}, model,
                                                                review_prompt, review_limit)
-        diagram = None
-        if enhance_evidence and self.graph is not None and answer:
-            diagram = await asyncio.to_thread(self._diagram, question, answer, sources, discovery)
+                    if enhance_evidence and self.graph is not None:
+                        diagram = await asyncio.to_thread(self._diagram, question, answer, sources, discovery)
         yield "done", {
             "guard": guarded if guard is not None else None, "final_text": answer,
             "diagram": diagram,
             "memory": memory.used() if memory is not None else None,
             "citations": citations,
-            "model": self.model_name if direct_answer is None else 'Indexed sources',
+            "model": model_name if direct_answer is None else 'Indexed sources',
             "prompt": f"{template.id}@v{template.version}",
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             # which model actually served the answer, its token use and the cost OpenRouter reported
             "llm_call": call,
-            **({'discovery': discovery, 'coverage': coverage} if enhance_evidence else {}),
+            **({'discovery': discovery, 'coverage': coverage, 'answer_mode': resolved} if enhance_evidence else {}),
             **({"evidence": visible_evidence} if include_evidence else {}),
         }

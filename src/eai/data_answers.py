@@ -312,6 +312,11 @@ class DataAnswerService:
             return self._done(ans, t0)
         filter_context = "\n".join(f.instruction() for f in filters)
         bound_filters = f"\n\nRequired named filters from the database:\n{filter_context}" if filters else ""
+        from eai.guides import sql_notes
+
+        # The team's onboarding guide: which status filter, grain and unit give the documented number.
+        notes = sql_notes(self.settings, system)
+        bound_filters += f"\n\nThe team's guide to this data (conventions and traps):\n{notes}" if notes else ""
         messages = [{"role": "system", "content": self.sql_prompt.system()},
                     {"role": "user", "content": f"Question: {question}\nSystem: {system}\n\nSchema:\n{linked.text}\n\n"
                                               f"Versioned business definitions:\n{metric_context(self.settings, system)}"

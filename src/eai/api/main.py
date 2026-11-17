@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
@@ -149,6 +150,9 @@ class ChatRequest(BaseModel):
     mode: str | None = None
     systems: list[str] | None = None
     auto_scope: bool | None = None
+    model: str | None = Field(default=None, max_length=200)  # an ID from /api/models; none = the configured default
+    answer_mode: Literal["auto", "quick", "explain"] = "auto"
+    think: bool = False  # local models: reason before answering (slower)
 
 
 # ---------------------------------------------------------------------- sessions and roles (Phase 3)
@@ -293,9 +297,60 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
         return user.username if user else LOCAL_USER
 
+    @app.get("/api/models", dependencies=signed_in)
+    def models():
+        """The models a person may choose per question. Keys are never returned: only whether each is set."""
+        registry = rt().models
+        choices = registry.choices() if registry is not None else []
+        return {"default": "default", "models": [c.public() for c in choices]}
+
+    async def answer_from_data(runtime, question: str, answer_scope: dict, llm) -> tuple[str, dict, dict] | None:
+        """A calculation answered by the verified data service: one checked SELECT, numbers traced to its result.
+        None when no sample database covers the question or the service cannot answer it."""
+        from eai.data_answers import DataAnswerService
+
+        boxes = runtime.settings.sandboxes(built_only=True)
+        scoped = [s for s in (answer_scope.get("systems") or []) if s in boxes]
+        if answer_scope.get("systems") and not scoped:
+            return None
+        try:
+            svc = DataAnswerService(runtime.settings, llm or runtime.answers.llm, runtime.graph)
+            ans = await svc.ask(question, scoped[0] if len(scoped) == 1 else None, candidates=scoped or None)
+        except (KeyError, ValueError):
+            return None
+        if ans.status not in ("verified", "not_verified") or not ans.sql:
+            return None
+        head = "| " + " | ".join(str(c) for c in ans.columns) + " |\n|" + "---|" * len(ans.columns)
+        body = "\n".join("| " + " | ".join("—" if v is None else str(v) for v in row) + " |" for row in ans.rows[:15])
+        more = " (first 15 shown)" if len(ans.rows) > 15 else ""
+        cut = ", cut at the row limit" if ans.truncated else ""
+        text = (f"{ans.text.strip()}\n\n**Query [Q1]** · read-only, checked before it ran on the `{ans.system}` "
+                f"sample database\n\n```sql\n{ans.sql.strip()}\n```\n\n{head}\n{body}\n\n"
+                f"_{len(ans.rows)} row{'s' if len(ans.rows) != 1 else ''}{more}{cut}._")
+        excerpt = ans.sql.strip() + "\n\n" + "\n".join(", ".join(str(v) for v in r) for r in ans.rows[:10])
+        passage = {"handle": "Q1", "id": f"query:{ans.system}", "source": ans.system, "layer": "data",
+                   "path": f"{ans.system} sample database (read-only query)", "kind": "query_result",
+                   "symbol": "Query result", "start_line": 1, "end_line": max(1, len(ans.rows)), "commit": None,
+                   "commit_date": None, "score": 1.0, "ranks": {}, "excerpt": excerpt[:1400]}
+        verified = ans.status == "verified"
+        problems = [f"Not in the query result: {', '.join(str(n) for n in ans.untraced)}"] if ans.untraced else []
+        citations = {"cited": [{"handle": "Q1", "passage_id": passage["id"], "symbol": passage["symbol"],
+                                "path": passage["path"], "start_line": 1, "end_line": passage["end_line"]}],
+                     "unknown": [], "claims": 1, "cited_claims": 1, "coverage": 1.0, "valid": True,
+                     "support": {"status": "source_backed" if verified else "unsupported", "problems": problems}}
+        data = {k: getattr(ans, k) for k in ("status", "system", "sql", "columns", "truncated", "untraced",
+                                             "checked_filters", "how", "seconds")}
+        data["rows"] = ans.rows[:50]
+        served = ", ".join(dict.fromkeys(c.get("served_by") or c.get("model") or "" for c in ans.calls if c)) or ans.how
+        return text, {"passage": passage, "citations": citations, "data": data, "model": served}, {"scope": answer_scope}
+
     @app.post("/api/chat")
     async def chat(req: ChatRequest, user: CurrentUser):
         check_mode(req.mode)
+        try:  # the model chosen for this question; only listed, available choices are accepted
+            llm = rt().models.get(req.model, req.think) if rt().models is not None else None
+        except KeyError as exc:
+            raise HTTPException(422, str(exc.args[0])) from exc
         memory, ctx = app.state.memory, None
         chats: HistoryStore = app.state.history
         name = me_name(user)
@@ -369,20 +424,45 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                         answer_sources = runtime.settings.sources_for([system])
                         answer_scope = {'systems': [system], 'how': 'chosen' if systems else 'guessed',
                                         'reason': 'the diagram is drawn for one system'}
-                async for event, payload in runtime.answers.stream(req.query, history, req.top_k, req.mode, answer_sources,
-                                                                   answer_scope, memory=ctx, verify_support=True,
-                                                                   enhance_evidence=True):
-                    if event == "retrieval":
-                        retrieval = payload
-                    elif event == "token":
-                        streamed.append(payload.get("text", ""))
-                    elif event == "done":
-                        final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
-                        payload.update(conversation_id=conv_id, architecture=architecture)
-                        meta = {k: payload.get(k) for k in ("model", "elapsed_ms", "citations", "diagram", "architecture",
-                                                            "guard", "memory", "blocked", "prompt")}
-                        await asyncio.to_thread(save_answer, final, meta)
-                    yield {"event": event, "data": json.dumps(payload)}
+                # A calculation over rows goes to the verified data service first (one checked SELECT, numbers
+                # traced to its result); retrieved prose cannot count rows. Rows need the data role, as on Data.
+                from eai.answer.modes import is_calculation
+
+                computed = None
+                if is_calculation(req.query) and (user is None or user.has("data")) and (
+                        runtime.guard is None or (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed):
+                    t_data = time.perf_counter()
+                    computed = await answer_from_data(runtime, req.query, answer_scope, llm)
+                if computed is not None:
+                    final, info, _ = computed
+                    retrieval = {"mode": "data", "scope": answer_scope, "answer_mode": "data", "passages": [info["passage"]]}
+                    yield {"event": "retrieval", "data": json.dumps(retrieval)}
+                    streamed.append(final)
+                    yield {"event": "token", "data": json.dumps({"text": final})}
+                    payload = {"final_text": final, "citations": info["citations"], "diagram": None,
+                               "model": info["model"], "prompt": "data_answer", "answer_mode": "data",
+                               "elapsed_ms": int((time.perf_counter() - t_data) * 1000), "data": info["data"],
+                               "conversation_id": conv_id, "architecture": architecture, "reviewing": False}
+                    yield {"event": "answer", "data": json.dumps(payload)}
+                    await asyncio.to_thread(save_answer, final, {k: payload.get(k) for k in (
+                        "model", "elapsed_ms", "citations", "prompt", "answer_mode", "data")})
+                    yield {"event": "done", "data": json.dumps(payload)}
+                else:
+                    async for event, payload in runtime.answers.stream(
+                            req.query, history, req.top_k, req.mode, answer_sources, answer_scope, memory=ctx,
+                            verify_support=True, enhance_evidence=True, llm=llm, answer_mode=req.answer_mode):
+                        if event == "retrieval":
+                            retrieval = payload
+                        elif event == "token":
+                            streamed.append(payload.get("text", ""))
+                        elif event == "done":
+                            final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
+                            payload.update(conversation_id=conv_id, architecture=architecture)
+                            meta = {k: payload.get(k) for k in ("model", "elapsed_ms", "citations", "diagram", "architecture",
+                                                                "guard", "memory", "blocked", "prompt", "answer_mode",
+                                                                "coverage")}
+                            await asyncio.to_thread(save_answer, final, meta)
+                        yield {"event": event, "data": json.dumps(payload)}
                 if memory is not None and final and not blocked:
                     await asyncio.to_thread(memory.remember_turn, name, conv_id, req.query, final)
             except Exception as exc:  # surface model or index errors to the UI instead of a dead stream
@@ -583,6 +663,20 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
         return neighbourhood(rt().graph, id, depth, [x for x in (layers or "").split(",") if x] or None, limit)
+
+    @app.get("/api/graph/flow", dependencies=signed_in)
+    def graph_flow(system: str = Query(..., pattern=r"^[A-Za-z0-9_-]{1,64}$"), sources: bool = True,
+                   limit: int = Query(260, ge=10, le=400)):
+        """One system's whole data flow (sources, loads, warehouse, views, Power BI models, reports) as a diagram."""
+        from eai.answer import diagram as diagrams
+
+        systems = rt().settings.systems()
+        if system not in systems:
+            raise HTTPException(404, f"Unknown system {system}.")
+        answers = rt().answers
+        if answers._lineage is None:
+            answers._lineage = diagrams.statement_lineage(answers.retriever.store.passages)
+        return diagrams.estate_flow(rt().graph, set(systems[system]), answers._lineage, sources, limit)
 
     @app.get("/api/graph/estate", dependencies=signed_in)
     def graph_estate(system: str | None = Query(None, pattern=r"^[A-Za-z0-9_-]{1,64}$"),

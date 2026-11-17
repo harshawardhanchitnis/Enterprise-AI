@@ -27,6 +27,8 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/workspaces/workspaces').then((m) => m.Workspaces) },
       { path: 'map', title: 'Impact map · Enterprise AI Assistant',
         loadComponent: () => import('./pages/map/map-page').then((m) => m.MapPage) },
+      { path: 'flow', title: 'Data flow · Enterprise AI Assistant',
+        loadComponent: () => import('./pages/flow/flow-page').then((m) => m.FlowPage) },
       { path: 'lineage', title: 'Estate lineage · Enterprise AI Assistant',
         loadComponent: () => import('./pages/lineage/lineage-page').then((m) => m.LineagePage) },
       { path: 'data', title: 'Data · Enterprise AI Assistant',

@@ -16,6 +16,7 @@ export const NAV: NavItem[] = [
   { path: '/overview', label: 'Overview', icon: 'overview', hint: 'The estate at a glance' },
   { path: '/agents', label: 'Agent team', icon: 'agents', hint: 'Plan, tools, cross-checks and a verifier' },
   { path: '/data', label: 'Data', icon: 'data', hint: 'Verified answers from the sample databases' },
+  { path: '/flow', label: 'Data flow', icon: 'layers', hint: "A system's whole data flow, interactive" },
   { path: '/lineage', label: 'Estate lineage', icon: 'lineage', hint: 'Sources, schedules and affected reports' },
   { path: '/map', label: 'Impact map', icon: 'map', hint: 'What breaks if something changes' },
   { path: '/workspaces', label: 'Workspaces', icon: 'workspaces', hint: 'One starting point per audience' },

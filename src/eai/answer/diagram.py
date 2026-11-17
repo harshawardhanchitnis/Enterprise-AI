@@ -206,6 +206,67 @@ def from_graph(graph, sources: set[str] | None, lineage: dict[str, set[str]], ta
             "confirmed": len(edges)}
 
 
+def estate_flow(graph, sources: set[str] | None, lineage: dict[str, set[str]], include_sources: bool = True,
+                limit: int = 260) -> dict:
+    """A system's whole data flow, left to right: source tables -> loads -> warehouse tables -> views ->
+    Power BI model tables -> models -> reports. Every edge is an indexed graph edge or a parsed load statement."""
+    g = graph.graph
+    keep_kinds = {"table", "view", "materialized_view", "script", "package", "procedure", "job", "model",
+                  "shared_model", "report", "workspace_report"}
+    in_scope = {n for n, d in g.nodes(data=True) if (sources is None or d.get("source") in sources)
+                and d.get("kind") in keep_kinds}
+    edges: dict[tuple[str, str], str] = {}
+
+    def add(a: str, b: str, label: str) -> None:
+        if a in in_scope and b in in_scope and a != b:
+            edges.setdefault((a, b), label)
+
+    short = {".".join(g.nodes[n].get("name", "").split(".")[-2:]).lower(): n for n in in_scope
+             if g.nodes[n].get("layer") == "data" and g.nodes[n].get("kind") in {"table", "view"}}
+    loaded = set()
+    for target, srcs in lineage.items():
+        if target in short:
+            for s in srcs:
+                if s in short:
+                    add(short[s], short[target], "loads")
+                    loaded.add(short[target])
+    for u, v, d in g.edges(data=True):
+        kind, ku, kv = d.get("type"), g.nodes[u].get("kind"), g.nodes[v].get("kind")
+        if kind == "reads" and ku in {"view", "materialized_view"}:
+            add(v, u, "read by")
+        elif kind == "reads" and g.nodes[u].get("layer") == "bi" and ku == "table":
+            add(v, u, "imported as")
+        elif kind == "snapshot_of" and ku == "table" and kv in {"view", "table"}:
+            add(v, u, "imported as")
+        elif kind == "writes" and ku in {"script", "package", "procedure", "job"} and v not in loaded:
+            add(u, v, "writes")
+        elif kind == "contains" and ku in {"model", "shared_model"} and kv == "table":
+            add(v, u, "in model")
+        elif kind == "uses" and ku in {"report", "workspace_report"} and kv in {"model", "shared_model"}:
+            add(v, u, "used by")
+    if not include_sources:  # hide raw source tables that only feed loads
+        feeding = {a for (a, b), label in edges.items() if label == "loads"}
+        consumed = {b for (a, b) in edges}
+        edges = {k: v for k, v in edges.items() if not (k[0] in feeding and k[0] not in consumed)}
+    degree: dict[str, int] = {}
+    for a, b in edges:
+        degree[a] = degree.get(a, 0) + 1
+        degree[b] = degree.get(b, 0) + 1
+    chosen = sorted(degree, key=lambda n: -degree[n])[:limit]
+    keep = set(chosen)
+    nodes = []
+    for nid in chosen:
+        d = g.nodes[nid]
+        name = d.get("name", nid)
+        label = ".".join(name.split(".")[-2:]) if d.get("layer") == "data" else name
+        nodes.append({"id": nid, "label": label, "kind": d.get("kind", "object"), "node_id": nid,
+                      "layer": d.get("layer")})
+    flow_edges = [{"src": a, "dst": b, "label": label, "status": "confirmed"}
+                  for (a, b), label in edges.items() if a in keep and b in keep]
+    return {"nodes": nodes, "edges": flow_edges, "origin": "graph", "confirmed": len(flow_edges),
+            "truncated": len(degree) > limit, "total": len(degree)}
+
+
 def to_mermaid(diagram: dict) -> str:
     ids = {n["id"]: f"n{i}" for i, n in enumerate(diagram["nodes"])}
     lines = ["flowchart LR"]

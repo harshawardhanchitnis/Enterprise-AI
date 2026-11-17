@@ -137,6 +137,12 @@ sources:
     system: cedarline
     path: demo-estate/cedarline
     include: ["*.snapshot.json", "*.operations.json", "*.validation.json"]
+  # Curated onboarding guide: conventions, traps and definitions a new analyst needs. A draft checked against
+  # the sources it cites; discovery puts it first for convention questions.
+  - name: cedarline-guide
+    system: cedarline
+    path: demo-estate/guides
+    include: ["cedarline.md"]
 
 retrieval:
   top_k: 8

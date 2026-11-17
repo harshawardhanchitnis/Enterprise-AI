@@ -4,7 +4,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import type { Diagram, PassageSummary } from '../../core/api';
+import type { AnswerMode, Diagram, PassageSummary } from '../../core/api';
 import { type ChatMessage, ChatService } from '../../core/chat.service';
 import { SessionService } from '../../core/session.service';
 import { Answer } from '../../shared/answer';
@@ -62,6 +62,25 @@ export class Chat {
   private follow = true;
 
   protected readonly defaultMode = computed(() => this.session.status()?.retrieval.default_mode ?? 'hybrid_rerank');
+  protected readonly settingsOpen = signal(false);
+  protected readonly lengths: { id: AnswerMode; label: string; hint: string }[] = [
+    { id: 'auto', label: 'Auto', hint: 'Quick for lookups, full for broad, how-to and diagram questions' },
+    { id: 'quick', label: 'Quick', hint: 'The direct answer and a few facts, fastest' },
+    { id: 'explain', label: 'Full', hint: 'Sections, steps and a diagram for flows' },
+  ];
+  protected readonly topKs = [4, 6, 8, 12, 16];
+  private readonly chosenModel = computed(() => this.chat.models().find((m) => m.id === this.chat.settings().model));
+  protected readonly modelLabel = computed(() => {
+    const m = this.chosenModel();
+    if (!m || m.id === 'default') return (this.session.status()?.llm.model ?? 'Default model');
+    return m.label.split(' · ')[0];
+  });
+  protected readonly lengthLabel = computed(() => this.lengths.find((l) => l.id === this.chat.settings().answerMode)?.label ?? 'Auto');
+  protected readonly reasoningAllowed = computed(() => !!this.chosenModel()?.reasoning);
+  protected readonly external = computed(() => {
+    const m = this.chosenModel();
+    return m && !m.local && m.id !== 'default' ? (m.provider === 'gemini' ? 'Google Gemini' : 'OpenRouter') : '';
+  });
   protected readonly suggestions = computed(() => {
     const chosen = this.chat.system();
     const systems = chosen && chosen !== 'auto' ? [chosen] : this.session.systems();
@@ -78,6 +97,7 @@ export class Chat {
   });
 
   constructor() {
+    void this.chat.loadModels();
     effect(() => {
       const id = this.id() ?? null;
       untracked(() => {
@@ -94,6 +114,11 @@ export class Chat {
       const el = this.scroller()?.nativeElement;
       if (el && this.follow) el.scrollTop = el.scrollHeight;
     });
+  }
+
+  protected explain(i: number): void {
+    this.follow = true;
+    void this.chat.explain(i, this.defaultMode());
   }
 
   protected onScroll(): void {
@@ -170,6 +195,9 @@ export class Chat {
     const status = m.citations?.support?.status;
     if (m.citations && !m.citations.valid) return { text: 'Unknown citations', cls: 'bad' };
     if (status === 'supported') return { text: 'Sources checked', cls: 'ok' };
+    if (status === 'source_backed' && m.answerMode === 'data') {
+      return { text: m.data?.status === 'verified' ? 'Computed from the data · numbers traced' : 'Computed from the data', cls: 'ok' };
+    }
     if (status === 'source_backed') return { text: 'Built from indexed definitions', cls: 'ok' };
     if (status === 'unsupported') return { text: 'Some claims need review', cls: 'warn' };
     return null;

@@ -65,14 +65,20 @@
                         <eai-icon name="layers" [size]="13" />{{ m.passages!.length }} sources
                         @if (m.citations?.cited?.length) { · {{ m.citations!.cited.length }} cited }</button>
                     }
+                    @if (m.answerMode === 'quick' && m.question && !chat.busy()) {
+                      <button type="button" class="act gold" (click)="explain(i)" title="Ask again for the full, explained answer">
+                        <eai-icon name="sparkle" [size]="13" />Explain more</button>
+                    }
                     @if (m.architecture; as a) {
                       <a class="act" routerLink="/lineage" [queryParams]="lineageLink(m)">
                         <eai-icon name="lineage" [size]="13" />Open {{ a.system }} lineage</a>
                     }
                     <span class="grow"></span>
-                    @if (reviewText(m); as r) { <span class="review" [class]="'review ' + r.cls">{{ r.text }}</span> }
+                    @if (m.reviewing) { <span class="review pending"><span class="spin"></span> Checking sources…</span> }
+                    @else if (reviewText(m); as r) { <span class="review" [class]="'review ' + r.cls">{{ r.text }}</span> }
                     @if (m.model) { <span class="model">{{ m.model }}@if (seconds(m)) { · {{ seconds(m) }} }</span> }
                   </div>
+                  @if (m.corrected) { <p class="note">Corrected after the source check found a claim the excerpts do not support.</p> }
                   @if (m.citations?.support?.problems?.length) {
                     <details class="problems"><summary>What the source check flagged</summary>
                       <ul>@for (p of m.citations!.support!.problems; track $index) { <li>{{ p }}</li> }</ul>
@@ -101,6 +107,45 @@
     </div>
 
     <div class="composer-wrap">
+      @if (settingsOpen()) {
+        <div class="settings" role="dialog" aria-label="Answer settings">
+          <div class="settings-head"><b>Answer settings</b>
+            <button type="button" class="close" (click)="settingsOpen.set(false)" aria-label="Close settings"><eai-icon name="x" [size]="14" /></button></div>
+          <label class="field">Model
+            <select name="model" aria-label="Model" [ngModel]="chat.settings().model" (ngModelChange)="chat.setSettings({ model: $event })">
+              @for (m of chat.models(); track m.id) {
+                <option [value]="m.id" [disabled]="!m.available">{{ m.label }}{{ m.available ? '' : ' — ' + m.reason }}</option>
+              }
+            </select>
+          </label>
+          @if (external()) { <p class="hint warn">This model runs outside this machine: the question and its excerpts are sent to {{ external() }} (free tier).</p> }
+          <div class="field">Answer length
+            <div class="segmented" role="group" aria-label="Answer length">
+              @for (o of lengths; track o.id) {
+                <button type="button" [class.on]="chat.settings().answerMode === o.id" (click)="chat.setSettings({ answerMode: o.id })"
+                        [attr.title]="o.hint">{{ o.label }}</button>
+              }
+            </div>
+          </div>
+          <label class="check" [class.disabled]="!reasoningAllowed()" title="Local models only: think before answering (slower)">
+            <input type="checkbox" [checked]="chat.settings().think && reasoningAllowed()" [disabled]="!reasoningAllowed()"
+                   (change)="chat.setSettings({ think: $any($event.target).checked })" /> Reason before answering (slower)
+          </label>
+          <div class="row2">
+            <label class="field">Sources per answer
+              <select name="topk" aria-label="Sources per answer" [ngModel]="chat.settings().topK ?? ''" (ngModelChange)="chat.setSettings({ topK: $event === '' ? null : +$event })">
+                <option value="">Default</option>
+                @for (k of topKs; track k) { <option [value]="k">{{ k }}</option> }
+              </select>
+            </label>
+            <label class="field">Retrieval
+              <select name="mode" aria-label="Retrieval" [ngModel]="chat.mode() ?? defaultMode()" (ngModelChange)="chat.mode.set($event)">
+                @for (mode of modes; track mode) { <option [value]="mode">{{ mode }}</option> }
+              </select>
+            </label>
+          </div>
+        </div>
+      }
       <form class="composer" (ngSubmit)="send()">
         <textarea #box name="question" rows="1" [ngModel]="input()" (ngModelChange)="input.set($event); resize()"
                   (keydown)="key($event)" aria-label="Your question"
@@ -116,12 +161,10 @@
               </select>
             </label>
           }
-          <label class="opt" title="How evidence is retrieved">
-            <eai-icon name="search" [size]="13" />
-            <select name="mode" aria-label="Retrieval" [ngModel]="chat.mode() ?? defaultMode()" (ngModelChange)="chat.mode.set($event)">
-              @for (mode of modes; track mode) { <option [value]="mode">{{ mode }}</option> }
-            </select>
-          </label>
+          <button type="button" class="opt chip-btn" (click)="settingsOpen.set(!settingsOpen())" [attr.aria-expanded]="settingsOpen()"
+                  aria-label="Settings" title="Model, answer length, reasoning and sources">
+            <eai-icon name="sparkle" [size]="13" />{{ modelLabel() }} · {{ lengthLabel() }}
+          </button>
           <span class="grow"></span>
           @if (chat.busy()) {
             <button type="button" class="send stop" (click)="chat.stop()" aria-label="Stop" title="Stop"><eai-icon name="stop" [size]="16" /></button>

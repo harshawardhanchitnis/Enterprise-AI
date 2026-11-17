@@ -497,19 +497,20 @@ class OllamaLLM:
 
     provider = "ollama"
 
-    def __init__(self, model: str, base_url: str, think_for: set[str] | None = None):
+    def __init__(self, model: str, base_url: str, think_for: set[str] | None = None, think: bool = False):
         from openai import AsyncOpenAI
 
         self.name = model
         self.last_call: dict = {}
+        self.think = think  # the person asked for reasoning on every call (the chat's reasoning switch)
         self.think_for = think_for if think_for is not None else {
             p.strip() for p in os.environ.get("EAI_OLLAMA_THINK", "").split(",") if p.strip()}
         self._client = AsyncOpenAI(base_url=base_url, api_key="ollama", max_retries=0,
-                                   timeout=THINK_TIMEOUT if self.think_for else LOCAL_TIMEOUT)
+                                   timeout=THINK_TIMEOUT if self.think_for or think else LOCAL_TIMEOUT)
 
     def _effort(self, max_tokens: int) -> tuple[str, int]:
-        """Reasoning off, or on (with room for it) when the current purpose is one that may think."""
-        if PURPOSE.get() in self.think_for:
+        """Reasoning off, or on (with room for it) when asked for or the current purpose is one that may think."""
+        if self.think or PURPOSE.get() in self.think_for:
             return "medium", max_tokens + THINK_TOKENS
         return "none", max_tokens
 
@@ -521,10 +522,11 @@ class OllamaLLM:
     async def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]:
         self.last_call = {}
         served, usage, finish, started = None, None, None, False
+        effort, max_tokens = (self._effort(max_tokens) if self.think else ("none", max_tokens))
         try:
             response = await self._client.chat.completions.create(
                 model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens,
-                reasoning_effort="none", stream_options={"include_usage": True})
+                reasoning_effort=effort, stream_options={"include_usage": True})
             async with response:
                 async for chunk in response:
                     served = chunk.model or served

@@ -36,6 +36,7 @@ class Runtime:
     router: SystemRouter | None = None
     guard: object | None = None  # eai.guard.Guard, shared by the C0 answers and the agent team
     enhanced_search: bool = False  # production API opts in; frozen CLI evaluation keeps baseline retrieval
+    models: object | None = None  # eai.llm.choices.ModelRegistry: the models a person may pick per question
 
     def scope(self, question: str, systems: list[str] | None = None, auto: bool | None = None,
               earlier: list[str] | None = None) -> tuple[set[str] | None, dict]:
@@ -102,5 +103,7 @@ def build_runtime(settings: Settings, embedder: Embedder | None = None, reranker
     assistant_verifier = settings.prompts.get('assistant_verifier') or PROJECT_ROOT / 'prompts/verifier_assistant.yaml'
     answers = AnswerService(retriever, llm, template, settings.llm, guard, graph, assistant_template, assistant_verifier)
     router = SystemRouter(store.passages, system_of) if len(settings.systems()) > 1 else None
+    from eai.llm.choices import ModelRegistry
+
     return Runtime(settings=settings, store=store, retriever=retriever, graph=graph, guard=guard,
-                   answers=answers, manifest=manifest, router=router)
+                   answers=answers, manifest=manifest, router=router, models=ModelRegistry(settings, llm))
