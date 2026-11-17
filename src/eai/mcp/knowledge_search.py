@@ -62,10 +62,15 @@ def build(rt: Runtime, include_graph_ids: bool = True) -> FastMCP:
     ) -> SearchResult:
         """Find the passages most relevant to a question (BM25 plus vectors, fused and reranked)."""
         try:
+            if rt.enhanced_search and not systems:
+                from eai.answer.architecture import named_systems
+
+                systems = named_systems(rt, query) or None
             sources, how = rt.scope(query, systems, auto=False)
         except KeyError as exc:
             fail("unknown_system", str(exc.args[0]), f"Use one of {systems_known}, or leave systems empty.")
-        res = rt.retriever.search(query, top_k, mode, None, sources)
+        res = (rt.retriever.search_evidence(query, top_k, mode, None, sources, graph=rt.graph)
+               if rt.enhanced_search else rt.retriever.search(query, top_k, mode, None, sources))
         return SearchResult(query=res.query, mode=res.mode, systems=how["systems"], hits=[
             Hit(id=h.passage.id, source=h.passage.source, path=h.passage.path, layer=h.passage.layer,
                 kind=h.passage.kind, symbol=h.passage.symbol, start_line=h.passage.start_line,

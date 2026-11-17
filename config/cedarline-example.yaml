@@ -1,0 +1,57 @@
+version: 1
+# Optional example using the separately supplied Sample Data folder.
+paths:
+  data_dir: data/cedarline-example
+  index_dir: data/cedarline-example/index
+  graph_db: sqlite:///data/cedarline-example/graph.db
+sources:
+  - name: cedarline-sql
+    system: cedarline
+    path: Sample Data
+    include: ['SQL Server/01 Create Source Tables.sql', 'SQL Server/03 Build Warehouse.sql', 'SQL Server/04 Create Reporting Views.sql']
+    sql_dialect: tsql
+    database: CedarlineTempSample
+  - name: cedarline-bi
+    system: cedarline
+    path: Sample Data
+    include: ['Power BI/**/*.tmdl', 'Power BI/**/definition.pbir', 'START HERE.md',
+              'Data Dictionary.csv', 'Power BI/Measure Dictionary.csv', 'Validation.json']
+  - name: cedarline-bindings
+    system: cedarline
+    path: demo-estate/cedarline
+    include: ['*.snapshot.json', '*.operations.json', '*.validation.json']
+retrieval:
+  embedder: hash
+  reranker: none
+  default_mode: hybrid
+llm:
+  provider: ollama
+  model: qwen3.5:9b
+  base_url: http://127.0.0.1:11434/v1
+  max_tokens: 1200
+prompts:
+  answer: prompts/answer_c0.yaml
+  assistant: prompts/answer_assistant.yaml
+  assistant_verifier: prompts/verifier_assistant.yaml
+sandbox:
+  system: cedarline
+  database: Sample Data/Cedarline.sqlite
+  dialect: sqlite
+  filter_dimensions:
+    - table: dw_dim_region
+      key: region_id
+      label: region_name
+      bindings: [bi_v_sales.region_id, bi_v_billing.region_id, bi_v_tickets.region_id, bi_v_outages.region_id,
+                 bi_v_sales_month_region.region_id, bi_v_billing_month_region.region_id,
+                 bi_v_tickets_month_region.region_id, bi_v_outages_month_region.region_id,
+                 dw_fact_sale_line.region_id, dw_fact_invoice.region_id, dw_fact_ticket.region_id, dw_fact_outage.region_id]
+agents:
+  prompts: prompts/agents
+  checkpoints: sqlite:///data/cedarline-example/checkpoints.db
+guard:
+  enabled: true
+  classifier: false
+memory:
+  enabled: true
+auth:
+  required: false   # optional loopback-only walkthrough

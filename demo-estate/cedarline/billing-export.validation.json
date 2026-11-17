@@ -1,0 +1,21 @@
+{
+  "recorded_at": "2026-11-17T11:50:26+00:00",
+  "snapshot_provenance": {
+    "file": "v_billing.csv",
+    "sha256": "9897c9cebc32b6ef2aa4604d212947fd1b320fb12ac0bb681a627d15330e4e7a",
+    "rows": 1616,
+    "method": "Decimal sum of each explicitly named column",
+    "columns": {
+      "gross_billed_usd": "gross_usd",
+      "credits_issued_usd": "credit_usd",
+      "cash_applied_usd": "applied_usd",
+      "outstanding_balance_usd": "outstanding_usd"
+    }
+  },
+  "reference_totals": {
+    "gross_billed_usd": "154789.92",
+    "credits_issued_usd": "5903.28",
+    "cash_applied_usd": "132697.98",
+    "outstanding_balance_usd": "16188.66"
+  }
+}

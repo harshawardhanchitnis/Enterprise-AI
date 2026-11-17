@@ -134,6 +134,14 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict],
     supertypes: dict[str, list[str]] = defaultdict(list)
     rest: list[Edge] = []
     for e in edges:
+        if e.type == 'using_definition' and systems:
+            declaration = systems.get(e.props.get('definition_source') or (by_id[e.src].source if e.src in by_id else None))
+            if declaration is None or system_of(e.src) != declaration or system_of(e.dst) != declaration:
+                continue
+        if e.type == "snapshot_of" and systems:
+            declaration = systems.get(e.props.get("declaration_source"))
+            if declaration is None or system_of(e.src) != declaration or system_of(e.dst) != declaration:
+                continue
         if e.type not in KEEP_EXTERNAL:
             rest.append(e)
             continue
@@ -258,11 +266,13 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict],
     _link_jpa(facts, by_id, resolve_relation, keep)
     _link_derived_queries(by_id, resolved, find_property, keep)
     _link_serialized(by_id, resolved, supertypes, keep)
+    from eai.connectors.data_dictionary import link_dictionary
     from eai.connectors.dbt import link_dbt
     from eai.connectors.wiki import link_wiki
 
     link_dbt(facts, by_id, keep)
     link_wiki(facts, by_id, keep)
+    link_dictionary(facts, by_id, keep, systems)
     return list(by_id.values()), list(resolved.values())
 
 

@@ -9,6 +9,7 @@ import { SessionService } from '../../core/session.service';
 import { Answer } from '../../shared/answer';
 import { Icon, Mark } from '../../shared/icon';
 import { AnswerTrace } from '../../shared/answer-trace';
+import { LineageView } from '../../shared/lineage-view';
 import { SourceCard } from '../../shared/source-card';
 
 const MODES = ['hybrid_rerank', 'hybrid', 'vector', 'bm25'];
@@ -22,7 +23,7 @@ const EXAMPLES = [
 @Component({
   selector: 'eai-ask',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, JsonPipe, Answer, AnswerTrace, Icon, Mark, SourceCard],
+  imports: [FormsModule, JsonPipe, Answer, AnswerTrace, LineageView, Icon, Mark, SourceCard],
   templateUrl: './ask.html',
   styleUrl: './ask.scss',
 })

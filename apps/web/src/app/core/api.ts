@@ -27,6 +27,7 @@ export interface Citations {
   cited_claims: number;
   coverage: number;
   valid: boolean;
+  support?: { status: 'unchecked' | 'supported' | 'unsupported' | 'source_backed'; problems: string[] };
 }
 
 /** Which systems a question searched, and whether the user chose them or the router guessed them. */
@@ -34,6 +35,29 @@ export interface Scope {
   systems: string[] | null;
   how: "chosen" | "guessed" | "all";
   reason?: string;
+}
+
+/** Why the evidence collector chose these assets; separate from whether an answer is supported. */
+export interface EvidenceDiscovery {
+  intent?: string;
+  requested_count?: number | null;
+  available_assets?: number;
+  returned_assets?: number;
+  selected_assets?: {
+    symbol: string; source: string; layer: string; kind: string;
+    evidence_ids?: string[]; dependency_count?: number; downstream_bi?: string[];
+  }[];
+  selection_basis?: string;
+}
+
+/** Observable answer coverage; neither this count nor a complete status establishes factual accuracy. */
+export interface AnswerCoverage {
+  status: 'complete' | 'partial' | 'not_applicable';
+  requested?: number | null;
+  available?: number;
+  selected?: number;
+  covered?: number;
+  missing_assets?: string[];
 }
 
 export interface Status {
@@ -77,6 +101,8 @@ export interface ChatHandlers {
     added_terms: string[];
     passages: PassageSummary[];
     scope: Scope;
+    discovery?: EvidenceDiscovery;
+    coverage?: AnswerCoverage;
   }) => void;
   onToken: (text: string) => void;
   onDone: (data: {
@@ -85,6 +111,10 @@ export interface ChatHandlers {
     prompt: string;
     elapsed_ms: number;
     final_text?: string;
+    architecture?: { system: string; target?: string } | null;
+    scope?: Scope;
+    discovery?: EvidenceDiscovery;
+    coverage?: AnswerCoverage;
     blocked?: boolean;
     guard?: GuardReport | null;
     conversation_id?: string | null;
@@ -536,8 +566,8 @@ export interface EstateMap extends Neighbourhood {
 }
 export const fetchEstateMap = (system: string, kind: string, groupBy = "system", workspace = "") =>
   getJson<EstateMap>(addQuery("/api/graph/estate", { system, kind, group_by: groupBy, workspace }));
-export const fetchTrace = (id: string, direction: "upstream" | "downstream") =>
-  getJson<Neighbourhood>(addQuery("/api/graph/trace", { id, direction }));
+export const fetchTrace = (id: string, direction: "upstream" | "downstream", system = '') =>
+  getJson<Neighbourhood>(addQuery("/api/graph/trace", { id, direction, system }));
 export const fetchPassage = (id: string) =>
   getJson<{ id: string; node_id: string | null; source: string; path: string; start_line: number; end_line: number; text: string }>(
     addQuery("/api/passage", { id }),
@@ -562,6 +592,7 @@ export interface DataAnswer {
   question: string;
   system: string;
   status: "verified" | "not_verified" | "unanswerable" | "error";
+  checked_filters?: string[];
   text: string;
   sql: string;
   columns: string[];

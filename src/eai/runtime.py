@@ -35,6 +35,7 @@ class Runtime:
     manifest: dict
     router: SystemRouter | None = None
     guard: object | None = None  # eai.guard.Guard, shared by the C0 answers and the agent team
+    enhanced_search: bool = False  # production API opts in; frozen CLI evaluation keeps baseline retrieval
 
     def scope(self, question: str, systems: list[str] | None = None, auto: bool | None = None,
               earlier: list[str] | None = None) -> tuple[set[str] | None, dict]:
@@ -84,7 +85,8 @@ def build_runtime(settings: Settings, embedder: Embedder | None = None, reranker
             reranker = None
 
     vectors = open_vector_index(settings, vector_location)
-    retriever = HybridRetriever(store, BM25Index(store.passages), vectors, embedder, reranker, cfg)
+    system_of = {src: system for system, srcs in settings.systems().items() for src in srcs}
+    retriever = HybridRetriever(store, BM25Index(store.passages), vectors, embedder, reranker, cfg, system_of)
 
     if llm == "config":
         llm = make_llm(settings.llm)
@@ -92,8 +94,13 @@ def build_runtime(settings: Settings, embedder: Embedder | None = None, reranker
     from eai.guard import build_guard
 
     guard = build_guard(settings, [template.system()])
-    answers = AnswerService(retriever, llm, template, settings.llm, guard)
-    system_of = {src: system for system, srcs in settings.systems().items() for src in srcs}
+    graph = GraphStore(settings.graph_db_url)
+    from eai.config import PROJECT_ROOT
+
+    assistant_path = settings.prompts.get('assistant') or PROJECT_ROOT / 'prompts' / 'answer_assistant.yaml'
+    assistant_template = PromptTemplate.load(assistant_path) if assistant_path.exists() else template
+    assistant_verifier = settings.prompts.get('assistant_verifier') or PROJECT_ROOT / 'prompts/verifier_assistant.yaml'
+    answers = AnswerService(retriever, llm, template, settings.llm, guard, graph, assistant_template, assistant_verifier)
     router = SystemRouter(store.passages, system_of) if len(settings.systems()) > 1 else None
-    return Runtime(settings=settings, store=store, retriever=retriever, graph=GraphStore(settings.graph_db_url), guard=guard,
+    return Runtime(settings=settings, store=store, retriever=retriever, graph=graph, guard=guard,
                    answers=answers, manifest=manifest, router=router)

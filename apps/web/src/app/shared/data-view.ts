@@ -8,7 +8,7 @@ import { Answer } from './answer';
 import { Icon } from './icon';
 
 const STATUS: Record<DataAnswer['status'], { label: string; cls: string; hint: string }> = {
-  verified: { label: 'verified', cls: 'ok', hint: 'Every number in the answer appears in the query result.' },
+  verified: { label: 'numbers traced', cls: 'ok', hint: 'The displayed numbers come from the result. Check the SQL for other business assumptions.' },
   not_verified: { label: 'not verified', cls: 'warn', hint: 'The answer has numbers the result does not hold; read the table instead.' },
   unanswerable: { label: 'not in the data', cls: 'muted', hint: 'The sample database does not record what was asked.' },
   error: { label: 'no answer', cls: 'bad', hint: 'No query the sandbox accepts could be written, or no free model answered.' },

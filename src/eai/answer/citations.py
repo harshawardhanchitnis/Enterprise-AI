@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from eai.models import Passage
 
@@ -47,3 +48,29 @@ def check_citations(answer: str, handles: dict[str, Passage]) -> dict:
     coverage = round(len(cited_claims) / len(claims), 3) if claims else 0.0
     return {"cited": cited, "unknown": unknown, "claims": len(claims), "cited_claims": len(cited_claims),
             "coverage": coverage, "valid": not unknown}
+
+
+async def review_support(answer: str, citations: dict, visible: dict[str, str], llm, prompt: Path,
+                         max_tokens: int = 700) -> dict:
+    from eai.agents.prompts import AgentPrompt
+    from eai.agents.state import json_object
+    from eai.llm.client import LLMUnavailable
+
+    cited = {c["handle"]: visible[c["handle"]] for c in citations["cited"] if c["handle"] in visible}
+    if citations["unknown"]:
+        return {"status": "unsupported", "problems": ["The answer cites handles that were not supplied to the model."]}
+    if not cited or not callable(complete := getattr(llm, "complete", None)):
+        return {"status": "unchecked", "problems": []}
+    excerpts = "\n\n".join(f"[{handle}]\n<<<\n{text}\n>>>" for handle, text in cited.items())
+    messages = [{"role": "system", "content": AgentPrompt.load(prompt).system()},
+                {"role": "user", "content": f"Draft:\n{answer}\n\nEvidence it cites:\n{excerpts}"}]
+    try:
+        result = json_object(await complete(messages, temperature=0, max_tokens=max_tokens)) or {}
+    except LLMUnavailable:
+        result = {}
+    problems = result.get("problems")
+    supported = result.get("supported")
+    if not isinstance(supported, bool) or not isinstance(problems, list) or not all(isinstance(p, str) for p in problems):
+        return {"status": "unchecked", "problems": []}
+    issues = [p[:400] for p in problems if p.strip()][:8]
+    return {"status": "supported" if supported and not issues else "unsupported", "problems": issues}

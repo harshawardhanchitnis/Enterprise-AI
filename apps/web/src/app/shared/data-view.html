@@ -50,6 +50,7 @@
     </div>
     <eai-answer [text]="a.text" (cite)="scrollToResult()" />
     @if (a.metric) { <p class="hint">Executed the versioned metric definition · {{ a.metric.source }}</p> }
+    @if (a.checked_filters?.length) { <p class="hint">Named filters checked: {{ a.checked_filters!.join(', ') }}</p> }
     @if (a.untraced.length) { <p class="note warn">Not in the result: {{ a.untraced.join(', ') }}. Trust the table below, not those numbers.</p> }
     @if (a.sql) {
       <div class="query">

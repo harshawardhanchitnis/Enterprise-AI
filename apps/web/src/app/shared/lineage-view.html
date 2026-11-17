@@ -1,11 +1,11 @@
 <div class="controls">
   @if (!target()) {
-    <label class="field">System
+    @if (!fixedSystem()) { <label class="field">System
       <select aria-label="System" [ngModel]="system()" (ngModelChange)="chooseSystem($event)">
         <option value="">All systems</option>
         @for (s of systems(); track s) { <option [value]="s">{{ s }}</option> }
       </select>
-    </label>
+    </label> }
     <label class="field">Asset type
       <select aria-label="Asset type" [ngModel]="kind()" (ngModelChange)="kind.set($event)">
         <option value="">All asset types</option>
@@ -55,13 +55,13 @@
         @for (g of groups(); track g.key) {
           <section class="group">
             <h3>{{ g.label }} <span class="hint">{{ g.count }} assets</span></h3>
-            <eai-lanes [nodes]="g.nodes" [edges]="g.edges" center="" [effects]="noEffects" [selected]="selected()?.id ?? null"
+            <eai-lanes [nodes]="g.nodes" [edges]="g.edges" center="" [effects]="noEffects" [selected]="selected()?.id ?? null" [zoomable]="fixedSystem()"
                        (pick)="selected.set($event)" />
           </section>
         }
         <p class="hint">Shared models can appear in each workspace that uses them. Open a focused trace to follow connections across groups.</p>
       } @else {
-        <eai-lanes [nodes]="m.nodes" [edges]="m.edges" [center]="target()" [effects]="noEffects" [selected]="selected()?.id ?? null"
+        <eai-lanes [nodes]="m.nodes" [edges]="m.edges" [center]="target()" [effects]="noEffects" [selected]="selected()?.id ?? null" [zoomable]="fixedSystem()"
                    (pick)="selected.set($event)" />
       }
       <p class="hint legend">Arrows point from an asset to what it uses, except write edges. Dashed links are possible, not parsed.</p>

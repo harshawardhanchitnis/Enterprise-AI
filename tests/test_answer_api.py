@@ -40,7 +40,7 @@ class FakeLLM:
     name = "fake-model"
 
     async def stream(self, messages, temperature, max_tokens):
-        for t in ["Phones are in ", "`customers.phone` [S1]. ", "Also [S9].\nSources: [S1]"]:
+        for t in ["Phones are in ", "`customers.phone` [S1]. ", "Also [S999].\nSources: [S1]"]:
             yield t
 
 
@@ -94,7 +94,8 @@ def test_chat_streams_retrieval_tokens_and_checked_citations(indexed):
     assert passages and passages[0]["handle"] == "S1"
     done = events[-1][1]
     assert done["model"] == "fake-model"
-    assert done["citations"]["unknown"] == ["S9"]
+    # Expanded production discovery can legitimately supply S9; the fake citation stays outside its bounded pool.
+    assert done["citations"]["unknown"] == ["S999"]
     assert done["citations"]["cited"][0]["passage_id"] == passages[0]["id"]
 
 

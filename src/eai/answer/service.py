@@ -10,13 +10,14 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 from eai.answer.citations import check_citations
 from eai.answer.prompt import PromptTemplate, build_messages
 from eai.config import LLMConfig
 from eai.llm.client import ChatLLM
 from eai.models import Passage
-from eai.retrieval.hybrid import HybridRetriever, SearchResult
+from eai.retrieval.hybrid import Hit, HybridRetriever, SearchResult
 
 
 def passage_summary(p: Passage, handle: str, score: float, ranks: dict) -> dict:
@@ -43,12 +44,15 @@ def extractive_answer(question: str, handles: dict[str, Passage]) -> str:
 
 class AnswerService:
     def __init__(self, retriever: HybridRetriever, llm: ChatLLM | None, template: PromptTemplate, llm_cfg: LLMConfig,
-                 guard=None):
+                 guard=None, graph=None, assistant_template: PromptTemplate | None = None,
+                 assistant_verifier: Path | None = None):
         self.retriever = retriever
         self.llm = llm
         self.template = template
         self.llm_cfg = llm_cfg
         self.guard = guard  # eai.guard.Guard: input, content and output checks (None: off)
+        self.graph, self.assistant_template = graph, assistant_template
+        self.assistant_verifier = assistant_verifier
 
     @property
     def model_name(self) -> str:
@@ -57,10 +61,12 @@ class AnswerService:
     async def stream(self, question: str, history: list[dict] | None = None, top_k: int | None = None,
                      mode: str | None = None, sources: set[str] | None = None,
                      scope: dict | None = None, memory=None, *,
-                     include_evidence: bool = False) -> AsyncIterator[tuple[str, dict]]:
+                     include_evidence: bool = False, verify_support: bool = False,
+                     enhance_evidence: bool = False) -> AsyncIterator[tuple[str, dict]]:
         """memory: an eai.memory.MemoryContext; its history replaces the client's, its search terms widen
         the retrieval query, and its background goes into the prompt."""
         t0 = time.perf_counter()
+        template = (self.assistant_template or self.template) if enhance_evidence else self.template
         guard, guarded = self.guard, {"input": [], "content": [], "output": []}
         if guard is not None:
             verdict = await asyncio.to_thread(guard.check_input, question)
@@ -78,7 +84,20 @@ class AnswerService:
             history = memory.history or history
             if memory.search_terms:
                 search_query = f"{question} {' '.join(memory.search_terms)}"
-        result: SearchResult = await asyncio.to_thread(self.retriever.search, search_query, top_k, mode, None, sources)
+        if enhance_evidence:
+            from eai.answer.report_consumers import discover_report_consumers
+
+            result: SearchResult = await asyncio.to_thread(self.retriever.search_evidence, search_query, top_k,
+                                                          mode, None, sources, graph=self.graph)
+            consumers = await asyncio.to_thread(discover_report_consumers, self.graph, question, sources, self.retriever.store)
+            if consumers is not None:
+                hits = {hit.passage.id: hit for hit in result.hits}
+                result.hits = [hits.get(p.id, Hit(p, 0, {'graph_consumer': i}))
+                               for i, p in enumerate(consumers.passages, 1)]
+        else:
+            result = await asyncio.to_thread(self.retriever.search, search_query, top_k, mode, None, sources)
+            consumers = None
+        discovery = (getattr(result, 'discovery', None) or {}) if enhance_evidence else {}
         passages = [h.passage for h in result.hits]
         if guard is not None:  # instructions hidden in the evidence are removed before the model reads it
             cleaned = await asyncio.to_thread(lambda: [guard.clean_passage(p) for p in passages])
@@ -90,6 +109,7 @@ class AnswerService:
         yield "retrieval", {
             "mode": result.mode, "rewritten": result.rewritten, "added_terms": result.added_terms,
             "sources": result.sources, "scope": scope or {"systems": None, "how": "all"},
+            **({'discovery': discovery} if enhance_evidence else {}),
             "passages": [passage_summary(p, f"S{i}", h.score, h.ranks)
                          for i, (p, h) in enumerate(zip(passages, result.hits, strict=True), start=1)],
         }
@@ -99,16 +119,54 @@ class AnswerService:
             background, found = await asyncio.to_thread(guard.clean, background)
             guarded["content"] += [{**f.dict(), "passage": "memory"} for f in found]
         parts: list[str] = []
-        visible_evidence: dict[str, str] | None = {} if include_evidence else None
-        if self.llm is None:
+        visible_evidence: dict[str, str] | None = {} if include_evidence or verify_support or enhance_evidence else None
+        output_limit = self.llm_cfg.max_tokens
+        if enhance_evidence:
+            from eai.answer.planning import answer_limit, build_assistant_messages
+
+            output_limit = answer_limit(output_limit, discovery)
+
+        def messages_for_answer():
+            if enhance_evidence:
+                return build_assistant_messages(template, question, handles, history, self.llm_cfg.context_window,
+                                                output_limit, background, discovery, visible_evidence)
+            return build_messages(template, question, handles, history, self.llm_cfg.context_window,
+                                  background, visible_evidence)
+        direct_answer = None
+        if enhance_evidence:
+            from eai.answer.grain import render_foreign_keys, render_grain
+            from eai.answer.inventory import render_sql_inventory
+            from eai.answer.overview import render_bi_storage, render_documented_overview
+            from eai.answer.report_consumers import render_report_consumers
+            from eai.answer.snapshot import render_snapshot_totals
+
+            if consumers is not None:
+                direct_answer = render_report_consumers(consumers, handles)
+            if direct_answer is None:
+                direct_answer = render_sql_inventory(question, discovery, handles, self.graph, scope or {})
+            if direct_answer is None:
+                direct_answer = render_documented_overview(question, discovery, handles, scope or {})
+            if direct_answer is None:
+                direct_answer = render_bi_storage(question, handles, scope or {})
+            if direct_answer is None:
+                direct_answer = render_snapshot_totals(question, handles, scope or {})
+            if direct_answer is None:
+                direct_answer = render_grain(question, handles, self.retriever.system_of_source)
+            if direct_answer is None:
+                direct_answer = render_foreign_keys(question, handles, self.retriever.system_of_source)
+        if direct_answer is not None:
+            parts.append(direct_answer)
+            if visible_evidence is not None:
+                visible_evidence.update({key: p.text for key, p in handles.items()})
+            yield 'token', {'text': direct_answer}
+        elif self.llm is None:
             text = extractive_answer(question, handles)
             for token in text.split(" "):
                 parts.append(token + " ")
                 yield "token", {"text": token + " "}
         else:
-            messages = build_messages(self.template, question, handles, history, self.llm_cfg.context_window,
-                                      background, visible_evidence)
-            async for token in self.llm.stream(messages, self.llm_cfg.temperature, self.llm_cfg.max_tokens):
+            messages = messages_for_answer()
+            async for token in self.llm.stream(messages, self.llm_cfg.temperature, output_limit):
                 parts.append(token)
                 yield "token", {"text": token}
 
@@ -120,14 +178,66 @@ class AnswerService:
                 yield "guard", {"stage": "output", "findings": guarded["output"], "withheld": out.withheld,
                                 "text": out.text}
                 answer = out.text
+        # Save the writer call before the optional review uses the same model client.
+        call = dict(getattr(self.llm, "last_call", {}) or {}) if self.llm and direct_answer is None else None
+        sent = {key: handles[key] for key in visible_evidence} if verify_support and self.llm else handles
+        citations = check_citations(answer, sent)
+        from eai.answer.planning import check_coverage
+
+        coverage = check_coverage(answer, discovery)
+        if verify_support and direct_answer is not None:
+            if answer == direct_answer and citations['valid']:
+                citations['support'] = {'status': 'source_backed', 'problems': []}
+            else:
+                citations['support'] = {'status': 'unchecked', 'problems': []}
+        elif verify_support:
+            from eai.answer.citations import review_support
+            from eai.config import PROJECT_ROOT
+
+            review_prompt = (self.assistant_verifier or PROJECT_ROOT / 'prompts/verifier_assistant.yaml') if enhance_evidence else (
+                PROJECT_ROOT / 'prompts/agents/verifier.yaml')
+            review_limit = 1200 if enhance_evidence else 700
+            citations["support"] = await review_support(answer, citations, visible_evidence or {}, self.llm,
+                                                       review_prompt, review_limit)
+            incomplete = bool(coverage.get('missing_assets'))
+            if (citations["support"]["status"] == "unsupported" or incomplete) and callable(getattr(self.llm, "complete", None)):
+                from eai.llm.client import LLMUnavailable
+
+                # Replace the displayed draft once. The existing done event carries final_text to the client.
+                messages = messages_for_answer()
+                issues = list(citations['support']['problems'])
+                if incomplete:
+                    issues.append('The requested inventory omitted evidenced assets: ' + ', '.join(coverage['missing_assets']) +
+                                  '. Include the requested assets with distinct roles and citations; do not refuse available evidence.')
+                messages += [{"role": "assistant", "content": answer},
+                             {"role": "user", "content": "Revise the draft using only the supplied evidence. "
+                              "Correct or remove claims with unsupported citations. Cite the passage that shows each fact. "
+                              "If the evidence is insufficient, say which fact is unavailable. Review findings:\n"
+                              + "\n".join(issues)}]
+                try:
+                    revised = (await self.llm.complete(messages, self.llm_cfg.temperature, output_limit)).strip()
+                except LLMUnavailable:
+                    revised = ""
+                if revised:
+                    call = dict(getattr(self.llm, "last_call", {}) or {})
+                    if guard is not None:
+                        screened = guard.check_output(revised, [p.text for p in sent.values()])
+                        revised = screened.text
+                        guarded["output"] += [f.dict() for f in screened.findings]
+                    answer = revised
+                    citations = check_citations(answer, sent)
+                    coverage = check_coverage(answer, discovery)
+                    citations["support"] = await review_support(answer, citations, visible_evidence or {}, self.llm,
+                                                               review_prompt, review_limit)
         yield "done", {
             "guard": guarded if guard is not None else None, "final_text": answer,
             "memory": memory.used() if memory is not None else None,
-            "citations": check_citations(answer, handles),
-            "model": self.model_name,
-            "prompt": f"{self.template.id}@v{self.template.version}",
+            "citations": citations,
+            "model": self.model_name if direct_answer is None else 'Indexed sources',
+            "prompt": f"{template.id}@v{template.version}",
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             # which model actually served the answer, its token use and the cost OpenRouter reported
-            "llm_call": dict(getattr(self.llm, "last_call", {}) or {}) if self.llm else None,
+            "llm_call": call,
+            **({'discovery': discovery, 'coverage': coverage} if enhance_evidence else {}),
             **({"evidence": visible_evidence} if include_evidence else {}),
         }

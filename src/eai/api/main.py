@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
@@ -183,6 +184,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             app.state.rt = build_runtime(load_settings())
         else:
             app.state.rt = runtime
+        app.state.rt.enhanced_search = True
         a = app.state.rt.settings.auth
         app.state.auth = AuthService(UserStore(a.users_db), a.key, a.token_hours, a.required)
         async with AsyncExitStack() as stack:
@@ -299,18 +301,80 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             default = ctx.profile.get("default_system")
             if not systems and default in rt().settings.systems():
                 systems = [default]
-        sources, how = scope(req.query, systems, req.auto_scope, earlier)
+        from eai.answer.architecture import named_systems
+
+        named = named_systems(rt(), req.query) if not systems else []
+        sources, how = scope(req.query, systems or named or None, req.auto_scope, earlier)
+        if named:
+            how = {'systems': named, 'how': 'guessed', 'reason': 'system name explicitly present in the question'}
         history = [m.model_dump() for m in req.history]
 
         async def events():
             final, blocked = "", False
             try:
-                async for name, payload in rt().answers.stream(req.query, history, req.top_k, req.mode, sources, how,
-                                                                memory=ctx):
-                    if name == "done":
-                        final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
-                        payload["conversation_id"] = conv_id
-                    yield {"event": name, "data": json.dumps(payload)}
+                from eai.answer.architecture import (
+                    diagram_target,
+                    requested,
+                    resolve_system,
+                    unknown_named_system,
+                )
+                from eai.answer.citations import check_citations
+                from eai.workspaces import estate_overview
+
+                runtime = rt()
+                unknown = unknown_named_system(runtime, req.query)
+                if unknown and (runtime.guard is None or (
+                        await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed):
+                    final = f"The dataset {unknown} is not a configured system. Choose one of: " + ', '.join(runtime.settings.systems()) + '.'
+                    yield {'event': 'done', 'data': json.dumps({
+                        'final_text': final, 'conversation_id': conv_id, 'model': 'scope', 'prompt': 'scope',
+                        'elapsed_ms': 0, 'citations': check_citations(final, {}),
+                        'scope': {'systems': None, 'how': 'all', 'reason': 'unknown explicitly named system'}})}
+                    return
+                diagram = requested(req.query, earlier) and (runtime.guard is None or
+                          (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed)
+                if diagram:
+                    system = resolve_system(runtime, req.query, earlier, systems)
+                    architecture = None
+                    if system:
+                        overview = await asyncio.to_thread(estate_overview, runtime.graph,
+                                                          runtime.settings.sources_for([system]), limit=1)
+                        if overview["nodes"]:
+                            architecture = {"system": system}
+                            target = diagram_target(runtime, req.query, system, earlier)
+                            if target:
+                                architecture['target'] = target
+                            final = f"Architecture for {system}. Select an asset to see the evidence and follow its lineage."
+                        else:
+                            final = f"{system} has no indexed architecture assets to draw yet."
+                    else:
+                        final = "Choose one system in Search in, or name it in the question, to draw its architecture."
+                    if architecture and re.search(r'\b(explain|describe|why|how)\b', req.query, re.I):
+                        diagram_sources = runtime.settings.sources_for([system])
+                        async for name, payload in runtime.answers.stream(
+                                req.query, history, req.top_k, req.mode, diagram_sources,
+                                {'systems': [system], 'how': 'chosen' if systems else 'guessed'},
+                                memory=ctx, verify_support=True, enhance_evidence=True):
+                            if name == 'done':
+                                final, blocked = payload.get('final_text') or '', bool(payload.get('blocked'))
+                                payload.update(architecture=architecture, conversation_id=conv_id)
+                            yield {'event': name, 'data': json.dumps(payload)}
+                        payload = None
+                    else:
+                        payload = {"final_text": final, "architecture": architecture, "conversation_id": conv_id,
+                               "model": "graph", "prompt": "architecture", "elapsed_ms": 0,
+                               "citations": check_citations(final, {}),
+                               "scope": {"systems": [system] if system else None, "how": "chosen" if systems else "guessed"}}
+                    if payload is not None:
+                        yield {"event": "done", "data": json.dumps(payload)}
+                else:
+                    async for name, payload in runtime.answers.stream(req.query, history, req.top_k, req.mode, sources,
+                                                                       how, memory=ctx, verify_support=True,
+                                                                       enhance_evidence=True):
+                        if name == "done":
+                            final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
+                            payload["conversation_id"] = conv_id
+                        yield {"event": name, "data": json.dumps(payload)}
                 if memory is not None and final and not blocked:
                     await asyncio.to_thread(memory.remember_turn, me_name(user), conv_id, req.query, final)
             except Exception as exc:  # surface model or index errors to the UI instead of a dead stream
@@ -495,12 +559,15 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.get("/api/graph/trace", dependencies=signed_in)
     def graph_trace(id: str = Query(..., min_length=1, max_length=512),
                     direction: Literal["upstream", "downstream"] = "upstream",
-                    depth: int = Query(14, ge=1, le=20), limit: int = Query(120, ge=5, le=200)):
+                    depth: int = Query(14, ge=1, le=20), limit: int = Query(120, ge=5, le=200),
+                    system: str | None = Query(None, max_length=64)):
         from eai.workspaces import operational_trace
 
-        if id not in rt().graph.graph:
+        node = rt().graph.graph.nodes.get(id)
+        sources, _ = scope("", [system], False) if system else (None, None)
+        if node is None or (sources is not None and node["source"] not in sources):
             raise HTTPException(404, "node not found")
-        return operational_trace(rt().graph, id, direction, depth, limit)
+        return operational_trace(rt().graph, id, direction, depth, limit, sources)
 
     # ------------------------------------------------------------------ audience workspaces (Phase 4)
     @app.get("/api/workspace/spring-map", dependencies=signed_in)

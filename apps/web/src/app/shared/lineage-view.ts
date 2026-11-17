@@ -38,6 +38,8 @@ function exportDiagram(nodes: MapNode[], edges: MapEdge[], format: 'mmd' | 'json
 export class LineageView {
   readonly systems = input<string[]>([]);
   readonly initialId = input('');
+  readonly initialSystem = input('');
+  readonly fixedSystem = input(false);
   readonly compact = input(false);
 
   protected readonly target = signal('');
@@ -88,8 +90,10 @@ export class LineageView {
     });
     effect(() => {
       const systems = this.systems();
+      const initial = this.initialSystem();
       untracked(() => {
-        if (!this.system() && systems.includes('commerceops')) this.system.set('commerceops');
+        if (initial) this.system.set(initial);
+        else if (!this.system() && systems.includes('commerceops')) this.system.set('commerceops');
       });
     });
     effect(() => {
@@ -117,7 +121,8 @@ export class LineageView {
     this.busy.set(true);
     this.selected.set(null);
     this.error.set('');
-    const request = target ? fetchTrace(target, direction) : fetchEstateMap(system, kind, groupBy, workspace);
+    const request = target ? fetchTrace(target, direction, this.fixedSystem() ? system : '') :
+      fetchEstateMap(system, kind, groupBy, workspace);
     request
       .then((value) => {
         if (ticket !== this.request) return;

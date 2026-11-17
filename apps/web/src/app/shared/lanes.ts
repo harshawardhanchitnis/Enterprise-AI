@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type { ImpactItem, Layer, MapEdge, MapNode } from '../core/api';
 
 /** One graph across code, data, ETL and Power BI, drawn in lanes by layer. Every box and line comes from the
@@ -24,8 +24,16 @@ interface Drawn { d: string; possible: boolean; title: string }
     @if (!nodes().length) {
       <p class="hint">Nothing to draw with these layers.</p>
     } @else {
-      <div class="scroll">
-        <svg [attr.width]="layout().width" [attr.height]="layout().height" role="img" aria-label="Dependency map">
+      @if (zoomable()) {
+        <div class="zoom-controls" role="group" aria-label="Diagram zoom">
+          <button type="button" class="btn sm" aria-label="Zoom out" (click)="resize(-0.15)">−</button>
+          <button type="button" class="btn sm" aria-label="Zoom in" (click)="resize(0.15)">+</button>
+          <button type="button" class="btn sm" (click)="fitWidth(viewport.clientWidth)">Fit width</button>
+        </div>
+      }
+      <div class="scroll" #viewport>
+        <svg [attr.width]="layout().width * zoom()" [attr.height]="layout().height * zoom()"
+             [attr.viewBox]="'0 0 ' + layout().width + ' ' + layout().height" role="img" aria-label="Dependency map">
           <defs>
             <marker [attr.id]="arrowId" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead" />
@@ -60,6 +68,7 @@ interface Drawn { d: string; possible: boolean; title: string }
   `,
   styles: [`
     :host { display: block; }
+    .zoom-controls { display: flex; gap: 4px; margin: 4px 0 8px; }
     .scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background:
       radial-gradient(circle at 1px 1px, #e3e9f4 1px, transparent 0) 0 0 / 18px 18px, var(--white); max-height: 620px; }
     svg { display: block; }
@@ -92,6 +101,16 @@ export class Lanes {
   readonly effects = input<Map<string, ImpactItem>>(new Map());
   readonly selected = input<string | null>(null);
   readonly pick = output<MapNode>();
+  readonly zoomable = input(false);
+  protected readonly zoom = signal(1);
+
+  protected resize(delta: number): void {
+    this.zoom.update((z) => Math.max(0.25, Math.min(2, z + delta)));
+  }
+
+  protected fitWidth(width: number): void {
+    this.zoom.set(Math.min(1, Math.max(0.1, width / this.layout().width)));
+  }
 
   private static count = 0;
   protected readonly arrowId = `lanes-arrow-${++Lanes.count}`;

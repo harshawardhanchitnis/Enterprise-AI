@@ -12,6 +12,7 @@ data/
 eval/reports/
 
 # Web
+!apps/web/src/app/pages/data/
 apps/web/node_modules/
 apps/web/dist/
 apps/web/.angular/

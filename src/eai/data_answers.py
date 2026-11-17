@@ -27,6 +27,8 @@ from pathlib import Path
 from eai.agents.prompts import AgentPrompt
 from eai.agents.state import json_object
 from eai.config import PROJECT_ROOT, SandboxConfig, Settings
+from eai.named_filters import resolve as resolve_filters
+from eai.named_filters import verify as verify_filters
 from eai.sandbox import QueryResult, SandboxDB, SandboxError
 
 PROMPTS = PROJECT_ROOT / "prompts" / "agents"
@@ -196,6 +198,7 @@ class DataAnswer:
     refused: str = ""  # the code of a refusal that stopped the query (a hook, or an unfixable error)
     attempts: list[dict] = field(default_factory=list)  # every query tried, with the sandbox's verdict
     schema_tables: list[str] = field(default_factory=list)
+    checked_filters: list[str] = field(default_factory=list)
     calls: list[dict] = field(default_factory=list)  # model calls: purpose, served by, cost reported
     seconds: float = 0.0
     how: str = "model"
@@ -235,7 +238,10 @@ class DataAnswerService:
             system = holding[0]
         if system not in self.boxes():
             raise SandboxError("unknown_system", f"No built sample database for {system}.")
-        return validate(self.db(system), sql, question, self.joins(system))
+        db = self.db(system)
+        checked = validate(db, sql, question, self.joins(system))
+        verify_filters(db, checked, resolve_filters(db, question, self.boxes()[system].filter_dimensions))
+        return checked
 
     def db(self, system: str) -> SandboxDB:
         """One SandboxDB per system: its catalog (with row counts) is read once."""
@@ -296,12 +302,20 @@ class DataAnswerService:
         linked = link_schema(db, question, self.joins(system),
                              samples=run_sql is None)
         ans = DataAnswer(question=question, system=system, status="error", text="", schema_tables=linked.tables)
+        try:
+            filters = resolve_filters(db, question, self.boxes()[system].filter_dimensions)
+        except SandboxError as exc:
+            ans.text, ans.refused = str(exc), exc.code
+            return self._done(ans, t0)
         if self.llm is None:
             ans.text, ans.how = "No free model is configured, so the question cannot be turned into SQL.", "none"
             return self._done(ans, t0)
+        filter_context = "\n".join(f.instruction() for f in filters)
+        bound_filters = f"\n\nRequired named filters from the database:\n{filter_context}" if filters else ""
         messages = [{"role": "system", "content": self.sql_prompt.system()},
                     {"role": "user", "content": f"Question: {question}\nSystem: {system}\n\nSchema:\n{linked.text}\n\n"
-                                              f"Versioned business definitions:\n{metric_context(self.settings, system)}"}]
+                                              f"Versioned business definitions:\n{metric_context(self.settings, system)}"
+                                              f"{bound_filters}"}]
         result: QueryResult | None = None
         try:
             for attempt in range(MAX_REPAIRS + 1):
@@ -320,6 +334,7 @@ class DataAnswerService:
                     result = await run_sql(sql, system) if run_sql is not None else db.select(sql)
                     ans.attempts.append({"sql": sql, "ok": True, "rows": len(result.rows)})
                     ans.sql = sql
+                    ans.checked_filters = [f.label for f in filters]
                     break
                 except SandboxError as exc:
                     ans.attempts.append({"sql": sql, "ok": False, "code": exc.code, "error": str(exc)[:300]})
@@ -333,7 +348,9 @@ class DataAnswerService:
             ans.text, ans.how = f"No free model could write the query: {str(exc)[:200]}", "none"
             return self._done(ans, t0)
         if result is None:
-            ans.text = "No query that the sandbox accepts could be written for this question."
+            ans.text = ("No query enforced the requested named filters." if any(
+                a.get("code") == "missing_named_filter" for a in ans.attempts)
+                else "No query that the sandbox accepts could be written for this question.")
             return self._done(ans, t0)
         ans.columns, ans.rows, ans.truncated = result.columns, result.rows, result.truncated
         await self._write(ans, question)
@@ -355,12 +372,16 @@ class DataAnswerService:
         ans.metric['parameters'] = {'start': start.isoformat() if start else None,
                                     'end': end.isoformat() if end else None, 'limit': limit}
         try:
+            db = self.db(system)
+            filters = resolve_filters(db, question, self.boxes()[system].filter_dimensions)
+            verify_filters(db, db.check(ans.sql), filters)
             result = await run_sql(ans.sql, system) if run_sql is not None else self.db(system).select(ans.sql)
         except SandboxError as exc:
             ans.text, ans.refused = f"The metric query was not run: {exc}", exc.code
             ans.attempts.append({"sql": ans.sql, "ok": False, "code": exc.code})
             return self._done(ans, t0)
         ans.columns, ans.rows, ans.truncated = result.columns, result.rows, result.truncated
+        ans.checked_filters = [f.label for f in filters]
         ans.attempts.append({"sql": ans.sql, "ok": True, "rows": len(result.rows)})
         ans.status = "verified" if not result.truncated else "not_verified"
         ans.text = f"{definition.title} ({definition.unit}). {definition.description}\n\n{self.plain_answer(ans)}"
@@ -372,8 +393,11 @@ class DataAnswerService:
         shown = ans.rows[:RESULT_ROWS_TO_MODEL]
         result_text = json.dumps({"columns": ans.columns, "rows": shown, "row_count": len(ans.rows),
                                   "cut_at_row_limit": ans.truncated or len(ans.rows) > len(shown)}, default=str)
+        # A filter ID helped the planner choose rows. It is not a returned measure.
+        filter_note = ("\nUse the filter's display name, and leave internal key values out of the answer."
+                       if ans.checked_filters else "")
         messages = [{"role": "system", "content": self.writer_prompt.system()},
-                    {"role": "user", "content": f"Question: {question}\nSQL [Q1]: {ans.sql}\nResult [Q1]: {result_text}"}]
+                    {"role": "user", "content": f"Question: {question}\nSQL [Q1]: {ans.sql}\nResult [Q1]: {result_text}{filter_note}"}]
         try:
             for attempt in range(2):
                 text = (await self._ask_model("answer" if attempt == 0 else "answer-revise", messages, ans.calls)).strip()
@@ -389,7 +413,13 @@ class DataAnswerService:
                              {"role": "user", "content": "These numbers are not in the result: "
                                                          f"{', '.join(f'{n:g}' for n in missing)}. Rewrite the answer "
                                                          "using only numbers that appear in the result."}]
-            if ans.text:
+            if ans.text and ans.checked_filters and ans.untraced:
+                # Keep the verified filter and query rows when the writer repeats an internal ID or adds an unsupported number.
+                summary = 'Checked filters: ' + ', '.join(ans.checked_filters) + '.\n\n'
+                ans.text = summary + self.plain_answer(ans)
+                ans.status = 'not_verified' if ans.truncated else 'verified'
+                ans.how, ans.untraced = 'rules (query rows)', []
+            elif ans.text:
                 ans.status = "not_verified"
             else:  # the model never wrote an answer: code writes it from the result
                 ans.text, ans.status, ans.how, ans.untraced = self.plain_answer(ans), "verified", "rules (no answer text)", []

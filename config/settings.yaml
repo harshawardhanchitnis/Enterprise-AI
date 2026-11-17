@@ -157,6 +157,8 @@ llm:
 
 prompts:
   answer: prompts/answer_c0.yaml
+  assistant: prompts/answer_assistant.yaml  # production Ask; baseline C0 stays reproducible
+  assistant_verifier: prompts/verifier_assistant.yaml
 
 # Read-only copy of the PetClinic database for the data-sandbox tools (built by `eai sandbox build`).
 # SELECT only, checked in code; rows capped and queries timed out. Holds the public sample data only.

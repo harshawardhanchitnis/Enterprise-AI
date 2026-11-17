@@ -1,0 +1,30 @@
+{
+  "system": "cedarline",
+  "metrics": {
+    "completed_net_sales": {
+      "title": "Completed net sales",
+      "description": "Completed orders after discounts, excluding tax, by order date.",
+      "sql": "SELECT ROUND(SUM(net_usd), 2) AS completed_net_sales FROM bi_v_sales WHERE order_status = 'Completed' /*period*/",
+      "period_column": "date_key",
+      "unit": "USD",
+      "assets": ["data:view:cedarlinetempsample.bi.v_sales"]
+    },
+    "outstanding_balance": {
+      "title": "Outstanding invoice balance",
+      "description": "Gross billed less cash applied and credits, by invoice date.",
+      "sql": "SELECT ROUND(SUM(outstanding_usd), 2) AS outstanding_balance FROM bi_v_billing WHERE 1 = 1 /*period*/",
+      "period_column": "date_key",
+      "unit": "USD",
+      "assets": ["data:view:cedarlinetempsample.bi.v_billing"]
+    }
+  },
+  "checks": {
+    "invoice_reconciliation": {
+      "title": "Invoice balance reconciliation",
+      "description": "Each invoice balance equals gross billed less applied cash and credits.",
+      "sql": "SELECT COUNT(*) FROM dw_fact_invoice WHERE outstanding_cents <> gross_cents - applied_cents - credit_cents",
+      "expected": 0,
+      "assets": ["data:table:cedarlinetempsample.dw.fact_invoice"]
+    }
+  }
+}

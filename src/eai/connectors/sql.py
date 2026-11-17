@@ -28,13 +28,26 @@ from sqlglot import exp
 from sqlglot.lineage import lineage
 
 from eai.connectors.base import FileContext, classpath_path, input_file, node_id, passage_id
-from eai.connectors.tsql import lex, module_header, qualify, scan
+from eai.connectors.tsql import lex, module_header, qualify, scan, strip_leading_comments
 from eai.models import ConnectorResult, Edge, Node, Passage
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)  # "falling back to Command" warnings for T-SQL extras
 
 _DOLLAR = re.compile(r"\$[A-Za-z_]*\$")
 _GO_LINE = re.compile(r"[ \t]*GO[ \t]*(?:\r?\n|$)", re.IGNORECASE)
+_STATIC_EXEC = re.compile(r"EXEC(?:UTE)?\s+(?:\[?sys\]?\.)?\[?sp_executesql\]?\s+N?'((?:[^']|'')*)'\s*;?",
+                          re.IGNORECASE)
+
+
+def static_view_definition(sql: str) -> str:
+    """Recognize one literal CREATE VIEW wrapped in EXEC sp_executesql. Never evaluate SQL strings."""
+    match = _STATIC_EXEC.fullmatch(strip_leading_comments(sql).strip())
+    if match:
+        body = match[1].replace("''", "'")
+        header = module_header(body)
+        if header and header[0] == "view":
+            return body
+    return sql
 
 
 def _spans(text: str, lo: int, hi: int, dialect: str, semicolons: bool, gos: bool) -> list[tuple[int, int]]:
@@ -312,6 +325,8 @@ class SqlConnector:
             return qualify(name, ctx.database, ctx.sql_dialect)
 
         for sql, start, end in statements:
+            if tsql:
+                sql = static_view_definition(sql)
             header = module_header(sql) if tsql else None
             if header and header[0] in ("procedure", "function", "trigger"):
                 self._module_scan(header, sql, ctx, start, end, result, q, descs)

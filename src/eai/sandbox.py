@@ -245,6 +245,19 @@ class SandboxDB:
                                                 f"Known: {', '.join(sorted(known))}.")
         return _sqlite_compat(tree).sql(dialect="sqlite", unsupported_level=ErrorLevel.IGNORE)
 
+    def filter_values(self, table: str, key: str, label: str) -> list[tuple]:
+        """Read a bounded, explicitly registered lookup using only columns in this sandbox."""
+        obj = next((o for o in self.objects() if o["name"].casefold() == table.casefold()), None)
+        names = {c["name"].casefold() for c in obj["columns"]} if obj else set()
+        if not {key.casefold(), label.casefold()} <= names:
+            raise SandboxError("filter_config", f"Invalid named filter lookup {table}.{label}/{key}.")
+        quoted = [sqlglot.exp.to_identifier(value, quoted=True).sql(dialect="sqlite") for value in (key, label, table)]
+        with closing(self._connect()) as conn:
+            rows = conn.execute(f"SELECT DISTINCT {quoted[0]}, {quoted[1]} FROM {quoted[2]} LIMIT 1001").fetchall()
+        if len(rows) > 1000:
+            raise SandboxError("filter_config", f"Named filter lookup {table} exceeds 1000 unique values.")
+        return rows
+
     def select(self, sql: str, max_rows: int | None = None) -> QueryResult:
         limit = max(1, min(int(max_rows or self.max_rows), self.max_rows))
         inner = self.check(sql)

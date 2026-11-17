@@ -76,6 +76,14 @@ class LLMConfig:
 
 
 @dataclass
+class FilterDimension:
+    table: str
+    key: str
+    label: str
+    bindings: list[str] = field(default_factory=list)  # physical sandbox table.column targets
+
+
+@dataclass
 class SandboxConfig:
     """The read-only demo database agents may query (see eai/sandbox.py)."""
 
@@ -94,6 +102,7 @@ class SandboxConfig:
     # Selected tables of a second backup (the data warehouse), copied beside the transactional tables under
     # schema-prefixed names: {"backup": Path, "db_name": str, "tables": ["Fact.Sale", ...], "sources": [...]}
     warehouse: dict | None = None
+    filter_dimensions: list[FilterDimension] = field(default_factory=list)
 
 
 @dataclass
@@ -304,6 +313,7 @@ def load_settings(path: str | Path | None = None) -> Settings:
             sources=list(sb.get("sources", [])),
             warehouse={"backup": _resolve(wh["backup"]), "db_name": wh["db_name"], "tables": list(wh["tables"]),
                        "sources": list(wh.get("sources", []))} if (wh := sb.get("warehouse")) else None,
+            filter_dimensions=[FilterDimension(**d) for d in sb.get("filter_dimensions", [])],
         )
 
     sandbox = sandbox_config(dict(raw.get("sandbox") or {}), data_dir / "sandbox" / "petclinic.db", "petclinic")

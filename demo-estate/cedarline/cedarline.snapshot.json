@@ -1,0 +1,123 @@
+{
+  "bindings": [
+    {
+      "model": "Cedarline",
+      "table": "Billing",
+      "relation": "CedarlineTempSample.bi.v_billing",
+      "columns": {
+        "invoice_id": "invoice_id",
+        "date_key": "date_key",
+        "region_id": "region_id",
+        "plan_id": "plan_id",
+        "invoice_status": "invoice_status",
+        "subtotal_usd": "subtotal_usd",
+        "tax_usd": "tax_usd",
+        "gross_usd": "gross_usd",
+        "applied_usd": "applied_usd",
+        "credit_usd": "credit_usd",
+        "outstanding_usd": "outstanding_usd"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Channels",
+      "relation": "CedarlineTempSample.bi.v_channel",
+      "columns": {
+        "channel_id": "channel_id",
+        "channel_name": "channel_name"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Dates",
+      "relation": "CedarlineTempSample.bi.v_date",
+      "columns": {
+        "date_key": "date_key",
+        "year_no": "year_no",
+        "month_no": "month_no",
+        "month_label": "month_label",
+        "quarter_no": "quarter_no"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Outages",
+      "relation": "CedarlineTempSample.bi.v_outages",
+      "columns": {
+        "outage_id": "outage_id",
+        "date_key": "date_key",
+        "region_id": "region_id",
+        "network_node_id": "network_node_id",
+        "cause": "cause",
+        "planned": "planned",
+        "duration_minutes": "duration_minutes",
+        "affected_customers": "affected_customers",
+        "customer_minutes": "customer_minutes"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Plans",
+      "relation": "CedarlineTempSample.bi.v_plan",
+      "columns": {
+        "plan_id": "plan_id",
+        "plan_name": "plan_name",
+        "service_tier": "service_tier",
+        "download_mbps": "download_mbps"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Priorities",
+      "relation": "CedarlineTempSample.bi.v_priority",
+      "columns": {
+        "priority_id": "priority_id",
+        "priority_name": "priority_name",
+        "target_minutes": "target_minutes"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Regions",
+      "relation": "CedarlineTempSample.bi.v_region",
+      "columns": {
+        "region_id": "region_id",
+        "region_name": "region_name"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Sales",
+      "relation": "CedarlineTempSample.bi.v_sales",
+      "columns": {
+        "line_id": "line_id",
+        "order_id": "order_id",
+        "date_key": "date_key",
+        "region_id": "region_id",
+        "plan_id": "plan_id",
+        "channel_id": "channel_id",
+        "order_status": "order_status",
+        "quantity": "quantity",
+        "gross_usd": "gross_usd",
+        "discount_usd": "discount_usd",
+        "net_usd": "net_usd"
+      }
+    },
+    {
+      "model": "Cedarline",
+      "table": "Tickets",
+      "relation": "CedarlineTempSample.bi.v_tickets",
+      "columns": {
+        "ticket_id": "ticket_id",
+        "date_key": "date_key",
+        "region_id": "region_id",
+        "priority_id": "priority_id",
+        "category": "category",
+        "resolved": "resolved",
+        "resolution_minutes": "resolution_minutes",
+        "met_target": "met_target",
+        "satisfaction_score": "satisfaction_score"
+      }
+    }
+  ]
+}

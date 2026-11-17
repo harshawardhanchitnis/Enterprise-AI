@@ -294,7 +294,8 @@ def affected_reports(graph, assets: list[str]) -> dict:
             "truncated": truncated, "unresolved_assets": missing, "available": True}
 
 
-def operational_trace(graph, start: str, direction: str, depth: int = 14, limit: int = 160) -> dict:
+def operational_trace(graph, start: str, direction: str, depth: int = 14, limit: int = 160,
+                      sources: set[str] | None = None) -> dict:
     """Follow a report to its inputs and producers, or follow a change to downstream reports.
 
     Outgoing edges express dependencies. Reverse writes find producers. Structural navigation is
@@ -309,6 +310,8 @@ def operational_trace(graph, start: str, direction: str, depth: int = 14, limit:
     def steps(node, arrived):
         layer, kind = g.nodes[node]["layer"], g.nodes[node]["kind"]
         for src, dst, edge in g.out_edges(node, data=True):
+            if sources is not None and g.nodes[dst]["source"] not in sources:
+                continue
             role = edge["type"]
             if direction == "upstream":
                 details = (kind in {"report", "page", "model", "workspace"} or
@@ -318,10 +321,15 @@ def operational_trace(graph, start: str, direction: str, depth: int = 14, limit:
                     continue
                 if role == "writes" or (role == "runs_step" and arrived == "parent"):
                     continue
+                if role == "reads" and arrived.startswith("statement:") and edge.get("evidence") != arrived[10:]:
+                    continue
                 yield src, dst, edge, dst, "part" if role == "contains" else "input"
-            elif role == "writes" and arrived in {"root", "read"}:
+            elif role == "writes" and (arrived in {"root", "read"} or (
+                    arrived.startswith("read-statement:") and edge.get("evidence") == arrived[15:])):
                 yield src, dst, edge, dst, "rows"
         for src, dst, edge in g.in_edges(node, data=True):
+            if sources is not None and g.nodes[src]["source"] not in sources:
+                continue
             role = edge["type"]
             parent = g.nodes[src]
             if direction == "upstream":
@@ -330,12 +338,18 @@ def operational_trace(graph, start: str, direction: str, depth: int = 14, limit:
                 ) or (layer == "code" and kind == "python_function")
                 invoked = role == "calls" and kind in {"package", "procedure"} and parent["kind"] == "job_step"
                 if role in {"writes", "runs_step"} or invoked or (role == "contains" and relevant_container):
-                    yield src, dst, edge, src, "parent" if role in {"contains", "runs_step"} else "producer"
+                    state = "parent" if role in {"contains", "runs_step"} else "producer"
+                    if role == "writes" and parent["kind"] == "script" and parent["layer"] == "data" and edge.get("evidence"):
+                        state = f"statement:{edge['evidence']}"
+                    yield src, dst, edge, src, state
             elif role == "contains":
                 if layer == "bi" and kind in _BI_PARTS | {"shared_model", "workspace_report"}:
                     yield src, dst, edge, src, "owner"
             elif role not in {"precedes", "recorded_run", "scheduled_by", "documents", "documented_in", "checks"} and (role != "writes" or arrived != "rows"):
-                yield src, dst, edge, src, "read" if role in {"reads", "uses", "maps_to"} else "dependent"
+                state = "read" if role in {"reads", "uses", "maps_to"} else "dependent"
+                if role == "reads" and parent["kind"] == "script" and parent["layer"] == "data" and edge.get("evidence"):
+                    state = f"read-statement:{edge['evidence']}"
+                yield src, dst, edge, src, state
 
     while frontier:
         node, level, arrived = frontier.popleft()

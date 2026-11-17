@@ -15,12 +15,25 @@
         @if (m.role === 'user') {
           <div class="msg user">{{ m.content }}</div>
         } @else {
-          <article class="msg assistant" [class.selected]="chat.selected() === i" (click)="chat.selected.set(i)">
+          <article class="msg assistant" [class.selected]="chat.selected() === i" [class.with-diagram]="m.architecture" (click)="chat.selected.set(i)">
             <div class="who"><eai-mark [size]="18" /><span>Assistant</span>
               @if (m.streaming) { <span class="typing"><i></i><i></i><i></i></span> }
             </div>
             @if (m.content) { <eai-answer [text]="m.content" (cite)="cite(i, $event)" /> }
             @else if (m.streaming) { <p class="hint">Searching the estate and reading the sources…</p> }
+            @if (m.architecture; as diagram) {
+              <eai-lineage-view [systems]="[diagram.system]" [initialSystem]="diagram.system"
+                                [initialId]="diagram.target ?? ''" [fixedSystem]="true" />
+            }
+            @if (!m.streaming && m.coverage?.status === 'partial') {
+              <p class="answer-incomplete" role="status">
+                Partial answer.
+                @if (m.coverage!.covered != null && (m.coverage!.requested ?? m.coverage!.selected) != null) {
+                  Includes {{ m.coverage!.covered }} of {{ m.coverage!.requested ?? m.coverage!.selected }} requested assets.
+                }
+                See the sources panel for what is missing.
+              </p>
+            }
             @if (!m.streaming && m.citations?.cited?.length) { <eai-answer-trace [citations]="m.citations!.cited" /> }
             @if (m.stopped) { <p class="note">Stopped.</p> }
             @if (m.error) { <p class="note error">{{ m.error }}</p> }
@@ -29,6 +42,9 @@
                 <span class="pill">{{ m.model }}</span>
                 <span>{{ ((m.elapsedMs ?? 0) / 1000).toFixed(1) }} s</span>
                 <span>{{ m.citations.cited.length }} cited</span>
+                @if (m.citations.support?.status === 'supported') { <span>Sources reviewed by the model</span> }
+                @if (m.citations.support?.status === 'source_backed') { <span>Built from indexed evidence</span> }
+                @if (m.citations.support?.status === 'unsupported') { <span class="bad">Claims need review</span> }
                 @if (m.citations.unknown.length) { <span class="bad">unknown {{ m.citations.unknown.join(', ') }}</span> }
                 @if (m.blocked) { <span class="guarded">refused by the input guard</span> }
                 @if (memoryText(m)) { <span class="mem" [attr.title]="m.memory?.search_terms?.length ? 'Search widened with: ' + m.memory!.search_terms.join(', ') : null">memory: {{ memoryText(m) }}</span> }
@@ -86,12 +102,45 @@
           @if (scope.how === 'guessed') { (guessed: {{ scope.reason }}) }</p>
       }
       @if (current()?.addedTerms?.length) { <p class="hint">Query widened with: {{ current()!.addedTerms!.join(', ') }}</p> }
+      @if (current()?.discovery; as discovery) {
+        @if (discovery.selection_basis) {
+          <div class="evidence-selection">
+            <strong>How these assets were selected</strong>
+            <p>{{ discovery.selection_basis }}</p>
+            @if (discovery.returned_assets != null && discovery.available_assets != null) {
+              <span>{{ discovery.returned_assets }} selected from {{ discovery.available_assets }} indexed assets.</span>
+            }
+          </div>
+        }
+      }
+      @if (current()?.coverage; as coverage) {
+        @if (coverage.status !== 'not_applicable') {
+          <div class="answer-coverage" [class.partial]="coverage.status === 'partial'">
+            <strong>Answer coverage:
+              @if (coverage.covered != null && (coverage.requested ?? coverage.selected) != null) {
+                {{ coverage.covered }} of {{ coverage.requested ?? coverage.selected }} requested assets
+              } @else { {{ coverage.status === 'partial' ? 'partial' : 'complete' }} }
+            </strong>
+            <p>Source support is reviewed separately below.</p>
+            @if (coverage.missing_assets?.length) {
+              <details><summary>Not covered in the answer</summary><p>{{ coverage.missing_assets!.join(', ') }}</p></details>
+            }
+          </div>
+        }
+      }
       @if (current()?.citations; as c) {
-        <p class="cite-check" [class.bad]="!c.valid">
-          <eai-icon [name]="c.valid ? 'shield' : 'alert'" [size]="15" />
-          {{ c.valid ? 'Every citation resolves to a supplied passage.' : 'Unknown citations: ' + c.unknown.join(', ') }}
+        <p class="cite-check" [class.bad]="!c.valid || c.support?.status === 'unsupported'">
+          <eai-icon [name]="c.support?.status === 'supported' || c.support?.status === 'source_backed' ? 'shield' : 'alert'" [size]="15" />
+          @if (!c.valid) { Unknown citations: {{ c.unknown.join(', ') }} }
+          @else if (c.support?.status === 'supported') { The model reviewer found support in the cited excerpts. }
+          @else if (c.support?.status === 'source_backed') { The answer was built from indexed definitions and their source evidence. }
+          @else if (c.support?.status === 'unsupported') { Some claims lack support in their cited excerpts. }
+          @else { Citation links checked. Claim support not reviewed. }
           <span>{{ c.cited_claims }}/{{ c.claims }} claims cited</span>
         </p>
+        @if (c.support?.problems?.length) {
+          <ul class="hint">@for (problem of c.support!.problems; track $index) { <li>{{ problem }}</li> }</ul>
+        }
       }
       <div class="cards">
         @for (p of passages; track p.id) {

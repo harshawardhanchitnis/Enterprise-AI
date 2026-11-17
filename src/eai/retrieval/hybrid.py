@@ -37,18 +37,28 @@ class SearchResult:
     added_terms: list[str]
     hits: list[Hit]
     sources: list[str] | None = None  # the scope searched; None = every source
+    discovery: dict | None = None  # optional production evidence planning; baseline search is unchanged
 
 
 class HybridRetriever:
     def __init__(self, store: PassageStore, bm25: BM25Index, vectors: VectorIndex | None,
-                 embedder: Embedder | None, reranker: Reranker | None, cfg: RetrievalConfig):
+                 embedder: Embedder | None, reranker: Reranker | None, cfg: RetrievalConfig,
+                 system_of_source: dict[str, str] | None = None):
         self.store = store
         self.bm25 = bm25
         self.vectors = vectors
         self.embedder = embedder
         self.reranker = reranker
         self.cfg = cfg
+        self.system_of_source = system_of_source or {}
         self.rewriter = QueryRewriter(store.passages)
+
+    def search_evidence(self, query: str, top_k: int | None = None, mode: str | None = None,
+                        rewrite: bool | None = None, sources: set[str] | None = None, *, graph=None) -> SearchResult:
+        """Production evidence discovery. ``search`` remains the fixed retrieval baseline for evaluations."""
+        from eai.retrieval.discovery import discover
+
+        return discover(self, query, top_k, mode, rewrite, sources, graph)
 
     def search(self, query: str, top_k: int | None = None, mode: str | None = None,
                rewrite: bool | None = None, sources: set[str] | None = None) -> SearchResult:

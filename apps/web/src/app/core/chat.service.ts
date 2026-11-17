@@ -1,11 +1,17 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { type Citations, type GuardReport, type MemoryUse, type PassageSummary, type Scope, streamChat } from './api';
+import {
+  type AnswerCoverage, type Citations, type EvidenceDiscovery, type GuardReport, type MemoryUse,
+  type PassageSummary, type Scope, streamChat,
+} from './api';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   passages?: PassageSummary[];
   citations?: Citations;
+  architecture?: { system: string; target?: string } | null;
+  discovery?: EvidenceDiscovery;
+  coverage?: AnswerCoverage;
   mode?: string;
   addedTerms?: string[];
   scope?: Scope;
@@ -55,12 +61,18 @@ export class ChatService {
           conversation_id: this.conversation() ?? undefined,
         },
         {
-          onRetrieval: (d) => this.update(idx, { passages: d.passages, mode: d.mode, addedTerms: d.added_terms, scope: d.scope }),
+          onRetrieval: (d) => this.update(idx, {
+            passages: d.passages, mode: d.mode, addedTerms: d.added_terms, scope: d.scope,
+            discovery: d.discovery, coverage: d.coverage,
+          }),
           onToken: (t) => this.update(idx, (m) => ({ content: m.content + t })),
           onDone: (d) => {
             if (d.conversation_id) this.conversation.set(d.conversation_id);
             this.update(idx, (m) => ({
-              citations: d.citations, model: d.model, elapsedMs: d.elapsed_ms, streaming: false, guard: d.guard,
+              citations: d.citations, architecture: d.architecture, scope: d.scope ?? m.scope,
+              discovery: d.discovery ?? m.discovery, coverage: d.coverage ?? m.coverage,
+              model: d.model, elapsedMs: d.elapsed_ms,
+              streaming: false, guard: d.guard,
               memory: d.memory, blocked: d.blocked, content: d.final_text ?? m.content,
             }));
           },
