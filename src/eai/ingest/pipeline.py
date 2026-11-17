@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 
 from eai.config import Settings
 from eai.connectors import FileContext, connector_for
+from eai.connectors.dbt import DbtConnector
+from eai.connectors.wiki import WWI_ASSET_SOURCES, WikiConnector
 from eai.graph import GraphStore, build_graph
 from eai.ingest.crawler import file_date, git_metadata, iter_files
 from eai.ingest.secrets import ScanReport, redact
@@ -48,8 +50,14 @@ def collect(settings: Settings) -> tuple[ConnectorResult, IngestReport]:
         meta = git_metadata(src.path)
         files = iter_files(src.path, src.include, src.exclude)
         counts = Counter()
+        dbt = DbtConnector() if (src.path / "dbt_project.yml").is_file() or (src.path / "dbt_project.yaml").is_file() else None
+        wiki = WikiConnector(WWI_ASSET_SOURCES) if src.name == "wwi-wiki" else None
         for rel in files:
             connector = connector_for(rel)
+            if dbt is not None and any(rel.endswith(ext) for ext in dbt.extensions):
+                connector = dbt
+            if wiki is not None and any(rel.endswith(ext) for ext in wiki.extensions):
+                connector = wiki
             if connector is None:
                 continue
             path = src.path / rel

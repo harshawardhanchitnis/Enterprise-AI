@@ -108,6 +108,17 @@ sources:
     path: data/repos/sql_data_warehouse_project
     include: ["README.md", "docs/data.catalog.md"]
 
+  - name: dbt-codegen
+    system: codegendbt
+    path: data/repos/dbt-codegen/integration_tests
+    include: ["dbt_project.yml", "models/**/*.sql", "models/**/*.yml", "models/**/*.yaml",
+              "seeds/**/*.csv", "tests/**/*.sql"]
+    sql_dialect: postgres
+  - name: wwi-wiki
+    system: wwiwiki
+    path: data/repos/wwi-docs
+    include: ["docs/samples/wide-world-importers*.md"]
+
 retrieval:
   top_k: 8
   candidates: 30

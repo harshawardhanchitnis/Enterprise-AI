@@ -58,6 +58,19 @@ REPOS = {
         ["*", "!obj/", "!bin/"],
         "24772712c7200498601fdde77ddef15b4506cd1d",
     ),
+    "dbt-codegen": (
+        "https://github.com/dbt-labs/dbt-codegen.git",
+        "LICENSE",
+        ["integration_tests/dbt_project.yml", "integration_tests/models", "integration_tests/seeds",
+         "integration_tests/tests"],
+        "ec19358e76edf09db8ab1a11d69fa3140c6c08d4",
+    ),
+    "wwi-docs": (
+        "https://github.com/MicrosoftDocs/sql-docs.git",
+        "LICENSE",
+        ["docs/samples/wide-world-importers*.md"],
+        "b2c0f105ac46c2886471d04548b55bdc2d7409e4",
+    ),
 }
 
 
@@ -148,6 +161,8 @@ def fetch(name: str, target_root: Path) -> dict | None:
         return None
     text = lic.read_text(encoding="utf-8", errors="replace")
     kind = "MIT" if "MIT License" in text else ("Apache 2.0" if "Apache License" in text else "see file")
+    if text.startswith("Attribution 4.0 International"):
+        kind = "CC BY 4.0"
     files = sum(1 for f in dest.rglob("*") if f.is_file() and ".git" not in f.relative_to(dest).parts)
     print(f"{name}: commit {commit[:12]}{' (pinned)' if pin else ''}; licence: {kind} ({licence}); {files} files")
     return {"url": url, "commit": commit, "pinned": bool(pin), "licence": kind, "licence_file": licence, "files": files}

@@ -41,6 +41,17 @@ indexed. Add each new source here, with its licence, before indexing it.
 The `commerceops` estate in `demo-estate/commerce/` is team-authored. All order records and job
 history are synthetic. The two Power BI workspaces and the fulfilment URL are fixtures.
 
+**dbt codegen integration project.** dbt Labs' [dbt-codegen integration project](https://github.com/dbt-labs/dbt-codegen/tree/ec19358e76edf09db8ab1a11d69fa3140c6c08d4/integration_tests)
+is pinned to `ec19358e76edf09db8ab1a11d69fa3140c6c08d4` under
+[Apache 2.0](https://github.com/dbt-labs/dbt-codegen/blob/ec19358e76edf09db8ab1a11d69fa3140c6c08d4/LICENSE).
+The fetch includes the project file, models, tests, and three seed CSVs. The index uses the seed headers.
+
+**WideWorldImporters documentation.** Microsoft and contributors' [SQL documentation](https://github.com/MicrosoftDocs/sql-docs/tree/b2c0f105ac46c2886471d04548b55bdc2d7409e4/docs/samples)
+is pinned to `b2c0f105ac46c2886471d04548b55bdc2d7409e4` under
+[CC BY 4.0](https://github.com/MicrosoftDocs/sql-docs/blob/b2c0f105ac46c2886471d04548b55bdc2d7409e4/LICENSE).
+The nine `wide-world-importers*.md` pages are split into indexed excerpts and linked to sample assets.
+Passages identify the original file, line range, and revision. Both checkouts live in ignored `data/repos/`.
+
 The contracts, metric definitions, quality rules and notes in `demo-estate/wwi-operations/` are
 team-authored. Their queries run against the existing Microsoft sample; they add no third-party rows
 and do not create a live refresh or job-history claim.

@@ -258,6 +258,11 @@ def build_graph(nodes: list[Node], edges: list[Edge], facts: list[dict],
     _link_jpa(facts, by_id, resolve_relation, keep)
     _link_derived_queries(by_id, resolved, find_property, keep)
     _link_serialized(by_id, resolved, supertypes, keep)
+    from eai.connectors.dbt import link_dbt
+    from eai.connectors.wiki import link_wiki
+
+    link_dbt(facts, by_id, keep)
+    link_wiki(facts, by_id, keep)
     return list(by_id.values()), list(resolved.values())
 
 

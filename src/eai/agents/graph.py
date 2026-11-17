@@ -32,7 +32,7 @@ from eai.agents.prompts import load_prompts
 from eai.agents.specialists import work_step
 from eai.agents.state import SPECIALISTS, AgentState
 from eai.agents.supervisor import DATA_WORDS, make_plan, make_replan, verify, write_answer
-from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS, ToolBox
+from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS, Evidence, ToolBox
 from eai.answer.citations import handles_in
 
 RECURSION_LIMIT = 60
@@ -128,7 +128,6 @@ async def seed_search(ctx: AgentContext, state: dict) -> tuple[Evidence, list[di
     """One search for the whole question before anything is planned (no model call). Its passages get the
     first handles, so the planner routes by what the sources hold, every specialist starts from them, and the
     writer always has the passages a plain retrieve-and-answer would have had."""
-    from eai.agents.toolbox import Evidence
     from eai.source_evidence import excerpt
 
     question, systems = state["question"], state.get("systems")

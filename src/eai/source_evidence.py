@@ -45,7 +45,6 @@ def change_target(graph, question: str, sources: set[str] | None = None) -> str 
     """The object a change question is about ("if owners.telephone is renamed", "the [Is Salesperson] column of
     Dimension.Employee"), resolved from real graph names: its last name part must be written in the question,
     and every further part written there (table, schema) makes it more specific. None when it is ambiguous."""
-    q = _norm(question)
     q_dots = _norm(question.replace(".", " "))
     scored = []
     for nid, node in graph.graph.nodes(data=True):
