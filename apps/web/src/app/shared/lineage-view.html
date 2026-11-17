@@ -1,0 +1,104 @@
+<div class="controls">
+  @if (!target()) {
+    <label class="field">System
+      <select aria-label="System" [ngModel]="system()" (ngModelChange)="chooseSystem($event)">
+        <option value="">All systems</option>
+        @for (s of systems(); track s) { <option [value]="s">{{ s }}</option> }
+      </select>
+    </label>
+    <label class="field">Asset type
+      <select aria-label="Asset type" [ngModel]="kind()" (ngModelChange)="kind.set($event)">
+        <option value="">All asset types</option>
+        @for (k of groupKinds(); track k) { <option [value]="k">{{ kindLabel(k) }}</option> }
+      </select>
+    </label>
+    <label class="field">Group by
+      <select aria-label="Group by" [ngModel]="groupBy()" (ngModelChange)="groupBy.set($event)">
+        <option value="system">System</option>
+        <option value="workspace">Power BI workspace</option>
+      </select>
+    </label>
+    <label class="field">Workspace
+      <select aria-label="Workspace" [ngModel]="workspace()" (ngModelChange)="workspace.set($event)">
+        <option value="">All workspaces and other assets</option>
+        @for (w of overview()?.workspaces ?? []; track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+      </select>
+    </label>
+  } @else {
+    <div class="segmented" role="group" aria-label="Direction">
+      <button type="button" [class.on]="direction() === 'upstream'" (click)="direction.set('upstream')">Sources and schedules</button>
+      <button type="button" [class.on]="direction() === 'downstream'" (click)="direction.set('downstream')">Affected reports</button>
+    </div>
+    @if (!compact()) {
+      <button type="button" class="btn ghost sm" (click)="trace('')"><eai-icon name="back" [size]="14" /> Estate overview</button>
+    }
+  }
+  <span class="grow"></span>
+  @if (map()?.nodes?.length) {
+    <button type="button" class="btn ghost sm" (click)="download('mmd')"><eai-icon name="download" [size]="14" /> Mermaid</button>
+    <button type="button" class="btn ghost sm" (click)="download('json')"><eai-icon name="download" [size]="14" /> JSON</button>
+  }
+</div>
+
+@if (busy()) { <p class="hint loading"><span class="spin"></span> Loading lineage…</p> }
+@if (error()) { <p class="note error">{{ error() }}</p> }
+
+@if (map(); as m) {
+  <div class="body" [class.compact]="compact()">
+    <div class="canvas">
+      <div class="canvas-head">
+        <h2>{{ m.center?.name ?? 'Estate overview' }}</h2>
+        @if (m.truncated) { <span class="badge warn">limit reached</span> }
+      </div>
+      @if (m.truncated) { <p class="hint">The view reached its limit. Filter by asset type or open a focused trace.</p> }
+      @if (overview()) {
+        @for (g of groups(); track g.key) {
+          <section class="group">
+            <h3>{{ g.label }} <span class="hint">{{ g.count }} assets</span></h3>
+            <eai-lanes [nodes]="g.nodes" [edges]="g.edges" center="" [effects]="noEffects" [selected]="selected()?.id ?? null"
+                       (pick)="selected.set($event)" />
+          </section>
+        }
+        <p class="hint">Shared models can appear in each workspace that uses them. Open a focused trace to follow connections across groups.</p>
+      } @else {
+        <eai-lanes [nodes]="m.nodes" [edges]="m.edges" [center]="target()" [effects]="noEffects" [selected]="selected()?.id ?? null"
+                   (pick)="selected.set($event)" />
+      }
+      <p class="hint legend">Arrows point from an asset to what it uses, except write edges. Dashed links are possible, not parsed.</p>
+    </div>
+    <aside class="side">
+      @if (selected(); as s) {
+        <div class="node card">
+          <span class="layer" [class]="'layer ' + s.layer">{{ kindLabel(s.kind) }}</span>
+          <h3>{{ s.name }}</h3>
+          @if (s.path) { <p class="loc">{{ s.source }} / {{ s.path }}</p> }
+          @if (evidence(); as ev) {
+            <details open>
+              <summary>Source evidence</summary>
+              <p class="loc">{{ ev.path }}@if (ev.start_line > 0) { · lines {{ ev.start_line }}–{{ ev.end_line }} }</p>
+              <pre>{{ ev.text }}</pre>
+            </details>
+          }
+          @if (evidenceError()) { <p class="note error">{{ evidenceError() }}</p> }
+          @if (s.evidence_kind === 'reference') { <p class="hint">This evidence references the asset; its definition was not imported.</p> }
+          @if (!evidenceId()) { <p class="hint">No source evidence is available for this asset.</p> }
+          @if (target() !== s.id) {
+            <button type="button" class="btn sm" (click)="trace(s.id)"><eai-icon name="lineage" [size]="14" /> Trace this asset</button>
+          }
+        </div>
+      } @else {
+        <p class="hint">Select a box to see its source evidence and trace it.</p>
+      }
+      <input type="search" placeholder="Filter displayed assets" aria-label="Filter displayed assets"
+             [ngModel]="nameFilter()" (ngModelChange)="nameFilter.set($event)" />
+      <ul class="list">
+        @for (n of matching(); track n.id) {
+          <li [class.on]="selected()?.id === n.id">
+            <button type="button" (click)="selected.set(n)">{{ n.name }}</button>
+            <span class="hint">{{ n.source }} · {{ kindLabel(n.kind) }}</span>
+          </li>
+        }
+      </ul>
+    </aside>
+  </div>
+}

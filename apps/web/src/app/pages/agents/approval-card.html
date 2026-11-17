@@ -1,0 +1,82 @@
+@if (req(); as r) {
+  <section class="approval" [class]="'approval ' + r.status">
+    <header>
+      <span class="seal"><eai-icon name="shield" [size]="18" /></span>
+      <div class="grow">
+        <span class="eyebrow">Approval needed · {{ r.tool }}</span>
+        <h3>{{ r.id }} <span class="badge" [class]="'badge ' + (r.status === 'pending' ? 'warn' : r.status === 'rejected' ? 'bad' : 'ok')">{{ r.status }}</span></h3>
+      </div>
+      <span class="hash" title="The approval is bound to this exact payload">payload {{ r.payload_hash.slice(0, 12) }}…</span>
+    </header>
+
+    @if (r.status === 'approved') { <p class="hint">Approved by <b>{{ r.approved_by }}</b> for exactly this payload. Any edit now voids the approval.</p> }
+    @if (r.status === 'pending') { <p class="hint">The run is paused until a person approves, edits or rejects this ticket.</p> }
+
+    @if (editing() && draft(); as d) {
+      <div class="form">
+        <label class="field">Title <input [ngModel]="d.title" (ngModelChange)="patchDraft({ title: $event })" /></label>
+        <label class="field">Summary <textarea rows="5" [ngModel]="d.summary" (ngModelChange)="patchDraft({ summary: $event })"></textarea></label>
+        <label class="field">Priority
+          <select [ngModel]="d.priority" (ngModelChange)="patchDraft({ priority: $event })">
+            <option value="low">low</option><option value="medium">medium</option><option value="high">high</option>
+          </select>
+        </label>
+      </div>
+    } @else if (payload(); as p) {
+      <div class="ticket">
+        <p class="title"><b>{{ p.title }}</b> <span class="pill gold">{{ p.priority }} priority</span></p>
+        <p class="summary">{{ p.summary }}</p>
+        <p class="hint">{{ p.affected.length }} affected objects · {{ p.evidence.length }} cited passages</p>
+      </div>
+    }
+
+    @if (r.requested_by) { <p class="hint">Requested by the run of <b>{{ r.requested_by }}</b>.</p> }
+    @if (open() && user() && ownRun()) { <p class="hint">This change was requested by your run, so another approver must approve it.</p> }
+    @if (open() && user() && !approver() && !ownRun()) { <p class="hint">Only an approver can decide this request.</p> }
+
+    @if (open() && (mayApprove() || mayEdit())) {
+      <div class="actions">
+        @if (user(); as u) {
+          <span class="who">Signed in as <b>{{ u.display_name }}</b></span>
+        } @else {
+          <label class="field inline">Your name <input [ngModel]="by()" (ngModelChange)="by.set($event)" placeholder="local approver" /></label>
+        }
+        @if (editing()) {
+          <button class="btn" [disabled]="busy()" (click)="saveEdit()">Save edit</button>
+          <button class="btn ghost" [disabled]="busy()" (click)="editing.set(false)">Cancel</button>
+        } @else {
+          @if (r.status === 'pending' && mayApprove()) {
+            <button class="btn gold" [disabled]="busy()" (click)="approve()"><eai-icon name="check" [size]="15" /> Approve</button>
+          }
+          @if (mayEdit()) { <button class="btn ghost" [disabled]="busy()" (click)="startEdit()">Edit</button> }
+          @if (approver()) {
+            <input class="reason" [ngModel]="reason()" (ngModelChange)="reason.set($event)" placeholder="Reason to reject" />
+            <button class="btn danger" [disabled]="busy() || reason().trim().length < 3" (click)="reject()">Reject</button>
+          }
+        }
+      </div>
+    }
+    @if ((r.status === 'approved' || r.status === 'rejected') && canContinue()) {
+      <div class="actions">
+        <button class="btn" (click)="continueRun.emit()"><eai-icon name="play" [size]="14" /> Continue the run</button>
+        <span class="hint">{{ r.status === 'approved' ? 'The Action agent files the approved ticket.' : 'The run finishes without a ticket.' }}</span>
+      </div>
+    }
+    @if (error()) { <p class="note error">{{ error() }}</p> }
+    @if (r.history?.length) {
+      <details class="history" [open]="voided()">
+        <summary>History ({{ r.history!.length }})</summary>
+        <ol>
+          @for (h of r.history; track $index) {
+            <li [class.voided]="h.event === 'approval_voided' || h.event.endsWith('refused')">
+              <span class="when">{{ when(h.at) }}</span> <b>{{ h.actor ?? 'system' }}</b> {{ eventText[h.event] ?? h.event }}
+              {{ hashChange(h) }}{{ reasonOf(h) }}
+            </li>
+          }
+        </ol>
+      </details>
+    }
+  </section>
+} @else if (error()) {
+  <p class="note error">{{ error() }}</p>
+}

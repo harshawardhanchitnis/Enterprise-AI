@@ -1,0 +1,29 @@
+:host { display: flex; flex-direction: column; gap: 14px; }
+.ask-card { display: flex; flex-direction: column; gap: 14px; }
+.ask { display: flex; gap: 10px; flex-wrap: wrap; }
+.search { flex: 1; min-width: 260px; position: relative; display: flex; align-items: center; }
+.search eai-icon { position: absolute; left: 12px; color: var(--gold-600); pointer-events: none; }
+.search input { width: 100%; padding-left: 36px; height: 40px; font-size: 14.5px; }
+.ask select { height: 40px; }
+.ask .btn { height: 40px; }
+.metric { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding-top: 12px; border-top: 1px dashed var(--line); }
+.metric .full { flex-basis: 100%; }
+.working { display: flex; align-items: center; gap: 8px; }
+.result-card { display: flex; flex-direction: column; gap: 12px; border-top: 3px solid var(--gold-500); }
+.status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.query { display: flex; flex-direction: column; gap: 6px; }
+.query-head { display: flex; align-items: baseline; gap: 10px; }
+.attempts { margin: 0; padding-left: 18px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.quality .card-head h2 { color: var(--navy-900); }
+.quality .card-head eai-icon { color: var(--gold-600); }
+.results { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 12px; }
+.qr { display: flex; flex-direction: column; gap: 6px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); }
+.qr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trace-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-strong); background: var(--white); border-radius: 999px;
+  padding: 3px 10px; font-size: 12px; color: var(--navy-800); }
+.chip:hover { border-color: var(--blue-500); }
+.chip.gold { border-color: var(--gold-300); background: var(--gold-50); color: var(--gold-700); }
+.runs-title { margin: 16px 0 8px; }
+.runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.runs li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

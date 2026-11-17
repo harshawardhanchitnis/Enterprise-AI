@@ -1,0 +1,190 @@
+<div class="layout">
+  <section class="conversation">
+    <div class="timeline">
+      @if (!run()) {
+        <div class="hero-empty">
+          <div class="mark"><eai-mark [size]="30" /></div>
+          <h1>Ask the agent team</h1>
+          <p>A supervisor plans; specialists use the tools (search, the dependency graph, the sample databases); code
+            checks the graph against the database; a verifier checks every citation. Try one of these:</p>
+          <div class="examples">
+            @for (e of examples; track e) { <button (click)="ask(e)">{{ e }}</button> }
+          </div>
+        </div>
+      }
+      @if (run(); as r) {
+        <div class="msg user">{{ r.question }}</div>
+
+        <div class="status-bar" [class.busy]="r.running">
+          @if (r.running) { <span class="spin"></span> } @else if (r.error) { <eai-icon name="alert" [size]="16" /> } @else { <eai-icon name="check" [size]="16" /> }
+          <span class="phase">{{ r.phase }}</span>
+          <span class="grow"></span>
+          @if (elapsed() !== undefined) { <span class="pill"><eai-icon name="clock" [size]="13" />{{ elapsed()!.toFixed(0) }} s</span> }
+          @if (r.threadId) { <span class="pill" title="Thread ID: resume and state use it">thread {{ r.threadId }}</span> }
+        </div>
+
+        @if (r.steps.length) {
+          <section class="card plan">
+            <div class="card-head">
+              <h3><eai-icon name="agents" [size]="17" /> Plan</h3>
+              <span class="pill">{{ r.planSource }}</span>
+            </div>
+            @if (r.rationale) { <p class="hint rationale">{{ r.rationale }}</p> }
+            <ol class="steps">
+              @for (s of r.steps; track s.id) {
+                <li class="step" [class]="'step ' + (s.running ? 'running' : s.status)">
+                  <span class="node">
+                    @if (s.running) { <span class="spin"></span> }
+                    @else if (s.status === 'done') { <eai-icon name="check" [size]="13" [stroke]="2.4" /> }
+                    @else if (s.status === 'dropped') { <eai-icon name="x" [size]="12" [stroke]="2.4" /> }
+                  </span>
+                  <div class="step-body">
+                    <div class="step-head">
+                      <span class="step-id">{{ s.id }}</span>
+                      <span class="role">{{ role[s.agent] ?? s.agent }}</span>
+                      @if (s.status === 'dropped') { <span class="badge muted">dropped by a replan</span> }
+                    </div>
+                    <p class="goal">{{ s.goal }}</p>
+                    @if (s.tools.length) {
+                      <ul class="tools">
+                        @for (t of s.tools; track $index) {
+                          <li [class.pending]="t.pending" [class.failed]="t.ok === false">
+                            <code>{{ t.tool }}</code>
+                            <span class="args" [attr.title]="json(t.args)">{{ argText(t.args) }}</span>
+                            <span class="result" [attr.title]="t.summary">{{ t.pending ? 'running…' : t.summary }}</span>
+                            @if (t.cites?.length) { <span class="cites">{{ t.cites!.length }} source{{ t.cites!.length === 1 ? '' : 's' }}</span> }
+                            @if (t.guarded?.length) { <span class="guarded">guard removed {{ t.guarded!.length }}</span> }
+                          </li>
+                        }
+                      </ul>
+                    }
+                    @if (s.finding) {
+                      <details class="finding">
+                        <summary>Report ({{ s.finding.how }})</summary>
+                        <eai-answer [text]="s.finding.text" (cite)="team.highlight.set($event)" />
+                      </details>
+                    }
+                  </div>
+                </li>
+              }
+            </ol>
+          </section>
+        }
+
+        @for (c of r.contradictions; track $index) {
+          <section class="card warn-card">
+            <h3><eai-icon name="alert" [size]="16" /> {{ kinds[c.kind] ?? c.kind }}: <code>{{ c.subject }}</code></h3>
+            <p><b>Graph:</b> {{ c.graph }}</p>
+            <p><b>Database:</b> {{ c.sandbox }}</p>
+          </section>
+        }
+        @for (rp of r.replans; track $index; let i = $index) {
+          <section class="card replan">
+            <h3><eai-icon name="refresh" [size]="16" /> Replan {{ i + 1 }} <span class="pill">{{ rp.how }}</span></h3>
+            <p>{{ replanText(rp) }}</p>
+          </section>
+        }
+        @for (v of failedChecks(); track $index) {
+          <section class="card warn-card">
+            <h3><eai-icon name="shield" [size]="16" /> Verifier: {{ v.revise ? 'sent back for revision' : 'not verified' }}</h3>
+            <ul>@for (p of v.problems; track $index) { <li>{{ p }}</li> }</ul>
+          </section>
+        }
+
+        @if (r.answer; as a) {
+          <article class="answer-card">
+            <div class="verdict">
+              <span class="badge" [class.ok]="a.verified" [class.bad]="!a.verified">
+                <eai-icon [name]="a.verified ? 'shield' : 'alert'" [size]="13" />{{ a.verified ? 'Verified' : 'Not verified' }}</span>
+              <span class="hint">checked by {{ a.checked_by.join(' and ') }}</span>
+            </div>
+            @if (!a.verified && a.problems.length) {
+              <ul class="problems">@for (p of a.problems; track $index) { <li>{{ p }}</li> }</ul>
+            }
+            <eai-answer [text]="a.text" (cite)="team.highlight.set($event)" />
+            <div class="meta">
+              <span class="pill">{{ a.llm.served_by.join(', ') || 'rules only' }}</span>
+              <span>{{ a.llm.model_calls }} model calls</span>
+              <span>{{ a.tool_calls }} tool calls</span>
+              <span>{{ costText() }}</span>
+              @if (r.seconds !== undefined) { <span>{{ r.seconds.toFixed(0) }} s</span> }
+              @if (a.replans) { <span>{{ a.replans }} replan{{ a.replans > 1 ? 's' : '' }}</span> }
+            </div>
+          </article>
+        }
+
+        @if (r.approvalId) {
+          <eai-approval-card [user]="session.auth()?.required ? session.user() : null" [requestId]="r.approvalId"
+            [version]="r.approvalVersion" [canContinue]="!r.running && (r.next ?? []).includes('await_approval')"
+            (continueRun)="team.resume()" />
+        }
+        @if (asTicket(r.ticket); as t) {
+          <section class="card filed">
+            <h3>{{ t.id }} <span class="badge ok">filed</span> <span class="pill gold">{{ t.priority }} priority</span></h3>
+            <p><b>{{ t.title }}</b></p>
+            <p class="hint">Filed in the mock tracker after <b>{{ t.approved_by }}</b> approved exactly this payload
+              ({{ t.approval_hash.slice(0, 12) }}…). {{ t.affected.length }} affected objects, {{ t.evidence.length }} cited passages.</p>
+          </section>
+        }
+        @if (asRejection(r.ticket); as rj) {
+          <section class="card warn-card"><h3>No ticket: {{ rj.request_id }} was rejected</h3><p>{{ rj.reason }}</p></section>
+        }
+        @if (ticketError(r.ticket); as te) { <p class="note error">The ticket was not filed: {{ te }}</p> }
+        @if (r.error) { <p class="note error">{{ r.error }}</p> }
+      }
+      <div #end></div>
+    </div>
+
+    <form class="composer" (ngSubmit)="ask()">
+      <textarea name="question" rows="2" [ngModel]="input()" (ngModelChange)="input.set($event)" (keydown)="key($event)"
+                placeholder="Ask about the code, the data, the reports and what a change would break…"></textarea>
+      <div class="composer-row">
+        @if (session.systems().length > 1) {
+          <label class="opt">Search in
+            <select name="system" aria-label="Search in" [ngModel]="system()" (ngModelChange)="system.set($event)">
+              <option value="">All systems</option>
+              @for (s of session.systems(); track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </label>
+        }
+        <label class="check" title="The Action agent may propose a change ticket. The run pauses until a person approves, edits or rejects it.">
+          <input type="checkbox" [checked]="allowActions() && mayRequest()" [disabled]="!mayRequest()"
+                 (change)="allowActions.set($any($event.target).checked)" />
+          Allow a change ticket (needs approval)@if (!mayRequest()) { · needs the developer or data role }
+        </label>
+        <span class="grow"></span>
+        @if (team.canResume()) { <button type="button" class="btn ghost" (click)="team.resume()"><eai-icon name="play" [size]="14" /> Resume</button> }
+        @if (run()?.running) {
+          <button type="button" class="btn danger" (click)="team.stop()"><eai-icon name="stop" [size]="15" /> Stop</button>
+        } @else {
+          <button type="submit" class="btn gold" [disabled]="!input().trim()"><eai-icon name="send" [size]="15" /> Ask the team</button>
+        }
+      </div>
+    </form>
+  </section>
+
+  <aside class="evidence" #evidence aria-label="Evidence">
+    @if (run()?.answer; as a) {
+      <div class="ev-head"><h2>{{ a.evidence.length }} cited</h2><span class="pill">{{ a.evidence_found }} found</span></div>
+      <p class="cite-check" [class.bad]="!a.citations.valid">
+        <eai-icon [name]="a.citations.valid ? 'shield' : 'alert'" [size]="15" />
+        {{ a.citations.valid ? 'Every citation resolves to evidence the tools returned.' : 'Unknown citations: ' + a.citations.unknown.join(', ') }}
+        <span>{{ a.citations.cited_claims }}/{{ a.citations.claims }} claims cited</span>
+      </p>
+      <div class="cards">
+        @for (e of a.evidence; track e.handle) {
+          <eai-source-card [handle]="e.handle" [layer]="e.layer" [kind]="kindLabel(e.kind)" [symbol]="e.symbol"
+            [location]="isFact(e) ? e.source + ' (returned by a tool during this run)' : e.path + ' · lines ' + e.start_line + '–' + e.end_line"
+            [idTitle]="e.id" [text]="e.text" [textLabel]="isFact(e) ? 'Result' : 'Excerpt'" [cited]="true"
+            [highlighted]="team.highlight() === e.handle" />
+        }
+      </div>
+    } @else {
+      <div class="ev-empty">
+        <eai-icon name="shield" [size]="28" />
+        <p>{{ run()?.running ? 'The team is gathering evidence. ' : '' }}The evidence behind each citation appears here: passages with
+          their file and lines, and the query results and graph walks the tools returned.</p>
+      </div>
+    }
+  </aside>
+</div>

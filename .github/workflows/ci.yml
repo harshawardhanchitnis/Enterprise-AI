@@ -28,8 +28,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22"   # Angular 21 needs Node 20.19+ or 22.12+
       - run: npm ci --no-audit --no-fund
+      - run: npm test -- --watch=false
       - run: npm run build
+    env:
+      NG_CLI_ANALYTICS: "false"
 
   # Phase 6 adds the evaluation gate here: run the development golden set and fail below a threshold.

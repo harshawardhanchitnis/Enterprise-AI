@@ -1,0 +1,61 @@
+<div class="frame" [class.collapsed]="collapsed()">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="brand" routerLink="/overview" title="Enterprise AI Assistant">
+      <eai-mark [size]="30" />
+      @if (!collapsed()) {
+        <span class="wordmark"><b>Enterprise AI</b><small>Assistant</small></span>
+      }
+    </a>
+    <nav>
+      @for (item of nav(); track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="on" ariaCurrentWhenActive="page" [attr.title]="collapsed() ? item.label : item.hint">
+          <eai-icon [name]="item.icon" [size]="19" />
+          @if (!collapsed()) { <span>{{ item.label }}</span> }
+        </a>
+      }
+    </nav>
+    <div class="side-foot">
+      @if (!collapsed()) {
+        @if (session.status(); as s) {
+          <div class="model">
+            <span class="eyebrow">Model</span>
+            <span class="model-name" [attr.title]="s.llm.provider">{{ s.llm.model }}</span>
+          </div>
+        }
+      }
+      <button class="collapse" (click)="collapsed.set(!collapsed())" [attr.aria-label]="collapsed() ? 'Expand the menu' : 'Collapse the menu'">
+        <eai-icon name="back" [size]="16" [class.flip]="collapsed()" />
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="title">
+        <span class="eyebrow">Enterprise AI Assistant</span>
+        <h1>{{ current().label }}</h1>
+      </div>
+      <div class="status">
+        @if (session.status(); as s) {
+          <span class="pill" title="Indexed passages"><eai-icon name="book" [size]="13" />{{ s.index.passages | number }} passages</span>
+          <span class="pill" title="Dependency graph"><eai-icon name="map" [size]="13" />{{ s.graph.nodes | number }} nodes</span>
+          <span class="pill gold" title="Systems in the estate"><eai-icon name="layers" [size]="13" />{{ session.systems().length }} systems</span>
+        } @else {
+          <span class="pill" [class.gold]="session.unreachable()">
+            @if (session.unreachable()) { <eai-icon name="alert" [size]="13" /> API not reachable } @else { <span class="spin"></span> Connecting… }
+          </span>
+        }
+        @if (session.user(); as u) {
+          <div class="user" [attr.title]="'Roles: ' + u.roles.join(', ')">
+            <span class="avatar">{{ initials() }}</span>
+            <span class="who"><b>{{ u.display_name }}</b><small>{{ u.roles.join(' · ') }}</small></span>
+            <button class="btn ghost sm" (click)="signOut()" aria-label="Sign out"><eai-icon name="signout" [size]="15" /></button>
+          </div>
+        }
+      </div>
+    </header>
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>

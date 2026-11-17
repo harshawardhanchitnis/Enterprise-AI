@@ -8,6 +8,7 @@ data
 eval/reports
 apps/web/node_modules
 apps/web/dist
+apps/web/.angular
 **/__pycache__
 .pytest_cache
 .ruff_cache

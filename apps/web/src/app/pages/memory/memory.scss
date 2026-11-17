@@ -1,0 +1,16 @@
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.grid .card + .card { margin-top: 0; }
+.card-head h2 { display: flex; align-items: center; gap: 8px; }
+.card-head eai-icon { color: var(--gold-600); }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.list li:last-child { border-bottom: 0; }
+.name { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.waiting { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; }
+.propose { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.propose input { min-width: 140px; }
+.forget { border-left: 3px solid var(--bad); }
+.forget .card-head eai-icon { color: var(--bad); }
+.forget p { margin-bottom: 12px; color: var(--ink-2); }
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }

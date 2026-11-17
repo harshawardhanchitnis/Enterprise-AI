@@ -1,0 +1,92 @@
+<div class="page">
+  <section class="hero">
+    <div class="hero-text">
+      <span class="eyebrow">Enterprise AI Assistant</span>
+      <h1>Ask how your code, data and reports <em>connect</em>.</h1>
+      <p>Every answer cites the passage it rests on. A dependency graph across Java, SQL, ETL packages and Power BI
+        shows what a change breaks, and data questions run as one checked, read-only query.</p>
+      <div class="row">
+        <a class="btn gold" routerLink="/ask"><eai-icon name="ask" [size]="16" /> Start asking</a>
+        <a class="btn hero-ghost" routerLink="/agents"><eai-icon name="agents" [size]="16" /> Agent team</a>
+      </div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 320 220">
+        <defs>
+          <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#dbb94c"/><stop offset="1" stop-color="#c9a227"/></linearGradient>
+        </defs>
+        <g stroke="rgba(219,185,76,.55)" stroke-width="1.4" fill="none">
+          <path d="M60 50 C 120 50, 120 110, 160 110" /><path d="M60 110 L 160 110" /><path d="M60 170 C 120 170, 120 110, 160 110" />
+          <path d="M160 110 C 210 110, 210 60, 260 60" /><path d="M160 110 C 210 110, 210 160, 260 160" />
+        </g>
+        <g fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.28)">
+          <rect x="18" y="36" width="84" height="28" rx="8"/><rect x="18" y="96" width="84" height="28" rx="8"/>
+          <rect x="18" y="156" width="84" height="28" rx="8"/><rect x="226" y="46" width="84" height="28" rx="8"/>
+          <rect x="226" y="146" width="84" height="28" rx="8"/>
+        </g>
+        <rect x="128" y="92" width="64" height="36" rx="10" fill="url(#g1)"/>
+        <g font-size="9.5" font-family="Inter Variable, sans-serif" fill="#dfe7f7">
+          <text x="30" y="54">Java class</text><text x="30" y="114">SQL view</text><text x="30" y="174">SSIS step</text>
+          <text x="238" y="64">Measure</text><text x="238" y="164">Report</text>
+        </g>
+        <text x="143" y="114" font-size="10" font-weight="700" fill="#0a1f47" font-family="Inter Variable, sans-serif">column</text>
+      </svg>
+    </div>
+  </section>
+
+  @if (session.status(); as s) {
+    <section class="stats">
+      <div class="stat"><span class="eyebrow">Indexed passages</span><b>{{ s.index.passages | number }}</b>
+        <small>{{ builtAt() ? 'built ' + builtAt() : 'cited by every answer' }}</small></div>
+      <div class="stat"><span class="eyebrow">Graph objects</span><b>{{ s.graph.nodes | number }}</b>
+        <small>{{ s.graph.edges | number }} dependency links</small></div>
+      <div class="stat"><span class="eyebrow">Systems</span><b>{{ systems().length }}</b>
+        <small>{{ session.sandboxes().length }} with a sample database</small></div>
+      <div class="stat gold"><span class="eyebrow">Answering model</span><b class="small">{{ s.llm.model }}</b>
+        <small>{{ s.llm.provider }} · retrieval {{ s.retrieval.default_mode }}</small></div>
+    </section>
+  } @else if (session.unreachable()) {
+    <p class="note error">The API is not reachable. Start it with <code>eai serve</code> and reload.</p>
+  }
+
+  <section class="starts">
+    @for (s of starts; track s.path) {
+      <a class="start" [routerLink]="s.path">
+        <span class="icon"><eai-icon [name]="s.icon" [size]="20" /></span>
+        <b>{{ s.title }}</b>
+        <span>{{ s.text }}</span>
+        <eai-icon class="go" name="arrow" [size]="16" />
+      </a>
+    }
+  </section>
+
+  @if (session.status()) {
+    <section class="split">
+      <div class="card">
+        <div class="card-head"><h2>What the index holds</h2><span class="spacer"></span><span class="hint">passages by layer</span></div>
+        <div class="bars">
+          @for (l of layers(); track l.layer) {
+            <div class="bar-row">
+              <span class="layer" [class]="'layer ' + l.layer">{{ l.title }}</span>
+              <span class="track"><span class="fill" [class]="'fill ' + l.layer" [style.width.%]="l.pct"></span></span>
+              <b>{{ l.n | number }}</b>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Systems in the estate</h2><span class="spacer"></span>
+          <span class="hint">{{ systems().length }} systems</span></div>
+        <ul class="systems">
+          @for (sys of systems(); track sys.system) {
+            <li>
+              <span class="sys-name">{{ sys.system }}</span>
+              @if (sys.sandbox) { <span class="badge info" title="Has a read-only sample database">data</span> }
+              <span class="sources">{{ sys.sources.join(' · ') }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </section>
+  }
+</div>

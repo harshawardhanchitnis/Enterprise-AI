@@ -1,0 +1,99 @@
+<form class="finder" (ngSubmit)="find()">
+  <span class="search"><eai-icon name="search" [size]="16" />
+    <input name="q" [ngModel]="query()" (ngModelChange)="query.set($event)"
+           placeholder="Column, table, class, method, endpoint, measure, ETL step…" />
+  </span>
+  <button class="btn" type="submit">Find</button>
+</form>
+@if (error()) { <p class="note error">{{ error() }}</p> }
+
+@if (matches().length > 1) {
+  <div class="matches">
+    @for (m of matches(); track m.id) {
+      <button type="button" [class.on]="target()?.id === m.id" (click)="target.set(m)">
+        <span class="layer" [class]="'layer ' + m.layer">{{ m.kind }}</span> {{ m.name }}
+      </button>
+    }
+  </div>
+}
+
+@if (target(); as t) {
+  <div class="controls">
+    <div class="segmented" role="group" aria-label="What to show">
+      <button type="button" [class.on]="mode() === 'impact'" (click)="mode.set('impact')">What breaks if it changes</button>
+      <button type="button" [class.on]="mode() === 'dependencies'" (click)="mode.set('dependencies')">What it depends on</button>
+      <button type="button" [class.on]="mode() === 'neighbours'" (click)="mode.set('neighbours')">Neighbours</button>
+    </div>
+    @if (mode() === 'impact') {
+      <label class="check"><input type="checkbox" [checked]="lineage()" (change)="lineage.set($any($event.target).checked)" />
+        also rows that change (data lineage)</label>
+    }
+    @if (mode() === 'neighbours') {
+      <label class="check">Hops
+        <select [ngModel]="depth()" (ngModelChange)="depth.set(+$event)">
+          @for (d of [1, 2, 3]; track d) { <option [value]="d">{{ d }}</option> }
+        </select>
+      </label>
+    }
+    <span class="grow"></span>
+    <div class="layer-filter" aria-label="Layers">
+      @for (l of lanes; track l) {
+        <button type="button" class="toggle" [class.on]="layers().includes(l)" (click)="toggle(l)">
+          <span class="layer" [class]="'layer ' + l">{{ l }}</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  <div class="body" [class.compact]="compact()">
+    <div class="canvas">
+      <div class="canvas-head">
+        <h2>
+          @switch (mode()) {
+            @case ('impact') { Changing <code>{{ t.name }}</code> affects {{ items()?.length ?? 0 }} object{{ items()?.length === 1 ? '' : 's' }} }
+            @case ('dependencies') { <code>{{ t.name }}</code> depends on {{ items()?.length ?? 0 }} }
+            @default { Around <code>{{ t.name }}</code> }
+          }
+        </h2>
+        @if (busy()) { <span class="spin"></span> }
+        @if (truncated()) { <span class="badge warn">first {{ nodes().length - 1 }} drawn</span> }
+      </div>
+      <eai-lanes [nodes]="nodes()" [edges]="edges()" [center]="t.id" [effects]="effects()" [selected]="selected()?.id ?? null"
+                 (pick)="selected.set($event)" />
+      <p class="hint legend">Arrows point from an object to what it depends on. Dashed: possible (inferred, not parsed).</p>
+    </div>
+    <aside class="side">
+      @if (selected(); as s) {
+        <div class="node card">
+          <span class="layer" [class]="'layer ' + s.layer">{{ s.kind }}</span>
+          <h3>{{ s.name }}</h3>
+          @if (s.path) { <p class="loc">{{ s.path }}</p> }
+          @if (via(s.id)) { <p class="hint">Reached via {{ via(s.id) }}</p> }
+          <div class="row">
+            <button type="button" class="btn sm" (click)="explore(s, 'impact')">What breaks</button>
+            <button type="button" class="btn ghost sm" (click)="explore(s, 'dependencies')">Depends on</button>
+            <button type="button" class="btn ghost sm" (click)="explore(s, 'neighbours')">Neighbours</button>
+          </div>
+        </div>
+      } @else {
+        <p class="hint">Select a box to see where it is defined and to explore from it.</p>
+      }
+      @if (items(); as list) {
+        @if (mode() !== 'neighbours') {
+          <ul class="list">
+            @for (it of list; track it.id) {
+              <li (click)="pickItem(it)" [class.on]="selected()?.id === it.id">
+                <span class="layer" [class]="'layer ' + it.layer">{{ it.kind }}</span>
+                <span class="name">{{ it.name }}</span>
+                @if (mode() === 'impact') {
+                  <span class="badge" [class.bad]="it.effect === 'schema'" [class.info]="it.effect !== 'schema'">{{ it.effect === 'schema' ? 'breaks' : 'data' }}</span>
+                }
+                <span class="conf" [class.possible]="it.confidence === 'possible'">{{ it.confidence }}</span>
+              </li>
+            }
+          </ul>
+        }
+      }
+    </aside>
+  </div>
+}

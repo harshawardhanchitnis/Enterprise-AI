@@ -1,0 +1,111 @@
+<div class="layout">
+  <section class="conversation">
+    <div class="messages">
+      @if (!chat.messages().length) {
+        <div class="hero-empty">
+          <div class="mark"><eai-mark [size]="30" /></div>
+          <h1>Ask about the code, the data and how they connect</h1>
+          <p>Every answer cites the passages it used; click a citation to see its source. Try one of these:</p>
+          <div class="examples">
+            @for (e of examples; track e) { <button (click)="send(e)">{{ e }}</button> }
+          </div>
+        </div>
+      }
+      @for (m of chat.messages(); track $index; let i = $index) {
+        @if (m.role === 'user') {
+          <div class="msg user">{{ m.content }}</div>
+        } @else {
+          <article class="msg assistant" [class.selected]="chat.selected() === i" (click)="chat.selected.set(i)">
+            <div class="who"><eai-mark [size]="18" /><span>Assistant</span>
+              @if (m.streaming) { <span class="typing"><i></i><i></i><i></i></span> }
+            </div>
+            @if (m.content) { <eai-answer [text]="m.content" (cite)="cite(i, $event)" /> }
+            @else if (m.streaming) { <p class="hint">Searching the estate and reading the sources…</p> }
+            @if (!m.streaming && m.citations?.cited?.length) { <eai-answer-trace [citations]="m.citations!.cited" /> }
+            @if (m.stopped) { <p class="note">Stopped.</p> }
+            @if (m.error) { <p class="note error">{{ m.error }}</p> }
+            @if (!m.streaming && m.citations) {
+              <div class="meta">
+                <span class="pill">{{ m.model }}</span>
+                <span>{{ ((m.elapsedMs ?? 0) / 1000).toFixed(1) }} s</span>
+                <span>{{ m.citations.cited.length }} cited</span>
+                @if (m.citations.unknown.length) { <span class="bad">unknown {{ m.citations.unknown.join(', ') }}</span> }
+                @if (m.blocked) { <span class="guarded">refused by the input guard</span> }
+                @if (memoryText(m)) { <span class="mem" [attr.title]="m.memory?.search_terms?.length ? 'Search widened with: ' + m.memory!.search_terms.join(', ') : null">memory: {{ memoryText(m) }}</span> }
+                @if (m.guard?.content?.length) {
+                  <span class="guarded" [attr.title]="guardText(m)">guard removed {{ m.guard!.content.length }} hidden instruction{{ m.guard!.content.length > 1 ? 's' : '' }}</span>
+                }
+                @if (m.guard?.output?.length) { <span class="guarded">guard changed the answer</span> }
+              </div>
+            }
+          </article>
+        }
+      }
+      <div #end></div>
+    </div>
+
+    <form class="composer" (ngSubmit)="send()">
+      <textarea name="question" rows="2" [ngModel]="input()" (ngModelChange)="input.set($event)" (keydown)="key($event)"
+                placeholder="Ask about the codebase, the databases or the reports…"></textarea>
+      <div class="composer-row">
+        @if (session.systems().length > 1) {
+          <label class="opt">Search in
+            <select name="system" aria-label="Search in" [ngModel]="chat.system()" (ngModelChange)="chat.system.set($event)">
+              <option value="">All systems</option>
+              <option value="auto">Auto (guess from the question)</option>
+              @for (s of session.systems(); track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </label>
+        }
+        <label class="opt">Retrieval
+          <select name="mode" aria-label="Retrieval" [ngModel]="chat.mode() ?? defaultMode()" (ngModelChange)="chat.mode.set($event)">
+            @for (m of modes; track m) { <option [value]="m">{{ m }}</option> }
+          </select>
+        </label>
+        <span class="grow"></span>
+        @if (session.memoryOn() && chat.messages().length && !chat.busy()) {
+          <button type="button" class="btn ghost sm" title="Earlier turns stop being used" (click)="chat.reset()">New conversation</button>
+        }
+        @if (chat.busy()) {
+          <button type="button" class="btn danger" (click)="chat.stop()"><eai-icon name="stop" [size]="15" /> Stop</button>
+        } @else {
+          <button type="submit" class="btn gold" [disabled]="!input().trim()"><eai-icon name="send" [size]="15" /> Ask</button>
+        }
+      </div>
+    </form>
+  </section>
+
+  <aside class="sources" #sources aria-label="Sources">
+    @if (current()?.passages; as passages) {
+      <div class="sources-head">
+        <h2>{{ passages.length }} sources</h2>
+        <span class="pill">{{ current()?.mode }}</span>
+      </div>
+      @if (current()?.scope; as scope) {
+        <p class="hint" [attr.title]="scope.reason">Searched {{ scope.systems ? scope.systems.join(', ') : 'all systems' }}
+          @if (scope.how === 'guessed') { (guessed: {{ scope.reason }}) }</p>
+      }
+      @if (current()?.addedTerms?.length) { <p class="hint">Query widened with: {{ current()!.addedTerms!.join(', ') }}</p> }
+      @if (current()?.citations; as c) {
+        <p class="cite-check" [class.bad]="!c.valid">
+          <eai-icon [name]="c.valid ? 'shield' : 'alert'" [size]="15" />
+          {{ c.valid ? 'Every citation resolves to a supplied passage.' : 'Unknown citations: ' + c.unknown.join(', ') }}
+          <span>{{ c.cited_claims }}/{{ c.claims }} claims cited</span>
+        </p>
+      }
+      <div class="cards">
+        @for (p of passages; track p.id) {
+          <eai-source-card [handle]="p.handle" [layer]="p.layer" [kind]="p.kind" [symbol]="p.symbol"
+            [location]="p.path + ' · lines ' + p.start_line + '–' + p.end_line" [idTitle]="p.id" [text]="p.excerpt"
+            [score]="p.score" [scoreTitle]="'Ranks: ' + (p.ranks | json)" [cited]="cited().has(p.handle)"
+            [highlighted]="chat.highlight() === p.handle" />
+        }
+      </div>
+    } @else {
+      <div class="sources-empty">
+        <eai-icon name="book" [size]="28" />
+        <p>The sources behind the selected answer appear here, each with its file and lines.</p>
+      </div>
+    }
+  </aside>
+</div>

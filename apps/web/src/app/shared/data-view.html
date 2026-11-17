@@ -1,0 +1,147 @@
+<div class="card ask-card">
+  <form class="ask" (ngSubmit)="ask(question())">
+    <span class="search"><eai-icon name="data" [size]="16" />
+      <input name="q" [ngModel]="question()" (ngModelChange)="question.set($event)" placeholder="Ask a question about the sample data…" />
+    </span>
+    @if (sandboxes().length > 1) {
+      <select name="system" aria-label="Sample database" [ngModel]="system()" (ngModelChange)="system.set($event)">
+        <option value="">Pick the database for me</option>
+        @for (x of sandboxes(); track x) { <option [value]="x">{{ x }}</option> }
+      </select>
+    }
+    <button class="btn gold" type="submit" [disabled]="busy() || !question().trim()">
+      @if (busy()) { <span class="spin"></span> Answering… } @else { Ask the data }
+    </button>
+  </form>
+
+  @if (usableMetrics().length) {
+    <form class="metric" (ngSubmit)="runMetric()">
+      <label class="field">Business metric
+        <select name="metric" aria-label="Business metric" [ngModel]="metricKey()" (ngModelChange)="metricKey.set($event)">
+          <option value="">Choose a defined metric</option>
+          @for (m of usableMetrics(); track m.system + m.id) { <option [value]="m.system + '/' + m.id">{{ m.title }} · {{ m.system }}</option> }
+        </select>
+      </label>
+      @if (metric(); as m) {
+        <label class="field">From <input name="start" type="date" [ngModel]="start()" (ngModelChange)="start.set($event)" /></label>
+        <label class="field">Through <input name="end" type="date" [min]="start() || null" [ngModel]="end()" (ngModelChange)="end.set($event)" /></label>
+        <button class="btn" type="submit" [disabled]="busy()">Run metric</button>
+        <p class="hint full">{{ m.description }} Unit: {{ m.unit }}.</p>
+      }
+    </form>
+  }
+
+  @if (examples().length && !answer() && !busy()) {
+    <div class="examples">
+      @for (e of examples(); track e) { <button type="button" (click)="ask(e)">{{ e }}</button> }
+    </div>
+  }
+</div>
+
+@if (error()) { <p class="note error">{{ error() }}</p> }
+@if (busy()) { <p class="hint working"><span class="spin"></span> Writing and checking the query, then the answer (a local model can take a minute)…</p> }
+
+@if (answer(); as a) {
+  <div class="card result-card">
+    <div class="status">
+      <span class="badge" [class]="'badge ' + status()!.cls" [attr.title]="status()!.hint">{{ status()!.label }}</span>
+      <span class="hint">{{ a.system }} · {{ a.seconds.toFixed(1) }} s · {{ a.calls.length }} model call{{ a.calls.length === 1 ? '' : 's' }}
+        @if (a.calls.length) { · {{ servedBy() }} }</span>
+    </div>
+    <eai-answer [text]="a.text" (cite)="scrollToResult()" />
+    @if (a.metric) { <p class="hint">Executed the versioned metric definition · {{ a.metric.source }}</p> }
+    @if (a.untraced.length) { <p class="note warn">Not in the result: {{ a.untraced.join(', ') }}. Trust the table below, not those numbers.</p> }
+    @if (a.sql) {
+      <div class="query">
+        <div class="query-head"><span class="eyebrow">Query [Q1]</span><span class="hint">read only · one SELECT, checked before it ran</span></div>
+        <pre>{{ a.sql }}</pre>
+      </div>
+      <div id="data-result" class="table-scroll">
+        <table class="data">
+          <thead><tr>@for (c of a.columns; track $index) { <th>{{ c }}</th> }</tr></thead>
+          <tbody>
+            @for (r of a.rows.slice(0, 50); track $index) {
+              <tr>@for (v of r; track $index) { <td>{{ cell(v) }}</td> }</tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">{{ a.rows.length }} row{{ a.rows.length === 1 ? '' : 's' }}@if (a.truncated) { (cut at the row limit) }.</p>
+    }
+    @if (a.attempts.length > 1) {
+      <details>
+        <summary>{{ a.attempts.length }} attempts</summary>
+        <ul class="attempts">
+          @for (t of a.attempts; track $index) {
+            <li><code>{{ t.sql || '(no SQL)' }}</code> — {{ t.ok ? 'ran, ' + t.rows + ' rows' : t.code + ': ' + t.error }}</li>
+          }
+        </ul>
+      </details>
+    }
+    @if (a.schema_tables.length) { <p class="hint">Tables shown to the model: {{ a.schema_tables.join(', ') }}</p> }
+  </div>
+}
+
+@if (showQuality() && qualitySystem()) {
+  <section class="card quality">
+    <div class="card-head">
+      <h2><eai-icon name="shield" [size]="18" /> Data quality and job history</h2>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost sm" [disabled]="qualityBusy()" (click)="checkQuality()">
+        @if (qualityBusy()) { <span class="spin"></span> Running checks… } @else { <eai-icon name="play" [size]="13" /> Run checks for {{ qualitySystem() }} }
+      </button>
+    </div>
+    @if (qualityError()) { <p class="note error">{{ qualityError() }}</p> }
+    @if (quality(); as q) {
+      <p class="hint">{{ q.system }} · checks executed {{ when(q.checked_at) }}</p>
+      @if (!q.checks.length && !q.freshness.length) { <p>No checks are configured for this sample database.</p> }
+      <div class="results">
+        @for (row of q.freshness; track row.id) {
+          <article class="qr">
+            <div class="qr-head"><strong>{{ row.title }}</strong><span class="badge" [class]="'badge ' + (row.status === 'stale' ? 'warn' : 'ok')">{{ row.status }}</span></div>
+            <p>{{ row.job }} · latest success {{ row.last_success ?? 'unavailable' }} · {{ row.age_hours ?? 'unknown' }} hours old (target {{ row.max_age_hours }} h).</p>
+            <p class="hint">{{ row.sample ? 'Simulated snapshot' : 'Snapshot' }} {{ row.as_of }}</p>
+            <ng-container *ngTemplateOutlet="links; context: { $implicit: row }" />
+          </article>
+        }
+        @for (row of q.checks; track row.id) {
+          <article class="qr">
+            <div class="qr-head"><strong>{{ row.title }}</strong><span class="badge" [class]="'badge ' + (row.status === 'passed' ? 'ok' : 'bad')">{{ row.status }}</span></div>
+            <p>{{ row.description }}</p>
+            <p class="hint">Observed {{ row.actual ?? 'unavailable' }} · expected {{ row.expected }} · {{ row.source }} · executed {{ when(row.checked_at) }}</p>
+            @if (row.error) { <p class="note error">{{ row.error }}</p> }
+            <ng-container *ngTemplateOutlet="links; context: { $implicit: row }" />
+          </article>
+        }
+      </div>
+      @if (q.runs.length) {
+        <h3 class="runs-title">Recorded runs</h3>
+        <ul class="runs">
+          @for (r of q.runs; track $index) {
+            <li><span class="badge" [class]="'badge ' + (r.status === 'succeeded' ? 'ok' : r.status === 'failed' ? 'bad' : 'muted')">{{ r.status }}</span>
+              <b>{{ r.job }}</b> · {{ r.finished_at }}@if (r.sample) { · simulated }. {{ r.detail }}</li>
+          }
+        </ul>
+      }
+    }
+  </section>
+}
+
+<ng-template #links let-row>
+  <div class="trace-links">
+    @for (id of row.assets; track id) { <button type="button" class="chip" (click)="trace.emit(id)"><eai-icon name="lineage" [size]="12" /> {{ short(id) }}</button> }
+  </div>
+  <p class="hint">Potentially affected reports (dependency evidence; actual report values need investigation):</p>
+  <div class="trace-links">
+    @for (r of row.impact.reports; track r.id) { <button type="button" class="chip gold" (click)="trace.emit(r.id)">{{ r.name }}</button> }
+    @if (!row.impact.reports.length) { <span class="hint">{{ row.impact.available ? 'No downstream reports found in the imported graph.' : 'Report impact is unavailable.' }}</span> }
+  </div>
+  @if (row.impact.truncated || row.impact.unresolved_assets.length) {
+    <p class="note">Impact coverage is incomplete:@if (row.impact.truncated) { the trace reached its limit. }@if (row.impact.unresolved_assets.length) { Some linked assets have not been imported. }</p>
+  }
+  @if (row.knowledge.length) {
+    <div class="trace-links">
+      @for (n of row.knowledge; track n.id) { <button type="button" class="chip" [attr.aria-label]="'Open ' + n.kind + ': ' + n.title" (click)="trace.emit(n.id)"><eai-icon name="book" [size]="12" /> {{ n.kind }}: {{ n.title }}</button> }
+    </div>
+  }
+</ng-template>

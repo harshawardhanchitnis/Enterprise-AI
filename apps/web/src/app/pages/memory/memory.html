@@ -1,0 +1,115 @@
+<div class="page">
+  <div class="page-head">
+    <div>
+      <span class="eyebrow">Memory</span>
+      <h1>What the assistant keeps between questions</h1>
+      @if (view(); as v) {
+        <p>Memory helps it understand a question; it is never cited as evidence. Conversations are kept for
+          {{ v.retention_days }} days. The last {{ v.window_turns }} turns are kept word for word; older ones become a short summary.</p>
+      }
+    </div>
+  </div>
+  @if (error()) { <p class="note error">{{ error() }}</p> }
+  @if (notice()) { <p class="note ok">{{ notice() }}</p> }
+
+  @if (view(); as v) {
+    <div class="grid">
+      <section class="card">
+        <div class="card-head"><h2><eai-icon name="user" [size]="18" /> Your profile</h2><span class="spacer"></span>
+          <span class="hint">set by you only; nothing is inferred</span></div>
+        <form class="form" (ngSubmit)="saveProfile()">
+          <label class="field">Search in this system unless I choose another
+            <select name="system" [ngModel]="defaultSystem()" (ngModelChange)="defaultSystem.set($event)">
+              <option value="">All systems</option>
+              @for (s of session.systems(); track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </label>
+          <label class="field">Answers
+            <select name="style" [ngModel]="style()" (ngModelChange)="style.set($event)">
+              <option value="">No preference</option><option value="brief">Brief</option><option value="detailed">Detailed</option>
+            </select>
+          </label>
+          <label class="field">Notes about you (one per line, up to 10), e.g. "I maintain the owner screens"
+            <textarea name="notes" rows="3" maxlength="3000" [ngModel]="notes()" (ngModelChange)="notes.set($event)"></textarea>
+          </label>
+          <div><button class="btn" type="submit">Save profile</button></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2><eai-icon name="ask" [size]="18" /> Your conversations</h2><span class="spacer"></span>
+          <span class="pill">{{ v.conversations.length }}</span></div>
+        @if (!v.conversations.length) { <p class="hint">None kept yet. Questions on the Ask page start one.</p> }
+        <ul class="list">
+          @for (c of v.conversations; track c.id) {
+            <li>
+              <span class="name">{{ c.title || c.id }}</span>
+              <span class="hint">{{ c.turns }} turn{{ c.turns === 1 ? '' : 's' }} · {{ when(c.updated_at) }}</span>
+              <button class="link" (click)="deleteConversation(c.id)">Delete</button>
+            </li>
+          }
+        </ul>
+      </section>
+    </div>
+
+    @for (sec of sections(); track sec.kind) {
+      <section class="card">
+        <div class="card-head"><h2><eai-icon [name]="sec.kind === 'glossary' ? 'book' : 'sparkle'" [size]="18" /> {{ sec.title }}</h2>
+          <span class="spacer"></span><span class="hint">used in answers only after an approver approves it</span></div>
+        @if (!approved(sec.entries).length) { <p class="hint">Nothing approved yet.</p> }
+        <ul class="list">
+          @for (e of approved(sec.entries); track e.key) {
+            <li>
+              <span class="name">@if (sec.kind === 'glossary') { <b>{{ e.term }}</b> = {{ e.meaning }} } @else { {{ e.text }} }</span>
+              <span class="hint">proposed by {{ e.proposed_by }}, approved by {{ e.approved_by }}</span>
+            </li>
+          }
+        </ul>
+        @if (proposed(sec.entries).length) {
+          <h3 class="waiting">Waiting for approval <span class="badge warn">{{ proposed(sec.entries).length }}</span></h3>
+          <ul class="list">
+            @for (e of proposed(sec.entries); track e.key) {
+              <li>
+                <span class="name">@if (sec.kind === 'glossary') { <b>{{ e.term }}</b> = {{ e.meaning }} } @else { {{ e.text }} }</span>
+                <span class="hint">proposed by {{ e.proposed_by }}</span>
+                @if (isApprover() && e.proposed_by !== me()) {
+                  <span class="row">
+                    <button class="btn gold sm" (click)="decide(sec.kind, e.key, true)">Approve</button>
+                    <button class="btn danger sm" (click)="decide(sec.kind, e.key, false)">Reject</button>
+                  </span>
+                }
+                @if (isApprover() && e.proposed_by === me()) { <span class="hint">another approver must decide</span> }
+              </li>
+            }
+          </ul>
+        }
+        @if (mayPropose()) {
+          <form class="propose" (ngSubmit)="propose(sec.kind)">
+            @if (sec.kind === 'glossary') {
+              <input name="term" maxlength="60" placeholder='Term, e.g. "DW"' [ngModel]="term()" (ngModelChange)="term.set($event)" />
+              <input name="meaning" class="grow" maxlength="300" placeholder="What it means here" [ngModel]="meaning()" (ngModelChange)="meaning.set($event)" />
+              <button class="btn ghost" type="submit" [disabled]="!meaning().trim() || !term().trim()">Propose</button>
+            } @else {
+              <input name="lesson" class="grow" maxlength="400" placeholder='A lesson, e.g. "Front-desk phone numbers come from v_owner_contacts"'
+                     [ngModel]="lesson()" (ngModelChange)="lesson.set($event)" />
+              <button class="btn ghost" type="submit" [disabled]="!lesson().trim()">Propose</button>
+            }
+          </form>
+        }
+      </section>
+    }
+
+    <section class="card forget">
+      <div class="card-head"><h2><eai-icon name="alert" [size]="18" /> Forget me</h2></div>
+      <p>Deletes your profile, your conversations, your agent runs and your proposals still waiting for approval, and takes
+        your name ({{ v.user }}) off approved glossary entries and lessons. The audit log and approval decisions are security
+        records and are kept. This cannot be undone.</p>
+      <div class="row">
+        <input placeholder='Type "forget me" to confirm' [ngModel]="typed()" (ngModelChange)="typed.set($event)" />
+        <button class="btn danger" [disabled]="typed().trim().toLowerCase() !== 'forget me'" (click)="forget()">Forget me</button>
+      </div>
+    </section>
+  } @else if (!error()) {
+    <p class="hint"><span class="spin"></span> Loading memory…</p>
+  }
+</div>
