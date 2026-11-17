@@ -26,6 +26,10 @@ _RELATION = re.compile(r"\b(?:uses?|used by|feeds?|depends?|consumes?|reads?|wri
 _REVERSE = re.compile(r"\b(?:which|what|list|show)\b.*\breports?\b.*\b(?:uses?|consumes?|reads?|depend)|"
                       r"\b(?:affected|downstream|used by|feeds?|impact)\b", re.I)
 _OVERVIEW = re.compile(r"\b(?:overview|summari[sz]e|explain|describe|understand)\b.*\b(?:dataset|estate|system|database|project)\b", re.I)
+# A question about a whole dataset rather than one object: the catalog gives the map.
+_DATASET = re.compile(r"\b(?:dataset|database|schema|warehouse|data model|estate|tables|this data|the data|"
+                      r"power\s*bi|presentation|dashboard|pipeline|architecture)\b", re.I)
+PROFILE_KIND, CATALOG_KIND = "table_profile", "data_catalog"
 _KINDS = {"table": {"table"}, "view": {"view", "materialized_view"}, "report": {"report", "workspace_report"},
           "workspace": {"workspace"}, "model": {"model", "shared_model"}, "measure": {"measure"},
           "procedure": {"procedure"}}
@@ -240,8 +244,28 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
         output.append(Hit(passage, original.score if original else 0.0, ranks))
 
     normalized = _normal(query)
-    named = [p for p in scoped if p.kind not in {"column", "relationship", "section", "snapshot_binding"}
+    named = [p for p in scoped if p.kind not in {"column", "relationship", "section", "snapshot_binding",
+                                                  PROFILE_KIND, CATALOG_KIND}
              and _mentioned(normalized, p)]
+    # Generated at ingest (eai/catalog.py): one profile per table or view, and catalog passages per system.
+    profiles = {(p.source, _normal(p.symbol)): p for p in scoped if p.kind == PROFILE_KIND}
+    catalog = [p for p in scoped if p.kind == CATALOG_KIND]
+
+    def profile_of(p: Passage) -> Passage | None:
+        return profiles.get((p.source, _normal(p.symbol))) if p.layer == "data" and p.kind in {"table", "view"} else None
+
+    def add_catalog(parts: tuple[str, ...]) -> None:
+        # Unscoped: only the systems the best search hits come from, not every configured system.
+        wanted = None if sources is not None else {systems.get(h.passage.source, h.passage.source) for h in base.hits[:6]}
+        for c in catalog:
+            if wanted is not None and systems.get(c.source, c.source) not in wanted:
+                continue
+            if any(c.path.split("/")[-1].startswith(part) for part in parts):
+                add(c, "catalog")
+
+    if catalog and (plan.intent in {"inventory", "overview"} and plan.asset in {None, "table", "view"} or
+                    (not named and _DATASET.search(query))):
+        add_catalog(("overview", "central"))
     selected = []
     available = None
     if plan.intent == "inventory":
@@ -277,6 +301,11 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
             evidence_ids += [pid for pid in canonical_support.get(p.id, []) if pid not in evidence_ids]
             if declared_only:
                 evidence_ids += [d.id for d in dictionaries if d.id != p.id and _identity(d) == _identity(p)]
+            profile = profile_of(p)
+            if profile is not None:
+                # The profile already joins the DDL, dictionary, load and downstream use: it leads the evidence.
+                evidence_ids.insert(0, profile.id)
+                add(profile, "table_profile")
             add(primary, "inventory")
             selected.append({"symbol": p.symbol, "source": p.source, "layer": 'data' if declared_only else p.layer,
                              "kind": _declared_kind(p) if declared_only else p.kind, "declared_only": declared_only,
@@ -287,10 +316,14 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                                                     if pid in by_id and by_id[pid].kind in {'report', 'model'}]})
         # All primary descriptions come first so a context budget cannot remove the tenth table.
         for asset in selected:
+            if by_id.get(asset["evidence_ids"][0], None) is not None and by_id[asset["evidence_ids"][0]].kind == PROFILE_KIND:
+                continue  # profiled: its definition, load and readers are summarised already
             for pid in asset["evidence_ids"][1:]:
                 add(by_id[pid], "definition")
         # DDL identifies a table; its exact load statement, view join and check explain its role.
         for p, asset in zip(assets[:amount], selected, strict=True):
+            if profile_of(p) is not None:
+                continue
             related = _related_evidence(p, graph, by_id, sources)
             for pid in related:
                 add(by_id[pid], 'inventory_relationship')
@@ -316,6 +349,8 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                 p.kind in {"report_page", "relationship", "column"}, -len(_normal(p.symbol)), p.id))
         for p in named_ranked[:max(budget, 8)]:
             add(p, "named_asset")
+            if profile_of(p) is not None:
+                add(profile_of(p), "table_profile")
             if p.layer == "data":
                 dictionary = _dictionary_for(p, [d for d in scoped if d.kind == "asset_dictionary" and same_system(p, d)],
                                              [d for d in scoped if d.layer == "data" and d.kind in {"table", "view"}

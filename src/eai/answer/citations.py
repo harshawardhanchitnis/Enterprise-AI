@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
 from eai.models import Passage
+
+log = logging.getLogger(__name__)
 
 HANDLE = re.compile(r"\[S(\d+)\]")
 # Models also group handles: [S2, S4] or [S2; S4]. Each one is checked like a single handle.
@@ -50,6 +53,33 @@ def check_citations(answer: str, handles: dict[str, Passage]) -> dict:
             "coverage": coverage, "valid": not unknown}
 
 
+def _salvage(raw: str) -> dict:
+    """A verdict cut off by the output limit: keep the verdict and every problem string that was completed."""
+    verdict = re.search(r'"supported"\s*:\s*(true|false)', raw or "")
+    if not verdict:
+        return {}
+    tail = raw[raw.find('"problems"'):] if '"problems"' in raw else ""
+    problems = [m.encode().decode("unicode_escape", "ignore") if "\\" in m else m
+                for m in re.findall(r'"((?:[^"\\]|\\.){12,})"', tail)]
+    return {"supported": verdict[1] == "true", "problems": problems}
+
+
+def _problem_text(problem) -> str:
+    """A reviewer finding as one line. Local models sometimes return {claim, handle, reasoning} objects, and list
+    claims they found supported too: those are not problems."""
+    if isinstance(problem, str):
+        return problem.strip()
+    if not isinstance(problem, dict):
+        return ""
+    reason = str(problem.get("reasoning") or problem.get("problem") or problem.get("reason") or "").strip()
+    if problem.get("supported") is True or (re.search(r"\b(?:is|are|fully) supported\b", reason, re.I)
+                                            and not re.search(r"\b(?:not|un|partially|partly)\s*supported\b", reason, re.I)):
+        return ""
+    claim = str(problem.get("claim") or "").strip()
+    handle = str(problem.get("handle") or "").strip()
+    return " ".join(x for x in [f"{handle}:" if handle else "", f"“{claim}”" if claim else "", reason] if x)
+
+
 async def review_support(answer: str, citations: dict, visible: dict[str, str], llm, prompt: Path,
                          max_tokens: int = 700) -> dict:
     from eai.agents.prompts import AgentPrompt
@@ -60,17 +90,23 @@ async def review_support(answer: str, citations: dict, visible: dict[str, str], 
     if citations["unknown"]:
         return {"status": "unsupported", "problems": ["The answer cites handles that were not supplied to the model."]}
     if not cited or not callable(complete := getattr(llm, "complete", None)):
+        log.warning("source review skipped: %s", "no cited excerpt was shown to the model" if not cited else "no complete()")
         return {"status": "unchecked", "problems": []}
     excerpts = "\n\n".join(f"[{handle}]\n<<<\n{text}\n>>>" for handle, text in cited.items())
     messages = [{"role": "system", "content": AgentPrompt.load(prompt).system()},
                 {"role": "user", "content": f"Draft:\n{answer}\n\nEvidence it cites:\n{excerpts}"}]
+    raw = ""
     try:
-        result = json_object(await complete(messages, temperature=0, max_tokens=max_tokens)) or {}
-    except LLMUnavailable:
+        raw = await complete(messages, temperature=0, max_tokens=max_tokens)
+        result = json_object(raw) or _salvage(raw)
+    except LLMUnavailable as exc:
+        log.warning("source review unavailable: %s", exc)
         result = {}
     problems = result.get("problems")
     supported = result.get("supported")
-    if not isinstance(supported, bool) or not isinstance(problems, list) or not all(isinstance(p, str) for p in problems):
+    if not isinstance(supported, bool) or not isinstance(problems, list):
+        log.warning("source review gave no usable verdict: %r", (raw or "")[:300])
         return {"status": "unchecked", "problems": []}
-    issues = [p[:400] for p in problems if p.strip()][:8]
-    return {"status": "supported" if supported and not issues else "unsupported", "problems": issues}
+    issues = [p[:400] for p in (_problem_text(p) for p in problems) if p][:8]
+    # The verdict follows the specific problems: a reviewer that only listed supported claims found none.
+    return {"status": "unsupported" if issues else "supported", "problems": issues}

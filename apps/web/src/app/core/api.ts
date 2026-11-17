@@ -94,6 +94,53 @@ export interface GuardReport {
   output: { check: string; detail: string }[];
 }
 
+/** A diagram drawn in an answer (or from the graph), each edge checked against the knowledge graph. */
+export interface DiagramNode {
+  id: string;
+  label: string;
+  kind: string;
+  node_id?: string | null;
+  layer?: string | null;
+}
+export interface DiagramEdge {
+  src: string;
+  dst: string;
+  label?: string;
+  status?: "confirmed" | "unconfirmed";
+}
+export interface Diagram {
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  origin?: "answer" | "graph";
+  confirmed?: number;
+}
+
+/** One saved conversation in the history list, and a conversation with its messages. */
+export interface HistoryItem {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  messages: number;
+}
+export interface StoredMessage {
+  role: "user" | "assistant";
+  content: string;
+  created: number;
+  meta: {
+    model?: string; elapsed_ms?: number; citations?: Citations; diagram?: Diagram | null;
+    architecture?: { system: string; target?: string } | null; guard?: GuardReport | null; memory?: MemoryUse | null;
+    blocked?: boolean; stopped?: boolean; error?: string; passages?: PassageSummary[]; scope?: Scope; mode?: string;
+  } | null;
+}
+export interface StoredConversation {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  messages: StoredMessage[];
+}
+
 export interface ChatHandlers {
   onRetrieval: (data: {
     mode: string;
@@ -112,6 +159,7 @@ export interface ChatHandlers {
     elapsed_ms: number;
     final_text?: string;
     architecture?: { system: string; target?: string } | null;
+    diagram?: Diagram | null;
     scope?: Scope;
     discovery?: EvidenceDiscovery;
     coverage?: AnswerCoverage;
@@ -522,6 +570,15 @@ export const fetchMemory = () => getJson<MemoryView>("/api/memory");
 export const saveProfile = (p: Profile) => sendJson<Profile>("PUT", "/api/memory/profile", p);
 export const deleteConversation = (id: string) =>
   sendJson<{ deleted: string }>("DELETE", `/api/memory/conversations/${encodeURIComponent(id)}`);
+
+// Chat history: the conversation list in the sidebar.
+export const fetchHistory = (q = "") =>
+  getJson<{ conversations: HistoryItem[] }>(addQuery("/api/history", { q })).then((r) => r.conversations);
+export const fetchChat = (id: string) => getJson<StoredConversation>(`/api/history/${encodeURIComponent(id)}`);
+export const renameChat = (id: string, title: string) =>
+  sendJson<{ id: string; title: string }>("PATCH", `/api/history/${encodeURIComponent(id)}`, { title });
+export const deleteChat = (id: string) =>
+  sendJson<{ deleted: string }>("DELETE", `/api/history/${encodeURIComponent(id)}`);
 export const forgetMe = () =>
   sendJson<{ forgotten: string; removed: Record<string, number>; kept: string }>("POST", "/api/memory/forget", { confirm: "forget me" });
 export const fetchEntries = (kind: MemoryKind) =>

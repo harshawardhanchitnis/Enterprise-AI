@@ -1,60 +1,117 @@
-<div class="frame" [class.collapsed]="collapsed()">
+<div class="frame" [class.collapsed]="collapsed()" [class.mobile-open]="mobileOpen()">
   <aside class="sidebar" aria-label="Main navigation">
-    <a class="brand" routerLink="/overview" title="Enterprise AI Assistant">
-      <eai-mark [size]="30" />
-      @if (!collapsed()) {
-        <span class="wordmark"><b>Enterprise AI</b><small>Assistant</small></span>
-      }
-    </a>
-    <nav>
-      @for (item of nav(); track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="on" ariaCurrentWhenActive="page" [attr.title]="collapsed() ? item.label : item.hint">
-          <eai-icon [name]="item.icon" [size]="19" />
-          @if (!collapsed()) { <span>{{ item.label }}</span> }
-        </a>
-      }
-    </nav>
-    <div class="side-foot">
-      @if (!collapsed()) {
-        @if (session.status(); as s) {
-          <div class="model">
-            <span class="eyebrow">Model</span>
-            <span class="model-name" [attr.title]="s.llm.provider">{{ s.llm.model }}</span>
-          </div>
-        }
-      }
-      <button class="collapse" (click)="collapsed.set(!collapsed())" [attr.aria-label]="collapsed() ? 'Expand the menu' : 'Collapse the menu'">
+    <div class="side-head">
+      <a class="brand" routerLink="/" (click)="newChat()" title="Enterprise AI Assistant">
+        <eai-mark [size]="28" />
+        @if (!collapsed()) { <span class="wordmark"><b>Enterprise AI</b><small>Assistant</small></span> }
+      </a>
+      <button class="icon-btn collapse" (click)="collapsed.set(!collapsed())"
+              [attr.aria-label]="collapsed() ? 'Expand the sidebar' : 'Collapse the sidebar'"
+              [attr.title]="collapsed() ? 'Expand the sidebar' : 'Collapse the sidebar'">
         <eai-icon name="back" [size]="16" [class.flip]="collapsed()" />
       </button>
     </div>
+
+    <button class="new-chat" (click)="newChat()" title="Start a new conversation">
+      <eai-icon name="sparkle" [size]="16" />@if (!collapsed()) { <span>New chat</span> }
+    </button>
+
+    @if (!collapsed()) {
+      <label class="search">
+        <eai-icon name="search" [size]="14" />
+        <input type="search" placeholder="Search chats" aria-label="Search chats" [ngModel]="chat.query()"
+               (ngModelChange)="search($event)" />
+      </label>
+
+      <nav class="history" aria-label="Conversations">
+        @for (g of groups(); track g.label) {
+          <p class="group">{{ g.label }}</p>
+          @for (c of g.items; track c.id) {
+            <div class="conv" [class.on]="chat.conversation() === c.id">
+              @if (editing() === c.id) {
+                <input class="rename" aria-label="Conversation title" [ngModel]="draft()" (ngModelChange)="draft.set($event)"
+                       (keydown)="renameKey($event, c.id)" (blur)="saveRename(c.id)" autofocus />
+              } @else {
+                <a [routerLink]="['/c', c.id]" [attr.aria-current]="chat.conversation() === c.id ? 'page' : null"
+                   [attr.title]="c.title">{{ c.title }}</a>
+                @if (confirming() === c.id) {
+                  <span class="confirm">
+                    <button class="mini danger" (click)="remove(c.id, $event)">Delete</button>
+                    <button class="mini" (click)="cancel($event)">Keep</button>
+                  </span>
+                } @else {
+                  <span class="actions">
+                    <button class="mini icon" (click)="startRename(c, $event)" aria-label="Rename" title="Rename">✎</button>
+                    <button class="mini icon" (click)="askDelete(c.id, $event)" aria-label="Delete" title="Delete">
+                      <eai-icon name="x" [size]="12" /></button>
+                  </span>
+                }
+              }
+            </div>
+          }
+        } @empty {
+          <p class="empty">{{ chat.query() ? 'No conversation matches.' : 'Your conversations will appear here.' }}</p>
+        }
+        @if (chat.listError()) { <p class="empty">History unavailable.</p> }
+      </nav>
+    } @else {
+      <div class="grow"></div>
+    }
+
+    <div class="tools" [class.closed]="!toolsOpen()">
+      @if (!collapsed()) {
+        <button class="tools-head" (click)="toolsOpen.set(!toolsOpen())" [attr.aria-expanded]="toolsOpen()">
+          <span>Tools</span><eai-icon name="back" [size]="12" [class.down]="toolsOpen()" />
+        </button>
+      }
+      @if (toolsOpen() || collapsed()) {
+        <nav aria-label="Tools">
+          @for (item of nav(); track item.path) {
+            <a [routerLink]="item.path" routerLinkActive="on" ariaCurrentWhenActive="page"
+               [attr.title]="collapsed() ? item.label : item.hint">
+              <eai-icon [name]="item.icon" [size]="17" />@if (!collapsed()) { <span>{{ item.label }}</span> }
+            </a>
+          }
+        </nav>
+      }
+    </div>
+
+    <div class="side-foot">
+      <span class="avatar" [attr.title]="session.user()?.roles?.join(', ') ?? 'Local session'">{{ initials() }}</span>
+      @if (!collapsed()) {
+        <span class="who">
+          <b>{{ session.user()?.display_name ?? 'Local session' }}</b>
+          <small>@if (session.status(); as s) { {{ s.llm.model }} } @else { connecting… }</small>
+        </span>
+        @if (session.user()) {
+          <button class="icon-btn" (click)="signOut()" aria-label="Sign out" title="Sign out"><eai-icon name="signout" [size]="15" /></button>
+        }
+      }
+    </div>
   </aside>
+  <button class="scrim" aria-label="Close the menu" (click)="mobileOpen.set(false)"></button>
 
   <div class="main">
-    <header class="topbar">
-      <div class="title">
-        <span class="eyebrow">Enterprise AI Assistant</span>
-        <h1>{{ current().label }}</h1>
-      </div>
-      <div class="status">
-        @if (session.status(); as s) {
-          <span class="pill" title="Indexed passages"><eai-icon name="book" [size]="13" />{{ s.index.passages | number }} passages</span>
-          <span class="pill" title="Dependency graph"><eai-icon name="map" [size]="13" />{{ s.graph.nodes | number }} nodes</span>
-          <span class="pill gold" title="Systems in the estate"><eai-icon name="layers" [size]="13" />{{ session.systems().length }} systems</span>
-        } @else {
-          <span class="pill" [class.gold]="session.unreachable()">
-            @if (session.unreachable()) { <eai-icon name="alert" [size]="13" /> API not reachable } @else { <span class="spin"></span> Connecting… }
-          </span>
-        }
-        @if (session.user(); as u) {
-          <div class="user" [attr.title]="'Roles: ' + u.roles.join(', ')">
-            <span class="avatar">{{ initials() }}</span>
-            <span class="who"><b>{{ u.display_name }}</b><small>{{ u.roles.join(' · ') }}</small></span>
-            <button class="btn ghost sm" (click)="signOut()" aria-label="Sign out"><eai-icon name="signout" [size]="15" /></button>
-          </div>
-        }
-      </div>
-    </header>
-    <main class="content">
+    @if (!onChat()) {
+      <header class="topbar">
+        <button class="icon-btn menu" (click)="mobileOpen.set(true)" aria-label="Open the menu"><eai-icon name="overview" [size]="17" /></button>
+        <div class="title"><h1>{{ current().label }}</h1></div>
+        <div class="status">
+          @if (session.status(); as s) {
+            <span class="pill" title="Indexed passages"><eai-icon name="book" [size]="13" />{{ s.index.passages | number }} passages</span>
+            <span class="pill" title="Dependency graph"><eai-icon name="map" [size]="13" />{{ s.graph.nodes | number }} nodes</span>
+            <span class="pill gold" title="Systems in the estate"><eai-icon name="layers" [size]="13" />{{ session.systems().length }} systems</span>
+          } @else {
+            <span class="pill" [class.gold]="session.unreachable()">
+              @if (session.unreachable()) { <eai-icon name="alert" [size]="13" /> API not reachable } @else { <span class="spin"></span> Connecting… }
+            </span>
+          }
+        </div>
+      </header>
+    } @else {
+      <button class="icon-btn menu floating" (click)="mobileOpen.set(true)" aria-label="Open the menu"><eai-icon name="overview" [size]="17" /></button>
+    }
+    <main class="content" [class.chat]="onChat()">
       <router-outlet />
     </main>
   </div>

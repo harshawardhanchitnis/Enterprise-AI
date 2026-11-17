@@ -8,7 +8,7 @@ import { LANE_TITLES } from '../../shared/lanes';
 interface Start { path: string; icon: string; title: string; text: string }
 
 const STARTS: Start[] = [
-  { path: '/ask', icon: 'ask', title: 'Ask a question', text: 'A cited answer from the code, SQL, ETL packages and reports.' },
+  { path: '/', icon: 'ask', title: 'Ask a question', text: 'A cited answer from the code, SQL, ETL packages and reports.' },
   { path: '/agents', icon: 'agents', title: 'Ask the agent team', text: 'Plans, tool calls, graph-versus-database checks and a verifier.' },
   { path: '/map', icon: 'map', title: 'See what a change breaks', text: 'Walk the dependency graph from any column, class or measure.' },
   { path: '/data', icon: 'data', title: 'Get a verified number', text: 'One checked read-only query; every number traced to its result.' },

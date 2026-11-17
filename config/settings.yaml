@@ -119,6 +119,25 @@ sources:
     path: data/repos/wwi-docs
     include: ["docs/samples/wide-world-importers*.md"]
 
+  # Cedarline Fiber: a synthetic fiber ISP (source tables -> warehouse -> reporting views -> Power BI), supplied
+  # separately in "Sample Data/" (not in Git). Without that folder these three sources are skipped at ingest.
+  - name: cedarline-sql
+    system: cedarline
+    path: Sample Data
+    include: ["SQL Server/01 Create Source Tables.sql", "SQL Server/03 Build Warehouse.sql",
+              "SQL Server/04 Create Reporting Views.sql"]
+    sql_dialect: tsql
+    database: CedarlineTempSample
+  - name: cedarline-bi
+    system: cedarline
+    path: Sample Data
+    include: ["Power BI/**/*.tmdl", "Power BI/**/definition.pbir", "START HERE.md",
+              "Data Dictionary.csv", "Power BI/Measure Dictionary.csv", "Validation.json"]
+  - name: cedarline-bindings
+    system: cedarline
+    path: demo-estate/cedarline
+    include: ["*.snapshot.json", "*.operations.json", "*.validation.json"]
+
 retrieval:
   top_k: 8
   candidates: 30
@@ -203,6 +222,20 @@ more_sandboxes:
       sources: [wwi-dw]
     max_rows: 200
     timeout_ms: 5000
+  # The populated SQLite edition shipped with the Cedarline sample, opened read-only (never rebuilt here).
+  - system: cedarline
+    database: Sample Data/Cedarline.sqlite
+    dialect: sqlite
+    max_rows: 200
+    timeout_ms: 3000
+    filter_dimensions:
+      - table: dw_dim_region
+        key: region_id
+        label: region_name
+        bindings: [bi_v_sales.region_id, bi_v_billing.region_id, bi_v_tickets.region_id, bi_v_outages.region_id,
+                   bi_v_sales_month_region.region_id, bi_v_billing_month_region.region_id,
+                   bi_v_tickets_month_region.region_id, bi_v_outages_month_region.region_id,
+                   dw_fact_sale_line.region_id, dw_fact_invoice.region_id, dw_fact_ticket.region_id, dw_fact_outage.region_id]
 
 # Phase 2 agents: a supervisor plans, specialists use the MCP tools, a verifier checks the evidence.
 agents:

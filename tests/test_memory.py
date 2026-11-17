@@ -185,8 +185,9 @@ def test_chat_keeps_the_conversation_per_user(api):
     mine = client.get("/api/memory", headers=h["ravi"]).json()
     assert [c["id"] for c in mine["conversations"]] == [conv] and mine["retention_days"] == 30
     assert client.get("/api/memory", headers=h["asha"]).json()["conversations"] == []
-    third = chat(client, h["asha"], "Which columns does it have?", conv)  # another user's ID opens nothing of theirs
-    assert third["memory"]["turns"] == 0
+    # Another user's conversation ID opens nothing of theirs: the chat history refuses it outright.
+    refused = client.post("/api/chat", headers=h["asha"], json={"query": "Which columns does it have?", "conversation_id": conv})
+    assert refused.status_code == 403
     assert client.delete(f"/api/memory/conversations/{conv}", headers=h["ravi"]).status_code == 200
     assert client.get("/api/memory", headers=h["ravi"]).json()["conversations"] == []
     assert client.get("/api/memory").status_code == 401

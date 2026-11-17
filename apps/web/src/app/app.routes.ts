@@ -10,11 +10,15 @@ export const routes: Routes = [
     component: Shell,
     canActivate: [signedIn],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'overview' },
+      // The chat is the home page: a new conversation at /, a saved one at /c/:id. /ask keeps old links working.
+      { path: '', pathMatch: 'full', title: 'Enterprise AI Assistant',
+        loadComponent: () => import('./pages/chat/chat').then((m) => m.Chat) },
+      { path: 'c/:id', title: 'Chat · Enterprise AI Assistant',
+        loadComponent: () => import('./pages/chat/chat').then((m) => m.Chat) },
+      { path: 'ask', title: 'Enterprise AI Assistant',
+        loadComponent: () => import('./pages/chat/chat').then((m) => m.Chat) },
       { path: 'overview', title: 'Overview · Enterprise AI Assistant',
         loadComponent: () => import('./pages/overview/overview').then((m) => m.Overview) },
-      { path: 'ask', title: 'Ask · Enterprise AI Assistant',
-        loadComponent: () => import('./pages/ask/ask').then((m) => m.Ask) },
       { path: 'agents', title: 'Agent team · Enterprise AI Assistant',
         loadComponent: () => import('./pages/agents/agents').then((m) => m.Agents) },
       { path: 'workspaces', title: 'Workspaces · Enterprise AI Assistant',

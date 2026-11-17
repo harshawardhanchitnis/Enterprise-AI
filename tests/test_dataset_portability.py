@@ -122,8 +122,11 @@ def test_ask_inline_graph_uses_selected_estate_and_understands_followup(indexed)
                       'history': [{'role': 'user', 'content': 'Draw an architecture diagram'}]}):
             response = client.post('/api/chat', json=body)
             events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
+            # A diagram request is answered like any question (here without a model), scoped to the chosen
+            # system, and still links that system's estate lineage.
             assert events[-1]['architecture'] == {'system': system}
-            assert events[-1]['model'] == 'graph'
+            assert events[-1]['model'] == 'extractive-fallback' and events[-1]['final_text']
+            assert events[0]['scope']['systems'] == [system]
         overview = client.get('/api/graph/estate', params={'system': system}).json()
         assert overview['nodes'] and all(store.nodes[n['id']]['source'] in settings.systems()[system]
                                          for n in overview['nodes'])

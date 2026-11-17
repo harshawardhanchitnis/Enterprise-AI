@@ -19,6 +19,8 @@ from eai.llm.client import ChatLLM
 from eai.models import Passage
 from eai.retrieval.hybrid import Hit, HybridRetriever, SearchResult
 
+LONG_ANSWER_TOKENS = 3072  # production answers: a direct answer, several sections and a diagram block
+
 
 def passage_summary(p: Passage, handle: str, score: float, ranks: dict) -> dict:
     return {"handle": handle, "id": p.id, "source": p.source, "path": p.path, "layer": p.layer, "kind": p.kind,
@@ -53,10 +55,27 @@ class AnswerService:
         self.guard = guard  # eai.guard.Guard: input, content and output checks (None: off)
         self.graph, self.assistant_template = graph, assistant_template
         self.assistant_verifier = assistant_verifier
+        self._lineage: dict | None = None
 
     @property
     def model_name(self) -> str:
         return self.llm.name if self.llm else "extractive-fallback"
+
+    def _diagram(self, question: str, answer: str, sources: set[str] | None, discovery: dict) -> dict | None:
+        """The answer's diagram block checked against the graph, or one from the graph when a diagram was asked for."""
+        from eai.answer import diagram as diagrams
+        from eai.answer.architecture import requested
+
+        if self._lineage is None:  # load statements: which tables fill which (parsed once per index)
+            self._lineage = diagrams.statement_lineage(self.retriever.store.passages)
+        drawn = diagrams.parse(answer)
+        if drawn is not None:
+            return diagrams.check(drawn, self.graph, sources, self._lineage)
+        if not requested(question, []):
+            return None
+        named = [c["node_id"] for c in discovery.get("matched_candidates", []) if c.get("node_id")]
+        target = named[0] if len(set(named)) == 1 else None
+        return diagrams.from_graph(self.graph, sources, self._lineage, target)
 
     async def stream(self, question: str, history: list[dict] | None = None, top_k: int | None = None,
                      mode: str | None = None, sources: set[str] | None = None,
@@ -124,12 +143,14 @@ class AnswerService:
         if enhance_evidence:
             from eai.answer.planning import answer_limit, build_assistant_messages
 
-            output_limit = answer_limit(output_limit, discovery)
+            # Explanatory answers (several sections, a diagram) need more room than the C0 baseline.
+            output_limit = max(answer_limit(output_limit, discovery), LONG_ANSWER_TOKENS)
+        prepared: str | None = None  # facts rendered in code, explained by the model
 
         def messages_for_answer():
             if enhance_evidence:
                 return build_assistant_messages(template, question, handles, history, self.llm_cfg.context_window,
-                                                output_limit, background, discovery, visible_evidence)
+                                                output_limit, background, discovery, visible_evidence, prepared)
             return build_messages(template, question, handles, history, self.llm_cfg.context_window,
                                   background, visible_evidence)
         direct_answer = None
@@ -154,6 +175,9 @@ class AnswerService:
                 direct_answer = render_grain(question, handles, self.retriever.system_of_source)
             if direct_answer is None:
                 direct_answer = render_foreign_keys(question, handles, self.retriever.system_of_source)
+            if self.llm is not None and direct_answer is not None:
+                # With a model, the rendered facts become input: the model writes the full explanation around them.
+                prepared, direct_answer = direct_answer, None
         if direct_answer is not None:
             parts.append(direct_answer)
             if visible_evidence is not None:
@@ -196,7 +220,7 @@ class AnswerService:
 
             review_prompt = (self.assistant_verifier or PROJECT_ROOT / 'prompts/verifier_assistant.yaml') if enhance_evidence else (
                 PROJECT_ROOT / 'prompts/agents/verifier.yaml')
-            review_limit = 1200 if enhance_evidence else 700
+            review_limit = 2000 if enhance_evidence else 700  # long answers carry many claims to check
             citations["support"] = await review_support(answer, citations, visible_evidence or {}, self.llm,
                                                        review_prompt, review_limit)
             incomplete = bool(coverage.get('missing_assets'))
@@ -210,10 +234,11 @@ class AnswerService:
                     issues.append('The requested inventory omitted evidenced assets: ' + ', '.join(coverage['missing_assets']) +
                                   '. Include the requested assets with distinct roles and citations; do not refuse available evidence.')
                 messages += [{"role": "assistant", "content": answer},
-                             {"role": "user", "content": "Revise the draft using only the supplied evidence. "
-                              "Correct or remove claims with unsupported citations. Cite the passage that shows each fact. "
-                              "If the evidence is insufficient, say which fact is unavailable. Review findings:\n"
-                              + "\n".join(issues)}]
+                             {"role": "user", "content": "Revise the draft. Keep its structure, headings, length, diagram "
+                              "and confident tone; change only what the review findings below point at. Correct each "
+                              "flagged claim from the supplied evidence and cite the passage that shows it, or remove "
+                              "that claim. Do not add a disclaimer at the start. If a requested detail is truly absent, "
+                              "mention it once in a short final section. Review findings:\n" + "\n".join(issues)}]
                 try:
                     revised = (await self.llm.complete(messages, self.llm_cfg.temperature, output_limit)).strip()
                 except LLMUnavailable:
@@ -229,8 +254,12 @@ class AnswerService:
                     coverage = check_coverage(answer, discovery)
                     citations["support"] = await review_support(answer, citations, visible_evidence or {}, self.llm,
                                                                review_prompt, review_limit)
+        diagram = None
+        if enhance_evidence and self.graph is not None and answer:
+            diagram = await asyncio.to_thread(self._diagram, question, answer, sources, discovery)
         yield "done", {
             "guard": guarded if guard is not None else None, "final_text": answer,
+            "diagram": diagram,
             "memory": memory.used() if memory is not None else None,
             "citations": citations,
             "model": self.model_name if direct_answer is None else 'Indexed sources',

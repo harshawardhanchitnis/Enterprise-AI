@@ -47,7 +47,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from collections import Counter
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
@@ -62,6 +61,7 @@ from eai import __version__
 from eai.answer.service import passage_summary
 from eai.auth import AuthError, AuthService, User, UserStore
 from eai.config import load_settings
+from eai.history import HistoryStore
 from eai.retrieval.hybrid import MODES
 from eai.runtime import Runtime, build_runtime
 
@@ -137,6 +137,10 @@ class ForgetRequest(BaseModel):
     confirm: str  # must be "forget me"
 
 
+class RenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     conversation_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")  # memory: carry the conversation
@@ -187,6 +191,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         app.state.rt.enhanced_search = True
         a = app.state.rt.settings.auth
         app.state.auth = AuthService(UserStore(a.users_db), a.key, a.token_hours, a.required)
+        app.state.history = HistoryStore(app.state.rt.settings.data_dir / "history.db")
         async with AsyncExitStack() as stack:
             m = app.state.rt.settings.memory
             if m.enabled:
@@ -291,12 +296,17 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.post("/api/chat")
     async def chat(req: ChatRequest, user: CurrentUser):
         check_mode(req.mode)
-        memory, ctx, conv_id = app.state.memory, None, None
+        memory, ctx = app.state.memory, None
+        chats: HistoryStore = app.state.history
+        name = me_name(user)
+        # One ID names the conversation in the history list and, when memory is on, in memory too.
+        conv_id = req.conversation_id or chats.new_id()
+        if req.conversation_id and await asyncio.to_thread(chats.taken, name, conv_id):
+            raise HTTPException(403, "This conversation belongs to another user.")
         earlier = [m.content for m in req.history if m.role == "user"]
         systems = req.systems
         if memory is not None:  # the server keeps the conversation: its last turns and a running summary
-            conv_id = req.conversation_id or memory.new_conversation()
-            ctx = await asyncio.to_thread(memory.context, me_name(user), req.query, conv_id)
+            ctx = await asyncio.to_thread(memory.context, name, req.query, conv_id)
             earlier = [m["content"] for m in ctx.history if m["role"] == "user"]
             default = ctx.profile.get("default_system")
             if not systems and default in rt().settings.systems():
@@ -310,7 +320,16 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         history = [m.model_dump() for m in req.history]
 
         async def events():
-            final, blocked = "", False
+            final, blocked, saved, streamed = "", False, False, []
+            retrieval: dict = {}
+
+            def save_answer(text: str, meta: dict) -> None:
+                nonlocal saved
+                saved = True
+                passages = [{k: v for k, v in p.items() if k != "ranks"} for p in (retrieval.get("passages") or [])[:40]]
+                chats.add(name, conv_id, "assistant", text, {**meta, "passages": passages,
+                                                               "scope": retrieval.get("scope"), "mode": retrieval.get("mode")})
+
             try:
                 from eai.answer.architecture import (
                     diagram_target,
@@ -322,20 +341,23 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                 from eai.workspaces import estate_overview
 
                 runtime = rt()
+                await asyncio.to_thread(chats.add, name, conv_id, "user", req.query)
                 unknown = unknown_named_system(runtime, req.query)
                 if unknown and (runtime.guard is None or (
                         await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed):
                     final = f"The dataset {unknown} is not a configured system. Choose one of: " + ', '.join(runtime.settings.systems()) + '.'
-                    yield {'event': 'done', 'data': json.dumps({
-                        'final_text': final, 'conversation_id': conv_id, 'model': 'scope', 'prompt': 'scope',
-                        'elapsed_ms': 0, 'citations': check_citations(final, {}),
-                        'scope': {'systems': None, 'how': 'all', 'reason': 'unknown explicitly named system'}})}
+                    payload = {'final_text': final, 'conversation_id': conv_id, 'model': 'scope', 'prompt': 'scope',
+                               'elapsed_ms': 0, 'citations': check_citations(final, {}),
+                               'scope': {'systems': None, 'how': 'all', 'reason': 'unknown explicitly named system'}}
+                    await asyncio.to_thread(save_answer, final, {"model": "scope"})
+                    yield {'event': 'done', 'data': json.dumps(payload)}
                     return
-                diagram = requested(req.query, earlier) and (runtime.guard is None or
-                          (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed)
-                if diagram:
+                # A diagram request is answered in full like any question; it is scoped to one system when one is
+                # known, and the reply links that system's estate lineage (and the named asset, if any).
+                answer_sources, answer_scope, architecture = sources, how, None
+                if requested(req.query, earlier) and (runtime.guard is None or
+                                                      (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed):
                     system = resolve_system(runtime, req.query, earlier, systems)
-                    architecture = None
                     if system:
                         overview = await asyncio.to_thread(estate_overview, runtime.graph,
                                                           runtime.settings.sources_for([system]), limit=1)
@@ -344,43 +366,65 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                             target = diagram_target(runtime, req.query, system, earlier)
                             if target:
                                 architecture['target'] = target
-                            final = f"Architecture for {system}. Select an asset to see the evidence and follow its lineage."
-                        else:
-                            final = f"{system} has no indexed architecture assets to draw yet."
-                    else:
-                        final = "Choose one system in Search in, or name it in the question, to draw its architecture."
-                    if architecture and re.search(r'\b(explain|describe|why|how)\b', req.query, re.I):
-                        diagram_sources = runtime.settings.sources_for([system])
-                        async for name, payload in runtime.answers.stream(
-                                req.query, history, req.top_k, req.mode, diagram_sources,
-                                {'systems': [system], 'how': 'chosen' if systems else 'guessed'},
-                                memory=ctx, verify_support=True, enhance_evidence=True):
-                            if name == 'done':
-                                final, blocked = payload.get('final_text') or '', bool(payload.get('blocked'))
-                                payload.update(architecture=architecture, conversation_id=conv_id)
-                            yield {'event': name, 'data': json.dumps(payload)}
-                        payload = None
-                    else:
-                        payload = {"final_text": final, "architecture": architecture, "conversation_id": conv_id,
-                               "model": "graph", "prompt": "architecture", "elapsed_ms": 0,
-                               "citations": check_citations(final, {}),
-                               "scope": {"systems": [system] if system else None, "how": "chosen" if systems else "guessed"}}
-                    if payload is not None:
-                        yield {"event": "done", "data": json.dumps(payload)}
-                else:
-                    async for name, payload in runtime.answers.stream(req.query, history, req.top_k, req.mode, sources,
-                                                                       how, memory=ctx, verify_support=True,
-                                                                       enhance_evidence=True):
-                        if name == "done":
-                            final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
-                            payload["conversation_id"] = conv_id
-                        yield {"event": name, "data": json.dumps(payload)}
+                        answer_sources = runtime.settings.sources_for([system])
+                        answer_scope = {'systems': [system], 'how': 'chosen' if systems else 'guessed',
+                                        'reason': 'the diagram is drawn for one system'}
+                async for event, payload in runtime.answers.stream(req.query, history, req.top_k, req.mode, answer_sources,
+                                                                   answer_scope, memory=ctx, verify_support=True,
+                                                                   enhance_evidence=True):
+                    if event == "retrieval":
+                        retrieval = payload
+                    elif event == "token":
+                        streamed.append(payload.get("text", ""))
+                    elif event == "done":
+                        final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
+                        payload.update(conversation_id=conv_id, architecture=architecture)
+                        meta = {k: payload.get(k) for k in ("model", "elapsed_ms", "citations", "diagram", "architecture",
+                                                            "guard", "memory", "blocked", "prompt")}
+                        await asyncio.to_thread(save_answer, final, meta)
+                    yield {"event": event, "data": json.dumps(payload)}
                 if memory is not None and final and not blocked:
-                    await asyncio.to_thread(memory.remember_turn, me_name(user), conv_id, req.query, final)
+                    await asyncio.to_thread(memory.remember_turn, name, conv_id, req.query, final)
             except Exception as exc:  # surface model or index errors to the UI instead of a dead stream
-                yield {"event": "error", "data": json.dumps({"message": f"{type(exc).__name__}: {exc}"})}
+                message = f"{type(exc).__name__}: {exc}"
+                if not saved:
+                    await asyncio.to_thread(save_answer, "".join(streamed), {"error": message})
+                yield {"event": "error", "data": json.dumps({"message": message})}
+            finally:
+                if not saved:  # stopped by the person (the stream was closed): keep what they saw
+                    try:
+                        save_answer("".join(streamed), {"stopped": True})
+                    except Exception:  # noqa: BLE001 - history is best effort when a stream is cancelled
+                        pass
 
         return EventSourceResponse(events())
+
+    # ------------------------------------------------------------------ chat history (the conversation list)
+    @app.get("/api/history")
+    def history_list(user: CurrentUser, q: str | None = Query(None, max_length=200)):
+        return {"conversations": app.state.history.list(me_name(user), (q or "").strip() or None)}
+
+    @app.get("/api/history/{conv_id}")
+    def history_get(conv_id: str, user: CurrentUser):
+        conv = app.state.history.get(me_name(user), conv_id)
+        if conv is None:
+            raise HTTPException(404, "No such conversation.")
+        return conv
+
+    @app.patch("/api/history/{conv_id}")
+    def history_rename(conv_id: str, body: RenameRequest, user: CurrentUser):
+        if not app.state.history.rename(me_name(user), conv_id, body.title):
+            raise HTTPException(404, "No such conversation.")
+        return {"id": conv_id, "title": body.title.strip()}
+
+    @app.delete("/api/history/{conv_id}")
+    def history_delete(conv_id: str, user: CurrentUser):
+        name = me_name(user)
+        if not app.state.history.delete(name, conv_id):
+            raise HTTPException(404, "No such conversation.")
+        if app.state.memory is not None:  # the model's memory of it goes too
+            app.state.memory.delete_conversation(name, conv_id)
+        return {"deleted": conv_id}
 
     # ------------------------------------------------------------------ memory (Phase 3)
     def mem():
@@ -463,6 +507,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         name = me_name(user)
         removed = await asyncio.to_thread(mem().forget, name)
         removed["agent_runs"] = await app.state.agents.forget_runs(name)
+        removed["chat_history"] = await asyncio.to_thread(app.state.history.forget, name)
         return {"forgotten": name, "removed": removed,
                 "kept": "the audit log and approval decisions, as security records (see the memory policy)"}
 

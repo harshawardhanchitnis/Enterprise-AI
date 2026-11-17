@@ -20,7 +20,13 @@ constraints:
   - An imported snapshot or a declared possible edge is not proof of live database refresh or a successful deployment.
   - A reasoned asset selection may be labelled as an interpretation; its claimed columns and relationships still need evidence.
   - Do not demand citations for method descriptions, formatting or statements that explain missing information.
+  - Standard product or language steps worded as general guidance (for example Power BI Desktop menus, SQL syntax, how to open a file type) need no citation; flag them only if they make a claim about this estate.
+  - A choice of "main" or "key" items explained by the structure in the evidence (what feeds reports, what references a table) is an acceptable interpretation; check only the facts stated about each item.
+  - DATA CATALOG and TABLE PROFILE excerpts are generated from the indexed sources; treat their lines as evidence.
   - Do not invent requirements or claim that information absent from an excerpt is absent from the entire project.
 format: |
   Only JSON: {"supported": true, "problems": []}.
-  Set supported to false if any factual claim lacks support; list concise, specific problems and handles.
+  Set supported to false if any factual claim lacks support. "problems" is a list of short strings, one per
+  unsupported claim, each naming the handle, for example "[S5] does not name the Cedarline Service report".
+  Never list claims that are supported. List at most six problems, the most important first, each under 30 words.
+  A diagram line needs no handle; check it against the evidence too.

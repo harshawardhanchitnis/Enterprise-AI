@@ -36,7 +36,8 @@ def check_coverage(answer: str, discovery: dict) -> dict:
 
 def build_assistant_messages(template: PromptTemplate, question: str, handles: dict[str, Passage],
                              history: list[dict] | None, context_window: int, output_tokens: int,
-                             background: str, discovery: dict, visible: dict[str, str]) -> list[dict]:
+                             background: str, discovery: dict, visible: dict[str, str],
+                             prepared: str | None = None) -> list[dict]:
     system = template.system()
     recent = [{'role': m['role'], 'content': m['content'][:HISTORY_CHARS]}
               for m in (history or [])[-HISTORY_TURNS:] if m.get('role') in {'user', 'assistant'} and m.get('content')]
@@ -48,6 +49,9 @@ def build_assistant_messages(template: PromptTemplate, question: str, handles: d
                                    for asset in plan['selected_assets']]
     instructions = ('Discovery plan (selection metadata, not evidence):\n' + json.dumps(plan, ensure_ascii=False) +
                     '\nUse the selected asset names as a coverage checklist. Explain only roles shown in the cited excerpts.')
+    if prepared:
+        instructions += ('\n\nPrepared facts (rendered in code from the excerpts above; keep their facts and citations, '
+                         'then explain each item fully):\n' + prepared)
     overhead = len(system) + len(question) + len(background) + len(instructions) + sum(len(m['content']) for m in recent)
     headers = {h: f'[{h}] id: {p.id} | layer: {p.layer} | kind: {p.kind} | symbol: {p.symbol}' for h, p in handles.items()}
     budget = max(0, int((context_window - output_tokens - 500) * 3) - overhead - sum(map(len, headers.values())))

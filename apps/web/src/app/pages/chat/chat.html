@@ -1,0 +1,161 @@
+<div class="page" [class.with-drawer]="drawerPassage()">
+  <section class="thread">
+    <header class="chat-head">
+      <h1 [attr.title]="chat.title()">{{ chat.title() || 'New chat' }}</h1>
+      @if (session.status(); as s) {
+        <span class="pill" title="Indexed passages and systems">{{ s.index.passages.toLocaleString() }} passages · {{ session.systems().length }} systems</span>
+      }
+    </header>
+
+    <div class="scroller" #scroller (scroll)="onScroll()">
+      <div class="column">
+        @if (chat.loading()) {
+          <p class="hint loading"><span class="spin"></span> Opening the conversation…</p>
+        } @else if (!chat.messages().length) {
+          <div class="welcome">
+            <div class="mark"><eai-mark [size]="44" /></div>
+            <h2>How can I help with your data estate?</h2>
+            <p>Ask about tables, pipelines, code and Power BI reports. Every answer explains the why, cites its sources and
+              draws the data flow when there is one.</p>
+            <div class="suggestions">
+              @for (s of suggestions(); track s.question) {
+                <button type="button" (click)="send(s.question)">
+                  <b>{{ s.title }}</b><span>{{ s.question }}</span><small>{{ s.system }}</small>
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        @for (m of chat.messages(); track $index; let i = $index) {
+          @if (m.role === 'user') {
+            <div class="msg user"><div class="bubble">{{ m.content }}</div></div>
+          } @else {
+            <article class="msg assistant" [class.selected]="chat.selected() === i">
+              <div class="avatar" aria-hidden="true"><eai-mark [size]="22" /></div>
+              <div class="body">
+                @let parts = splitOf(m);
+                @if (parts.before) { <eai-answer [text]="parts.before" (cite)="cite(i, $event)" /> }
+                @if (m.streaming && !m.content) {
+                  <p class="working"><span class="dots"><i></i><i></i><i></i></span>
+                    {{ m.passages ? 'Reading ' + m.passages.length + ' sources and writing the answer…' : 'Searching the estate…' }}</p>
+                }
+                @if (parts.pending) { <p class="working"><span class="spin"></span> Drawing the diagram…</p> }
+                @if (diagramOf(m, parts); as d) { <eai-flow-diagram [diagram]="d" /> }
+                @if (parts.after) { <eai-answer [text]="parts.after" (cite)="cite(i, $event)" /> }
+                @if (m.streaming && m.content && !parts.pending) { <span class="cursor" aria-hidden="true"></span> }
+
+                @if (!m.streaming && m.coverage?.status === 'partial') {
+                  <p class="note answer-incomplete" role="status">Partial answer.
+                    @if (m.coverage!.covered != null && (m.coverage!.requested ?? m.coverage!.selected) != null) {
+                      It covers {{ m.coverage!.covered }} of {{ m.coverage!.requested ?? m.coverage!.selected }} requested assets.
+                    }
+                    @if (m.coverage!.missing_assets?.length) { Not covered: {{ m.coverage!.missing_assets!.join(', ') }}. }
+                  </p>
+                }
+                @if (m.stopped) { <p class="note">Stopped.</p> }
+                @if (m.error) { <p class="note error">{{ m.error }}</p> }
+
+                @if (!m.streaming && (m.content || m.passages?.length)) {
+                  <div class="meta">
+                    <button type="button" class="act" (click)="copy(i, m)" title="Copy the answer">
+                      <eai-icon [name]="copied() === i ? 'check' : 'book'" [size]="13" />{{ copied() === i ? 'Copied' : 'Copy' }}</button>
+                    @if (m.passages?.length) {
+                      <button type="button" class="act" (click)="toggleSources(i)" [attr.aria-expanded]="sourcesOpen().has(i)">
+                        <eai-icon name="layers" [size]="13" />{{ m.passages!.length }} sources
+                        @if (m.citations?.cited?.length) { · {{ m.citations!.cited.length }} cited }</button>
+                    }
+                    @if (m.architecture; as a) {
+                      <a class="act" routerLink="/lineage" [queryParams]="lineageLink(m)">
+                        <eai-icon name="lineage" [size]="13" />Open {{ a.system }} lineage</a>
+                    }
+                    <span class="grow"></span>
+                    @if (reviewText(m); as r) { <span class="review" [class]="'review ' + r.cls">{{ r.text }}</span> }
+                    @if (m.model) { <span class="model">{{ m.model }}@if (seconds(m)) { · {{ seconds(m) }} }</span> }
+                  </div>
+                  @if (m.citations?.support?.problems?.length) {
+                    <details class="problems"><summary>What the source check flagged</summary>
+                      <ul>@for (p of m.citations!.support!.problems; track $index) { <li>{{ p }}</li> }</ul>
+                    </details>
+                  }
+                }
+
+                @if (sourcesOpen().has(i) && m.passages?.length) {
+                  <div class="sources">
+                    @for (p of m.passages!; track p.id) {
+                      <button type="button" class="source" [class.cited]="isCited(m, p.handle)" (click)="cite(i, p.handle)">
+                        <span class="handle">{{ p.handle }}</span>
+                        <span class="layer" [class]="'layer ' + p.layer">{{ p.layer }}</span>
+                        <span class="sym" [attr.title]="p.symbol">{{ p.symbol }}</span>
+                        <span class="loc">{{ location(p) }}</span>
+                      </button>
+                    }
+                    @if (m.citations?.cited?.length) { <eai-answer-trace [citations]="m.citations!.cited" /> }
+                  </div>
+                }
+              </div>
+            </article>
+          }
+        }
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" (ngSubmit)="send()">
+        <textarea #box name="question" rows="1" [ngModel]="input()" (ngModelChange)="input.set($event); resize()"
+                  (keydown)="key($event)" aria-label="Your question"
+                  placeholder="Ask about your tables, pipelines, code or reports…"></textarea>
+        <div class="composer-row">
+          @if (session.systems().length > 1) {
+            <label class="opt" title="Which systems to search">
+              <eai-icon name="layers" [size]="13" />
+              <select name="system" aria-label="Search in" [ngModel]="chat.system()" (ngModelChange)="chat.system.set($event)">
+                <option value="">All systems</option>
+                <option value="auto">Auto (guess from the question)</option>
+                @for (s of session.systems(); track s) { <option [value]="s">{{ s }}</option> }
+              </select>
+            </label>
+          }
+          <label class="opt" title="How evidence is retrieved">
+            <eai-icon name="search" [size]="13" />
+            <select name="mode" aria-label="Retrieval" [ngModel]="chat.mode() ?? defaultMode()" (ngModelChange)="chat.mode.set($event)">
+              @for (mode of modes; track mode) { <option [value]="mode">{{ mode }}</option> }
+            </select>
+          </label>
+          <span class="grow"></span>
+          @if (chat.busy()) {
+            <button type="button" class="send stop" (click)="chat.stop()" aria-label="Stop" title="Stop"><eai-icon name="stop" [size]="16" /></button>
+          } @else {
+            <button type="submit" class="send" [disabled]="!input().trim()" aria-label="Ask" title="Ask (Enter)"><eai-icon name="send" [size]="16" /></button>
+          }
+        </div>
+      </form>
+      <p class="fineprint">Answers come only from the indexed sources and cite them. Diagram links drawn dashed were not found in the graph.</p>
+    </div>
+  </section>
+
+  @if (drawerPassage(); as d) {
+    <aside class="drawer" aria-label="Source">
+      <div class="drawer-head">
+        <span class="handle">{{ d.passage.handle }}</span>
+        <span class="layer" [class]="'layer ' + d.passage.layer">{{ d.passage.layer }}</span>
+        <span class="kind">{{ d.passage.kind.replace('_', ' ') }}</span>
+        <span class="grow"></span>
+        <button type="button" class="close" (click)="drawer.set(null)" aria-label="Close the source"><eai-icon name="x" [size]="15" /></button>
+      </div>
+      <h3>{{ d.passage.symbol }}</h3>
+      <p class="loc">{{ location(d.passage) }}</p>
+      @if (d.cited) { <p class="cited-note"><eai-icon name="check" [size]="13" /> Cited in this answer</p> }
+      <pre>{{ d.passage.excerpt }}</pre>
+      @if (d.message.passages!.length > 1) {
+        <p class="others">Other sources of this answer</p>
+        <div class="other-list">
+          @for (p of d.message.passages!; track p.id) {
+            <button type="button" [class.on]="p.handle === d.passage.handle" [class.cited]="isCited(d.message, p.handle)"
+                    (click)="drawer.set({ index: drawer()!.index, handle: p.handle })" [attr.title]="p.symbol">{{ p.handle }}</button>
+          }
+        </div>
+      }
+    </aside>
+  }
+</div>

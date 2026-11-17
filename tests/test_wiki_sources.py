@@ -52,4 +52,5 @@ def test_pinned_wiki_links_exact_sql_to_oltp_and_catalog_shorthand_to_dw(tmp_pat
     sale = graph[section]["data:table:wideworldimportersdw.fact.sale"]["mentions"]
     assert sale["confidence"] == "possible" and sale["props"]["line"] == 58
     allowed = {"wwi-oltp", "wwi-dw", "wwi-etl", "wwi-bi"}
-    assert all(graph.nodes[v]["source"] in allowed for _, v, e in graph.edges(data=True) if e["type"] == "mentions")
+    assert all(graph.nodes[v]["source"] in allowed for u, v, e in graph.edges(data=True)
+               if e["type"] == "mentions" and graph.nodes[u]["source"] == "wwi-wiki")

@@ -57,14 +57,17 @@ const open = (page, name) => page.getByRole("navigation").getByRole("link", { na
     await map.locator(".side .list").getByText(/source_crm\/sales_details\.csv/).first().waitFor();
     checks.push("Actual sales PBIX model, DAX and upstream CSV dependency displayed");
 
-    await open(page, "Ask");
+    // The chat is the home page: a new conversation, then its sources panel holds "Trace a cited source".
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
     await page.getByLabel("Search in", { exact: true }).selectOption("shopizer");
     await page.getByLabel("Retrieval", { exact: true }).selectOption("hybrid");
-    await page.getByPlaceholder("Ask about the codebase, the databases or the reports…")
+    await page.getByPlaceholder("Ask about your tables, pipelines, code or reports…")
       .fill("Explain OrderApi.list and the customer order endpoint");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await page.locator(".msg.assistant .meta").last().waitFor();
     assert.equal(await page.locator(".msg.assistant .note.error").count(), 0);
+    await page.waitForURL(/\/c\/[0-9a-f]{16}$/);  // the conversation was saved under its own address
+    await page.locator(".msg.assistant .meta button", { hasText: "sources" }).last().click();
     await page.getByText("Trace a cited source", { exact: true }).last().click();
     await page.locator("eai-answer-trace eai-lineage-view svg").first().waitFor();
     assert.equal(await page.locator(".note.error").count(), 0);

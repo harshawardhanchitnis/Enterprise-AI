@@ -53,7 +53,7 @@ def test_production_ask_repairs_coverage_without_changing_baseline_prompt(indexe
             self.corrections = 0
 
         async def stream(self, messages, temperature, max_tokens):
-            assert 'requested number' in messages[0]['content']
+            assert 'number of items asked for' in messages[0]['content']
             assert 'raw.table_09' in messages[-1]['content'] and max_tokens >= 2000
             yield '1. `raw.table_00` stores cartons [S1].'
 
@@ -75,7 +75,7 @@ def test_production_ask_repairs_coverage_without_changing_baseline_prompt(indexe
         response = client.post('/api/chat', json={'query': 'List 10 main tables', 'systems': ['shop'], 'mode': 'bm25'})
     events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
     done = events[-1]
-    assert done['prompt'] == 'answer_assistant@v1' and done['coverage']['status'] == 'complete'
+    assert done['prompt'] == 'answer_assistant@v2' and done['coverage']['status'] == 'complete'
     assert done['coverage']['covered'] == 10 and done['citations']['valid'] and writer.corrections == 1
 
 

@@ -106,6 +106,14 @@ def run_ingest(settings: Settings, embedder: Embedder | None = None, vector_loca
     nodes, edges = build_graph(raw.nodes, raw.edges, raw.facts, source_systems(settings))
     GraphStore(settings.graph_db_url).replace_all(nodes, edges)
 
+    # Table profiles and a data catalog per system, from the graph just built and the sample databases.
+    from eai.catalog import build_catalog
+
+    try:
+        raw.passages.extend(build_catalog(settings, nodes, edges, raw.passages))
+    except Exception as exc:  # noqa: BLE001 - the index stays usable without the generated catalog
+        report.errors.append(("catalog", f"table profiles not generated: {exc}"))
+
     store = PassageStore(raw.passages)
     store.save(settings.index_dir)
 
