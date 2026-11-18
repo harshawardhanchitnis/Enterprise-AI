@@ -16,6 +16,10 @@ sources:
               "*.operations.json", "*.powerbi.json", "powerbi/**/*.tmdl", "powerbi/**/definition.pbir"]
     sql_dialect: tsql
     database: CommerceOps
+  - name: commerceops-guide
+    system: commerceops
+    path: demo-estate/guides
+    include: ["commerceops.md"]
   # system: the application a source belongs to. A question can be scoped to one system.
   - name: petclinic                   # Spring PetClinic (Apache 2.0), cloned by scripts/fetch_demo_estate.py
     system: petclinic
@@ -46,6 +50,10 @@ sources:
     system: petclinic
     path: data/repos/spring-petclinic-rest
     include: ["src/main/resources/openapi.yml"]
+  - name: petclinic-guide
+    system: petclinic
+    path: demo-estate/guides
+    include: ["petclinic.md"]
 
   # Microsoft's WideWorldImporters sample (MIT licence), sparse-cloned by scripts/fetch_demo_estate.py.
   # An OLTP database, its data warehouse, the SSIS package that loads one into the other, and two reports.
@@ -75,6 +83,10 @@ sources:
     system: wideworldimporters
     path: demo-estate/wwi-operations
     include: ["*.operations.json", "*.md"]
+  - name: wideworldimporters-guide
+    system: wideworldimporters
+    path: demo-estate/guides
+    include: ["wideworldimporters.md"]
 
   # Shopizer (Apache 2.0), an e-commerce application: the orders feature only, pinned to commit 6a4a0a65
   # (upstream branch 3.2.7) by scripts/fetch_demo_estate.py. Reference material: no sample database.
@@ -83,6 +95,10 @@ sources:
     path: data/repos/shopizer
     include: ["**/src/main/java/**/*.java"]
     exclude: ["**/package-info.java"]
+  - name: shopizer-guide
+    system: shopizer
+    path: demo-estate/guides
+    include: ["shopizer.md"]
 
   # Data Warehouse and Analytics Project (MIT), pinned to commit 24772712: a bronze/silver/gold warehouse in
   # T-SQL, the SSIS packages that load it, and a Power BI report on the gold views. The scripts name the
@@ -107,6 +123,10 @@ sources:
     system: saleswarehouse
     path: data/repos/sql_data_warehouse_project
     include: ["README.md", "docs/data.catalog.md"]
+  - name: saleswarehouse-guide
+    system: saleswarehouse
+    path: demo-estate/guides
+    include: ["saleswarehouse.md"]
 
   - name: dbt-codegen
     system: codegendbt
@@ -114,10 +134,18 @@ sources:
     include: ["dbt_project.yml", "models/**/*.sql", "models/**/*.yml", "models/**/*.yaml",
               "seeds/**/*.csv", "tests/**/*.sql"]
     sql_dialect: postgres
+  - name: codegendbt-guide
+    system: codegendbt
+    path: demo-estate/guides
+    include: ["codegendbt.md"]
   - name: wwi-wiki
     system: wwiwiki
     path: data/repos/wwi-docs
     include: ["docs/samples/wide-world-importers*.md"]
+  - name: wwiwiki-guide
+    system: wwiwiki
+    path: demo-estate/guides
+    include: ["wwiwiki.md"]
 
   # Cedarline Fiber: a synthetic fiber ISP (source tables -> warehouse -> reporting views -> Power BI), supplied
   # separately in "Sample Data/" (not in Git). Without that folder these three sources are skipped at ingest.
