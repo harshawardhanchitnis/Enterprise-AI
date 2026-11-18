@@ -1,0 +1,6 @@
+id,product_id,service_tier_id,name,download_mbps
+1,1,1,Fiber 100,100
+2,1,2,Fiber 300,300
+3,1,3,Fiber 1000,1000
+4,1,4,Business 500,500
+5,1,4,Business 2000,2000

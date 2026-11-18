@@ -1,0 +1,5 @@
+priority_id,priority_name,target_minutes
+1,Low,240
+2,Normal,180
+3,High,90
+4,Critical,45

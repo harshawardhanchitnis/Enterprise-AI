@@ -1,0 +1,6 @@
+plan_id,plan_name,service_tier,download_mbps
+1,Fiber 100,Essential,100
+2,Fiber 300,Standard,300
+3,Fiber 1000,Premium,1000
+4,Business 500,Business,500
+5,Business 2000,Business,2000

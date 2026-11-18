@@ -1,0 +1,5 @@
+id,product_family_id,sku,name
+1,1,FIBER,Fiber Internet
+2,2,ROUTER,Managed Router
+3,3,INSTALL,Installation
+4,2,MESH,Mesh Wi-Fi

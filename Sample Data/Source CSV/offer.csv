@@ -1,0 +1,5 @@
+id,name,starts_on,ends_on,discount_cents
+1,Fictional Quarter 1 Offer,2025-01-01,2025-03-30,500
+2,Fictional Quarter 2 Offer,2025-04-01,2025-06-28,600
+3,Fictional Quarter 3 Offer,2025-06-30,2025-09-26,700
+4,Fictional Quarter 4 Offer,2025-09-28,2025-12-25,800

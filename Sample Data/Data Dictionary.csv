@@ -1,0 +1,551 @@
+layer,area,SQL Server name,SQLite name,row grain,column,SQL type,foreign key
+Source,Organization and geography,src.country,src_country,One named reference value.,id,BIGINT,
+Source,Organization and geography,src.country,src_country,One named reference value.,code,NVARCHAR(250),
+Source,Organization and geography,src.country,src_country,One named reference value.,name,NVARCHAR(250),
+Source,Organization and geography,src.region,src_region,One reporting region.,id,BIGINT,
+Source,Organization and geography,src.region,src_region,One reporting region.,country_id,BIGINT,src.country.id
+Source,Organization and geography,src.region,src_region,One reporting region.,name,NVARCHAR(250),
+Source,Organization and geography,src.market,src_market,One commercial market.,id,BIGINT,
+Source,Organization and geography,src.market,src_market,One commercial market.,region_id,BIGINT,src.region.id
+Source,Organization and geography,src.market,src_market,One commercial market.,name,NVARCHAR(250),
+Source,Organization and geography,src.postal_zone,src_postal_zone,One fictional postal grouping.,id,BIGINT,
+Source,Organization and geography,src.postal_zone,src_postal_zone,One fictional postal grouping.,market_id,BIGINT,src.market.id
+Source,Organization and geography,src.postal_zone,src_postal_zone,One fictional postal grouping.,label,NVARCHAR(250),
+Source,Organization and geography,src.site,src_site,One network or operations site.,id,BIGINT,
+Source,Organization and geography,src.site,src_site,One network or operations site.,market_id,BIGINT,src.market.id
+Source,Organization and geography,src.site,src_site,One network or operations site.,name,NVARCHAR(250),
+Source,Organization and geography,src.site,src_site,One network or operations site.,commissioned_date,DATE,
+Source,Organization and geography,src.department,src_department,One named reference value.,id,BIGINT,
+Source,Organization and geography,src.department,src_department,One named reference value.,code,NVARCHAR(250),
+Source,Organization and geography,src.department,src_department,One named reference value.,name,NVARCHAR(250),
+Source,Organization and geography,src.team,src_team,One regional department team.,id,BIGINT,
+Source,Organization and geography,src.team,src_team,One regional department team.,department_id,BIGINT,src.department.id
+Source,Organization and geography,src.team,src_team,One regional department team.,region_id,BIGINT,src.region.id
+Source,Organization and geography,src.team,src_team,One regional department team.,name,NVARCHAR(250),
+Source,Organization and geography,src.employee,src_employee,One synthetic employee.,id,BIGINT,
+Source,Organization and geography,src.employee,src_employee,One synthetic employee.,department_id,BIGINT,src.department.id
+Source,Organization and geography,src.employee,src_employee,One synthetic employee.,region_id,BIGINT,src.region.id
+Source,Organization and geography,src.employee,src_employee,One synthetic employee.,display_name,NVARCHAR(250),
+Source,Organization and geography,src.employee,src_employee,One synthetic employee.,start_date,DATE,
+Source,Organization and geography,src.employee_team,src_employee_team,One employee team assignment.,id,BIGINT,
+Source,Organization and geography,src.employee_team,src_employee_team,One employee team assignment.,employee_id,BIGINT,src.employee.id
+Source,Organization and geography,src.employee_team,src_employee_team,One employee team assignment.,team_id,BIGINT,src.team.id
+Source,Organization and geography,src.employee_team,src_employee_team,One employee team assignment.,assigned_date,DATE,
+Source,Organization and geography,src.team_schedule,src_team_schedule,One weekday support window per team.,id,BIGINT,
+Source,Organization and geography,src.team_schedule,src_team_schedule,One weekday support window per team.,team_id,BIGINT,src.team.id
+Source,Organization and geography,src.team_schedule,src_team_schedule,One weekday support window per team.,weekday,BIGINT,
+Source,Organization and geography,src.team_schedule,src_team_schedule,One weekday support window per team.,shift_start,NVARCHAR(250),
+Source,Organization and geography,src.team_schedule,src_team_schedule,One weekday support window per team.,shift_end,NVARCHAR(250),
+Source,Customers and consent,src.customer_type,src_customer_type,One named reference value.,id,BIGINT,
+Source,Customers and consent,src.customer_type,src_customer_type,One named reference value.,code,NVARCHAR(250),
+Source,Customers and consent,src.customer_type,src_customer_type,One named reference value.,name,NVARCHAR(250),
+Source,Customers and consent,src.customer,src_customer,One subscriber account.,id,BIGINT,
+Source,Customers and consent,src.customer,src_customer,One subscriber account.,customer_type_id,BIGINT,src.customer_type.id
+Source,Customers and consent,src.customer,src_customer,One subscriber account.,market_id,BIGINT,src.market.id
+Source,Customers and consent,src.customer,src_customer,One subscriber account.,display_name,NVARCHAR(250),
+Source,Customers and consent,src.customer,src_customer,One subscriber account.,joined_date,DATE,
+Source,Customers and consent,src.contact_method,src_contact_method,One named reference value.,id,BIGINT,
+Source,Customers and consent,src.contact_method,src_contact_method,One named reference value.,code,NVARCHAR(250),
+Source,Customers and consent,src.contact_method,src_contact_method,One named reference value.,name,NVARCHAR(250),
+Source,Customers and consent,src.customer_contact,src_customer_contact,One fictional contact address.,id,BIGINT,
+Source,Customers and consent,src.customer_contact,src_customer_contact,One fictional contact address.,customer_id,BIGINT,src.customer.id
+Source,Customers and consent,src.customer_contact,src_customer_contact,One fictional contact address.,contact_method_id,BIGINT,src.contact_method.id
+Source,Customers and consent,src.customer_contact,src_customer_contact,One fictional contact address.,contact_value,NVARCHAR(250),
+Source,Customers and consent,src.customer_address,src_customer_address,One fictional service address.,id,BIGINT,
+Source,Customers and consent,src.customer_address,src_customer_address,One fictional service address.,customer_id,BIGINT,src.customer.id
+Source,Customers and consent,src.customer_address,src_customer_address,One fictional service address.,postal_zone_id,BIGINT,src.postal_zone.id
+Source,Customers and consent,src.customer_address,src_customer_address,One fictional service address.,label,NVARCHAR(250),
+Source,Customers and consent,src.consent_type,src_consent_type,One named reference value.,id,BIGINT,
+Source,Customers and consent,src.consent_type,src_consent_type,One named reference value.,code,NVARCHAR(250),
+Source,Customers and consent,src.consent_type,src_consent_type,One named reference value.,name,NVARCHAR(250),
+Source,Customers and consent,src.customer_consent,src_customer_consent,One consent choice per account and use.,id,BIGINT,
+Source,Customers and consent,src.customer_consent,src_customer_consent,One consent choice per account and use.,customer_id,BIGINT,src.customer.id
+Source,Customers and consent,src.customer_consent,src_customer_consent,One consent choice per account and use.,consent_type_id,BIGINT,src.consent_type.id
+Source,Customers and consent,src.customer_consent,src_customer_consent,One consent choice per account and use.,granted,BIGINT,
+Source,Customers and consent,src.customer_consent,src_customer_consent,One consent choice per account and use.,updated_date,DATE,
+Source,Customers and consent,src.customer_segment,src_customer_segment,One named reference value.,id,BIGINT,
+Source,Customers and consent,src.customer_segment,src_customer_segment,One named reference value.,code,NVARCHAR(250),
+Source,Customers and consent,src.customer_segment,src_customer_segment,One named reference value.,name,NVARCHAR(250),
+Source,Customers and consent,src.customer_segment_membership,src_customer_segment_membership,One sample segment assignment per account.,id,BIGINT,
+Source,Customers and consent,src.customer_segment_membership,src_customer_segment_membership,One sample segment assignment per account.,customer_id,BIGINT,src.customer.id
+Source,Customers and consent,src.customer_segment_membership,src_customer_segment_membership,One sample segment assignment per account.,customer_segment_id,BIGINT,src.customer_segment.id
+Source,Customers and consent,src.customer_segment_membership,src_customer_segment_membership,One sample segment assignment per account.,effective_date,DATE,
+Source,Customers and consent,src.account_note,src_account_note,One sample account activity note.,id,BIGINT,
+Source,Customers and consent,src.account_note,src_account_note,One sample account activity note.,customer_id,BIGINT,src.customer.id
+Source,Customers and consent,src.account_note,src_account_note,One sample account activity note.,employee_id,BIGINT,src.employee.id
+Source,Customers and consent,src.account_note,src_account_note,One sample account activity note.,note_date,DATE,
+Source,Customers and consent,src.account_note,src_account_note,One sample account activity note.,note,NVARCHAR(250),
+Source,Plans and pricing,src.product_family,src_product_family,One named reference value.,id,BIGINT,
+Source,Plans and pricing,src.product_family,src_product_family,One named reference value.,code,NVARCHAR(250),
+Source,Plans and pricing,src.product_family,src_product_family,One named reference value.,name,NVARCHAR(250),
+Source,Plans and pricing,src.product,src_product,One orderable product.,id,BIGINT,
+Source,Plans and pricing,src.product,src_product,One orderable product.,product_family_id,BIGINT,src.product_family.id
+Source,Plans and pricing,src.product,src_product,One orderable product.,sku,NVARCHAR(250),
+Source,Plans and pricing,src.product,src_product,One orderable product.,name,NVARCHAR(250),
+Source,Plans and pricing,src.service_tier,src_service_tier,One named reference value.,id,BIGINT,
+Source,Plans and pricing,src.service_tier,src_service_tier,One named reference value.,code,NVARCHAR(250),
+Source,Plans and pricing,src.service_tier,src_service_tier,One named reference value.,name,NVARCHAR(250),
+Source,Plans and pricing,src.plan,src_plan,One fiber plan.,id,BIGINT,
+Source,Plans and pricing,src.plan,src_plan,One fiber plan.,product_id,BIGINT,src.product.id
+Source,Plans and pricing,src.plan,src_plan,One fiber plan.,service_tier_id,BIGINT,src.service_tier.id
+Source,Plans and pricing,src.plan,src_plan,One fiber plan.,name,NVARCHAR(250),
+Source,Plans and pricing,src.plan,src_plan,One fiber plan.,download_mbps,BIGINT,
+Source,Plans and pricing,src.plan_price,src_plan_price,One plan rate effective at the start of the sample.,id,BIGINT,
+Source,Plans and pricing,src.plan_price,src_plan_price,One plan rate effective at the start of the sample.,plan_id,BIGINT,src.plan.id
+Source,Plans and pricing,src.plan_price,src_plan_price,One plan rate effective at the start of the sample.,effective_date,DATE,
+Source,Plans and pricing,src.plan_price,src_plan_price,One plan rate effective at the start of the sample.,monthly_cents,BIGINT,
+Source,Plans and pricing,src.device_model,src_device_model,One supported equipment model.,id,BIGINT,
+Source,Plans and pricing,src.device_model,src_device_model,One supported equipment model.,product_id,BIGINT,src.product.id
+Source,Plans and pricing,src.device_model,src_device_model,One supported equipment model.,name,NVARCHAR(250),
+Source,Plans and pricing,src.plan_device,src_plan_device,One included equipment option per plan.,id,BIGINT,
+Source,Plans and pricing,src.plan_device,src_plan_device,One included equipment option per plan.,plan_id,BIGINT,src.plan.id
+Source,Plans and pricing,src.plan_device,src_plan_device,One included equipment option per plan.,device_model_id,BIGINT,src.device_model.id
+Source,Plans and pricing,src.plan_device,src_plan_device,One included equipment option per plan.,quantity,BIGINT,
+Source,Plans and pricing,src.offer,src_offer,One sample promotional offer.,id,BIGINT,
+Source,Plans and pricing,src.offer,src_offer,One sample promotional offer.,name,NVARCHAR(250),
+Source,Plans and pricing,src.offer,src_offer,One sample promotional offer.,starts_on,DATE,
+Source,Plans and pricing,src.offer,src_offer,One sample promotional offer.,ends_on,DATE,
+Source,Plans and pricing,src.offer,src_offer,One sample promotional offer.,discount_cents,BIGINT,
+Source,Plans and pricing,src.offer_plan,src_offer_plan,One valid offer and plan combination.,id,BIGINT,
+Source,Plans and pricing,src.offer_plan,src_offer_plan,One valid offer and plan combination.,offer_id,BIGINT,src.offer.id
+Source,Plans and pricing,src.offer_plan,src_offer_plan,One valid offer and plan combination.,plan_id,BIGINT,src.plan.id
+Source,Plans and pricing,src.service_feature,src_service_feature,One documented product feature.,id,BIGINT,
+Source,Plans and pricing,src.service_feature,src_service_feature,One documented product feature.,product_id,BIGINT,src.product.id
+Source,Plans and pricing,src.service_feature,src_service_feature,One documented product feature.,name,NVARCHAR(250),
+Source,Plans and pricing,src.service_feature,src_service_feature,One documented product feature.,availability,NVARCHAR(250),
+Source,Sales and orders,src.sales_channel,src_sales_channel,One named reference value.,id,BIGINT,
+Source,Sales and orders,src.sales_channel,src_sales_channel,One named reference value.,code,NVARCHAR(250),
+Source,Sales and orders,src.sales_channel,src_sales_channel,One named reference value.,name,NVARCHAR(250),
+Source,Sales and orders,src.lead_status,src_lead_status,One named reference value.,id,BIGINT,
+Source,Sales and orders,src.lead_status,src_lead_status,One named reference value.,code,NVARCHAR(250),
+Source,Sales and orders,src.lead_status,src_lead_status,One named reference value.,name,NVARCHAR(250),
+Source,Sales and orders,src.lead,src_lead,One sales lead for a sample account.,id,BIGINT,
+Source,Sales and orders,src.lead,src_lead,One sales lead for a sample account.,customer_id,BIGINT,src.customer.id
+Source,Sales and orders,src.lead,src_lead,One sales lead for a sample account.,sales_channel_id,BIGINT,src.sales_channel.id
+Source,Sales and orders,src.lead,src_lead,One sales lead for a sample account.,lead_status_id,BIGINT,src.lead_status.id
+Source,Sales and orders,src.lead,src_lead,One sales lead for a sample account.,created_date,DATE,
+Source,Sales and orders,src.quote,src_quote,One offer issued for a qualified lead.,id,BIGINT,
+Source,Sales and orders,src.quote,src_quote,One offer issued for a qualified lead.,lead_id,BIGINT,src.lead.id
+Source,Sales and orders,src.quote,src_quote,One offer issued for a qualified lead.,plan_id,BIGINT,src.plan.id
+Source,Sales and orders,src.quote,src_quote,One offer issued for a qualified lead.,created_date,DATE,
+Source,Sales and orders,src.quote,src_quote,One offer issued for a qualified lead.,expires_date,DATE,
+Source,Sales and orders,src.quote,src_quote,One offer issued for a qualified lead.,quoted_monthly_cents,BIGINT,
+Source,Sales and orders,src.quote_line,src_quote_line,One recurring service or installation line on a quote.,id,BIGINT,
+Source,Sales and orders,src.quote_line,src_quote_line,One recurring service or installation line on a quote.,quote_id,BIGINT,src.quote.id
+Source,Sales and orders,src.quote_line,src_quote_line,One recurring service or installation line on a quote.,product_id,BIGINT,src.product.id
+Source,Sales and orders,src.quote_line,src_quote_line,One recurring service or installation line on a quote.,quantity,BIGINT,
+Source,Sales and orders,src.quote_line,src_quote_line,One recurring service or installation line on a quote.,unit_cents,BIGINT,
+Source,Sales and orders,src.order_status,src_order_status,One named reference value.,id,BIGINT,
+Source,Sales and orders,src.order_status,src_order_status,One named reference value.,code,NVARCHAR(250),
+Source,Sales and orders,src.order_status,src_order_status,One named reference value.,name,NVARCHAR(250),
+Source,Sales and orders,src.sales_order,src_sales_order,One sales order header.,id,BIGINT,
+Source,Sales and orders,src.sales_order,src_sales_order,One sales order header.,quote_id,BIGINT,src.quote.id
+Source,Sales and orders,src.sales_order,src_sales_order,One sales order header.,customer_id,BIGINT,src.customer.id
+Source,Sales and orders,src.sales_order,src_sales_order,One sales order header.,sales_channel_id,BIGINT,src.sales_channel.id
+Source,Sales and orders,src.sales_order,src_sales_order,One sales order header.,order_status_id,BIGINT,src.order_status.id
+Source,Sales and orders,src.sales_order,src_sales_order,One sales order header.,order_date,DATE,
+Source,Sales and orders,src.sales_order_line,src_sales_order_line,One product line on a sales order.,id,BIGINT,
+Source,Sales and orders,src.sales_order_line,src_sales_order_line,One product line on a sales order.,sales_order_id,BIGINT,src.sales_order.id
+Source,Sales and orders,src.sales_order_line,src_sales_order_line,One product line on a sales order.,plan_id,BIGINT,src.plan.id
+Source,Sales and orders,src.sales_order_line,src_sales_order_line,One product line on a sales order.,product_id,BIGINT,src.product.id
+Source,Sales and orders,src.sales_order_line,src_sales_order_line,One product line on a sales order.,quantity,BIGINT,
+Source,Sales and orders,src.sales_order_line,src_sales_order_line,One product line on a sales order.,unit_cents,BIGINT,
+Source,Sales and orders,src.order_status_event,src_order_status_event,One order state update.,id,BIGINT,
+Source,Sales and orders,src.order_status_event,src_order_status_event,One order state update.,sales_order_id,BIGINT,src.sales_order.id
+Source,Sales and orders,src.order_status_event,src_order_status_event,One order state update.,order_status_id,BIGINT,src.order_status.id
+Source,Sales and orders,src.order_status_event,src_order_status_event,One order state update.,event_date,DATE,
+Source,Sales and orders,src.order_discount,src_order_discount,One valid promotion applied to an order line.,id,BIGINT,
+Source,Sales and orders,src.order_discount,src_order_discount,One valid promotion applied to an order line.,sales_order_line_id,BIGINT,src.sales_order_line.id
+Source,Sales and orders,src.order_discount,src_order_discount,One valid promotion applied to an order line.,offer_id,BIGINT,src.offer.id
+Source,Sales and orders,src.order_discount,src_order_discount,One valid promotion applied to an order line.,discount_cents,BIGINT,
+Source,Installation and subscriptions,src.subscription_status,src_subscription_status,One named reference value.,id,BIGINT,
+Source,Installation and subscriptions,src.subscription_status,src_subscription_status,One named reference value.,code,NVARCHAR(250),
+Source,Installation and subscriptions,src.subscription_status,src_subscription_status,One named reference value.,name,NVARCHAR(250),
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,id,BIGINT,
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,customer_id,BIGINT,src.customer.id
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,sales_order_id,BIGINT,src.sales_order.id
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,plan_id,BIGINT,src.plan.id
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,subscription_status_id,BIGINT,src.subscription_status.id
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,active_date,DATE,
+Source,Installation and subscriptions,src.subscription,src_subscription,One installed subscriber service.,cancel_date,DATE,
+Source,Installation and subscriptions,src.subscription_event,src_subscription_event,One subscription lifecycle event.,id,BIGINT,
+Source,Installation and subscriptions,src.subscription_event,src_subscription_event,One subscription lifecycle event.,subscription_id,BIGINT,src.subscription.id
+Source,Installation and subscriptions,src.subscription_event,src_subscription_event,One subscription lifecycle event.,subscription_status_id,BIGINT,src.subscription_status.id
+Source,Installation and subscriptions,src.subscription_event,src_subscription_event,One subscription lifecycle event.,event_date,DATE,
+Source,Installation and subscriptions,src.appointment_type,src_appointment_type,One named reference value.,id,BIGINT,
+Source,Installation and subscriptions,src.appointment_type,src_appointment_type,One named reference value.,code,NVARCHAR(250),
+Source,Installation and subscriptions,src.appointment_type,src_appointment_type,One named reference value.,name,NVARCHAR(250),
+Source,Installation and subscriptions,src.appointment,src_appointment,One scheduled installation visit.,id,BIGINT,
+Source,Installation and subscriptions,src.appointment,src_appointment,One scheduled installation visit.,subscription_id,BIGINT,src.subscription.id
+Source,Installation and subscriptions,src.appointment,src_appointment,One scheduled installation visit.,appointment_type_id,BIGINT,src.appointment_type.id
+Source,Installation and subscriptions,src.appointment,src_appointment,One scheduled installation visit.,scheduled_date,DATE,
+Source,Installation and subscriptions,src.appointment,src_appointment,One scheduled installation visit.,completed_date,DATE,
+Source,Installation and subscriptions,src.work_order_status,src_work_order_status,One named reference value.,id,BIGINT,
+Source,Installation and subscriptions,src.work_order_status,src_work_order_status,One named reference value.,code,NVARCHAR(250),
+Source,Installation and subscriptions,src.work_order_status,src_work_order_status,One named reference value.,name,NVARCHAR(250),
+Source,Installation and subscriptions,src.work_order,src_work_order,One completed field installation work order.,id,BIGINT,
+Source,Installation and subscriptions,src.work_order,src_work_order,One completed field installation work order.,appointment_id,BIGINT,src.appointment.id
+Source,Installation and subscriptions,src.work_order,src_work_order,One completed field installation work order.,site_id,BIGINT,src.site.id
+Source,Installation and subscriptions,src.work_order,src_work_order,One completed field installation work order.,work_order_status_id,BIGINT,src.work_order_status.id
+Source,Installation and subscriptions,src.work_order,src_work_order,One completed field installation work order.,opened_date,DATE,
+Source,Installation and subscriptions,src.work_order,src_work_order,One completed field installation work order.,closed_date,DATE,
+Source,Installation and subscriptions,src.technician_assignment,src_technician_assignment,One technician assignment per work order.,id,BIGINT,
+Source,Installation and subscriptions,src.technician_assignment,src_technician_assignment,One technician assignment per work order.,work_order_id,BIGINT,src.work_order.id
+Source,Installation and subscriptions,src.technician_assignment,src_technician_assignment,One technician assignment per work order.,employee_id,BIGINT,src.employee.id
+Source,Installation and subscriptions,src.technician_assignment,src_technician_assignment,One technician assignment per work order.,assigned_date,DATE,
+Source,Installation and subscriptions,src.installation_check,src_installation_check,One completed commissioning test.,id,BIGINT,
+Source,Installation and subscriptions,src.installation_check,src_installation_check,One completed commissioning test.,work_order_id,BIGINT,src.work_order.id
+Source,Installation and subscriptions,src.installation_check,src_installation_check,One completed commissioning test.,checked_date,DATE,
+Source,Installation and subscriptions,src.installation_check,src_installation_check,One completed commissioning test.,check_name,NVARCHAR(250),
+Source,Installation and subscriptions,src.installation_check,src_installation_check,One completed commissioning test.,passed,BIGINT,
+Source,Installation and subscriptions,src.activation_event,src_activation_event,One completed service activation.,id,BIGINT,
+Source,Installation and subscriptions,src.activation_event,src_activation_event,One completed service activation.,subscription_id,BIGINT,src.subscription.id
+Source,Installation and subscriptions,src.activation_event,src_activation_event,One completed service activation.,activation_date,DATE,
+Source,Installation and subscriptions,src.activation_event,src_activation_event,One completed service activation.,result,NVARCHAR(250),
+Source,Billing and collections,src.billing_cycle,src_billing_cycle,One named reference value.,id,BIGINT,
+Source,Billing and collections,src.billing_cycle,src_billing_cycle,One named reference value.,code,NVARCHAR(250),
+Source,Billing and collections,src.billing_cycle,src_billing_cycle,One named reference value.,name,NVARCHAR(250),
+Source,Billing and collections,src.tax_code,src_tax_code,One fictional tax rate in basis points.,id,BIGINT,
+Source,Billing and collections,src.tax_code,src_tax_code,One fictional tax rate in basis points.,code,NVARCHAR(250),
+Source,Billing and collections,src.tax_code,src_tax_code,One fictional tax rate in basis points.,rate_bps,BIGINT,
+Source,Billing and collections,src.invoice_status,src_invoice_status,One named reference value.,id,BIGINT,
+Source,Billing and collections,src.invoice_status,src_invoice_status,One named reference value.,code,NVARCHAR(250),
+Source,Billing and collections,src.invoice_status,src_invoice_status,One named reference value.,name,NVARCHAR(250),
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,id,BIGINT,
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,subscription_id,BIGINT,src.subscription.id
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,customer_id,BIGINT,src.customer.id
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,billing_cycle_id,BIGINT,src.billing_cycle.id
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,tax_code_id,BIGINT,src.tax_code.id
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,invoice_status_id,BIGINT,src.invoice_status.id
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,invoice_date,DATE,
+Source,Billing and collections,src.invoice,src_invoice,One invoice header for an active subscription period.,due_date,DATE,
+Source,Billing and collections,src.invoice_line,src_invoice_line,One taxable billing line on an invoice.,id,BIGINT,
+Source,Billing and collections,src.invoice_line,src_invoice_line,One taxable billing line on an invoice.,invoice_id,BIGINT,src.invoice.id
+Source,Billing and collections,src.invoice_line,src_invoice_line,One taxable billing line on an invoice.,plan_id,BIGINT,src.plan.id
+Source,Billing and collections,src.invoice_line,src_invoice_line,One taxable billing line on an invoice.,product_id,BIGINT,src.product.id
+Source,Billing and collections,src.invoice_line,src_invoice_line,One taxable billing line on an invoice.,subtotal_cents,BIGINT,
+Source,Billing and collections,src.invoice_line,src_invoice_line,One taxable billing line on an invoice.,tax_cents,BIGINT,
+Source,Billing and collections,src.payment_method,src_payment_method,One named reference value.,id,BIGINT,
+Source,Billing and collections,src.payment_method,src_payment_method,One named reference value.,code,NVARCHAR(250),
+Source,Billing and collections,src.payment_method,src_payment_method,One named reference value.,name,NVARCHAR(250),
+Source,Billing and collections,src.payment,src_payment,One cleared or partial payment receipt.,id,BIGINT,
+Source,Billing and collections,src.payment,src_payment,One cleared or partial payment receipt.,customer_id,BIGINT,src.customer.id
+Source,Billing and collections,src.payment,src_payment,One cleared or partial payment receipt.,payment_method_id,BIGINT,src.payment_method.id
+Source,Billing and collections,src.payment,src_payment,One cleared or partial payment receipt.,payment_date,DATE,
+Source,Billing and collections,src.payment,src_payment,One cleared or partial payment receipt.,amount_cents,BIGINT,
+Source,Billing and collections,src.payment_allocation,src_payment_allocation,One payment amount applied to an invoice.,id,BIGINT,
+Source,Billing and collections,src.payment_allocation,src_payment_allocation,One payment amount applied to an invoice.,payment_id,BIGINT,src.payment.id
+Source,Billing and collections,src.payment_allocation,src_payment_allocation,One payment amount applied to an invoice.,invoice_id,BIGINT,src.invoice.id
+Source,Billing and collections,src.payment_allocation,src_payment_allocation,One payment amount applied to an invoice.,applied_cents,BIGINT,
+Source,Billing and collections,src.credit_reason,src_credit_reason,One named reference value.,id,BIGINT,
+Source,Billing and collections,src.credit_reason,src_credit_reason,One named reference value.,code,NVARCHAR(250),
+Source,Billing and collections,src.credit_reason,src_credit_reason,One named reference value.,name,NVARCHAR(250),
+Source,Billing and collections,src.credit_memo,src_credit_memo,One tax-inclusive credit memo attached to an invoice.,id,BIGINT,
+Source,Billing and collections,src.credit_memo,src_credit_memo,One tax-inclusive credit memo attached to an invoice.,invoice_id,BIGINT,src.invoice.id
+Source,Billing and collections,src.credit_memo,src_credit_memo,One tax-inclusive credit memo attached to an invoice.,credit_reason_id,BIGINT,src.credit_reason.id
+Source,Billing and collections,src.credit_memo,src_credit_memo,One tax-inclusive credit memo attached to an invoice.,memo_date,DATE,
+Source,Billing and collections,src.credit_memo,src_credit_memo,One tax-inclusive credit memo attached to an invoice.,credit_cents,BIGINT,
+Source,Support and satisfaction,src.ticket_category,src_ticket_category,One named reference value.,id,BIGINT,
+Source,Support and satisfaction,src.ticket_category,src_ticket_category,One named reference value.,code,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_category,src_ticket_category,One named reference value.,name,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_priority,src_ticket_priority,One named reference value.,id,BIGINT,
+Source,Support and satisfaction,src.ticket_priority,src_ticket_priority,One named reference value.,code,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_priority,src_ticket_priority,One named reference value.,name,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_status,src_ticket_status,One named reference value.,id,BIGINT,
+Source,Support and satisfaction,src.ticket_status,src_ticket_status,One named reference value.,code,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_status,src_ticket_status,One named reference value.,name,NVARCHAR(250),
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,id,BIGINT,
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,customer_id,BIGINT,src.customer.id
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,subscription_id,BIGINT,src.subscription.id
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,ticket_category_id,BIGINT,src.ticket_category.id
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,ticket_priority_id,BIGINT,src.ticket_priority.id
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,ticket_status_id,BIGINT,src.ticket_status.id
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,opened_date,DATE,
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,opened_at,NVARCHAR(250),
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,resolved_at,NVARCHAR(250),
+Source,Support and satisfaction,src.support_ticket,src_support_ticket,One support ticket with observed handling duration when resolved.,resolution_minutes,BIGINT,
+Source,Support and satisfaction,src.ticket_event,src_ticket_event,One support ticket state change.,id,BIGINT,
+Source,Support and satisfaction,src.ticket_event,src_ticket_event,One support ticket state change.,support_ticket_id,BIGINT,src.support_ticket.id
+Source,Support and satisfaction,src.ticket_event,src_ticket_event,One support ticket state change.,ticket_status_id,BIGINT,src.ticket_status.id
+Source,Support and satisfaction,src.ticket_event,src_ticket_event,One support ticket state change.,event_at,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_note,src_ticket_note,One support work note.,id,BIGINT,
+Source,Support and satisfaction,src.ticket_note,src_ticket_note,One support work note.,support_ticket_id,BIGINT,src.support_ticket.id
+Source,Support and satisfaction,src.ticket_note,src_ticket_note,One support work note.,employee_id,BIGINT,src.employee.id
+Source,Support and satisfaction,src.ticket_note,src_ticket_note,One support work note.,note,NVARCHAR(250),
+Source,Support and satisfaction,src.resolution_code,src_resolution_code,One named reference value.,id,BIGINT,
+Source,Support and satisfaction,src.resolution_code,src_resolution_code,One named reference value.,code,NVARCHAR(250),
+Source,Support and satisfaction,src.resolution_code,src_resolution_code,One named reference value.,name,NVARCHAR(250),
+Source,Support and satisfaction,src.ticket_resolution,src_ticket_resolution,One recorded resolution per closed ticket.,id,BIGINT,
+Source,Support and satisfaction,src.ticket_resolution,src_ticket_resolution,One recorded resolution per closed ticket.,support_ticket_id,BIGINT,src.support_ticket.id
+Source,Support and satisfaction,src.ticket_resolution,src_ticket_resolution,One recorded resolution per closed ticket.,resolution_code_id,BIGINT,src.resolution_code.id
+Source,Support and satisfaction,src.ticket_resolution,src_ticket_resolution,One recorded resolution per closed ticket.,employee_id,BIGINT,src.employee.id
+Source,Support and satisfaction,src.ticket_resolution,src_ticket_resolution,One recorded resolution per closed ticket.,resolved_at,NVARCHAR(250),
+Source,Support and satisfaction,src.satisfaction_response,src_satisfaction_response,One voluntary 1–5 rating from a resolved ticket.,id,BIGINT,
+Source,Support and satisfaction,src.satisfaction_response,src_satisfaction_response,One voluntary 1–5 rating from a resolved ticket.,support_ticket_id,BIGINT,src.support_ticket.id
+Source,Support and satisfaction,src.satisfaction_response,src_satisfaction_response,One voluntary 1–5 rating from a resolved ticket.,score,BIGINT,
+Source,Support and satisfaction,src.satisfaction_response,src_satisfaction_response,One voluntary 1–5 rating from a resolved ticket.,responded_date,DATE,
+Source,Support and satisfaction,src.knowledge_article,src_knowledge_article,One fictional support article metadata record.,id,BIGINT,
+Source,Support and satisfaction,src.knowledge_article,src_knowledge_article,One fictional support article metadata record.,ticket_category_id,BIGINT,src.ticket_category.id
+Source,Support and satisfaction,src.knowledge_article,src_knowledge_article,One fictional support article metadata record.,title,NVARCHAR(250),
+Source,Support and satisfaction,src.knowledge_article,src_knowledge_article,One fictional support article metadata record.,revision,BIGINT,
+Source,Network and reliability,src.network_node_type,src_network_node_type,One named reference value.,id,BIGINT,
+Source,Network and reliability,src.network_node_type,src_network_node_type,One named reference value.,code,NVARCHAR(250),
+Source,Network and reliability,src.network_node_type,src_network_node_type,One named reference value.,name,NVARCHAR(250),
+Source,Network and reliability,src.network_node,src_network_node,One network component assigned to a site.,id,BIGINT,
+Source,Network and reliability,src.network_node,src_network_node,One network component assigned to a site.,site_id,BIGINT,src.site.id
+Source,Network and reliability,src.network_node,src_network_node,One network component assigned to a site.,network_node_type_id,BIGINT,src.network_node_type.id
+Source,Network and reliability,src.network_node,src_network_node,One network component assigned to a site.,name,NVARCHAR(250),
+Source,Network and reliability,src.network_link,src_network_link,One directional topology link.,id,BIGINT,
+Source,Network and reliability,src.network_link,src_network_link,One directional topology link.,upstream_node_id,BIGINT,src.network_node.id
+Source,Network and reliability,src.network_link,src_network_link,One directional topology link.,downstream_node_id,BIGINT,src.network_node.id
+Source,Network and reliability,src.network_link,src_network_link,One directional topology link.,capacity_mbps,BIGINT,
+Source,Network and reliability,src.device_status,src_device_status,One named reference value.,id,BIGINT,
+Source,Network and reliability,src.device_status,src_device_status,One named reference value.,code,NVARCHAR(250),
+Source,Network and reliability,src.device_status,src_device_status,One named reference value.,name,NVARCHAR(250),
+Source,Network and reliability,src.network_device,src_network_device,One device mounted at a node.,id,BIGINT,
+Source,Network and reliability,src.network_device,src_network_device,One device mounted at a node.,network_node_id,BIGINT,src.network_node.id
+Source,Network and reliability,src.network_device,src_network_device,One device mounted at a node.,device_model_id,BIGINT,src.device_model.id
+Source,Network and reliability,src.network_device,src_network_device,One device mounted at a node.,device_status_id,BIGINT,src.device_status.id
+Source,Network and reliability,src.network_device,src_network_device,One device mounted at a node.,asset_tag,NVARCHAR(250),
+Source,Network and reliability,src.outage_cause,src_outage_cause,One named reference value.,id,BIGINT,
+Source,Network and reliability,src.outage_cause,src_outage_cause,One named reference value.,code,NVARCHAR(250),
+Source,Network and reliability,src.outage_cause,src_outage_cause,One named reference value.,name,NVARCHAR(250),
+Source,Network and reliability,src.service_outage,src_service_outage,One planned or unplanned interruption.,id,BIGINT,
+Source,Network and reliability,src.service_outage,src_service_outage,One planned or unplanned interruption.,network_node_id,BIGINT,src.network_node.id
+Source,Network and reliability,src.service_outage,src_service_outage,One planned or unplanned interruption.,outage_cause_id,BIGINT,src.outage_cause.id
+Source,Network and reliability,src.service_outage,src_service_outage,One planned or unplanned interruption.,start_date,DATE,
+Source,Network and reliability,src.service_outage,src_service_outage,One planned or unplanned interruption.,duration_minutes,BIGINT,
+Source,Network and reliability,src.service_outage,src_service_outage,One planned or unplanned interruption.,planned,BIGINT,
+Source,Network and reliability,src.outage_impact,src_outage_impact,One affected customer per outage.,id,BIGINT,
+Source,Network and reliability,src.outage_impact,src_outage_impact,One affected customer per outage.,service_outage_id,BIGINT,src.service_outage.id
+Source,Network and reliability,src.outage_impact,src_outage_impact,One affected customer per outage.,customer_id,BIGINT,src.customer.id
+Source,Network and reliability,src.outage_impact,src_outage_impact,One affected customer per outage.,affected_minutes,BIGINT,
+Source,Network and reliability,src.network_maintenance,src_network_maintenance,One planned maintenance activity observed in the interruption log.,id,BIGINT,
+Source,Network and reliability,src.network_maintenance,src_network_maintenance,One planned maintenance activity observed in the interruption log.,network_node_id,BIGINT,src.network_node.id
+Source,Network and reliability,src.network_maintenance,src_network_maintenance,One planned maintenance activity observed in the interruption log.,work_date,DATE,
+Source,Network and reliability,src.network_maintenance,src_network_maintenance,One planned maintenance activity observed in the interruption log.,job_name,NVARCHAR(250),
+Source,Network and reliability,src.telemetry_daily,src_telemetry_daily,One node/day telemetry rollup.,id,BIGINT,
+Source,Network and reliability,src.telemetry_daily,src_telemetry_daily,One node/day telemetry rollup.,network_node_id,BIGINT,src.network_node.id
+Source,Network and reliability,src.telemetry_daily,src_telemetry_daily,One node/day telemetry rollup.,sample_date,DATE,
+Source,Network and reliability,src.telemetry_daily,src_telemetry_daily,One node/day telemetry rollup.,monitored_minutes,BIGINT,
+Source,Network and reliability,src.telemetry_daily,src_telemetry_daily,One node/day telemetry rollup.,downtime_minutes,BIGINT,
+Source,Inventory and procurement,src.supplier,src_supplier,One synthetic supplier.,id,BIGINT,
+Source,Inventory and procurement,src.supplier,src_supplier,One synthetic supplier.,name,NVARCHAR(250),
+Source,Inventory and procurement,src.supplier,src_supplier,One synthetic supplier.,lead_time_days,BIGINT,
+Source,Inventory and procurement,src.warehouse,src_warehouse,One inventory location.,id,BIGINT,
+Source,Inventory and procurement,src.warehouse,src_warehouse,One inventory location.,region_id,BIGINT,src.region.id
+Source,Inventory and procurement,src.warehouse,src_warehouse,One inventory location.,name,NVARCHAR(250),
+Source,Inventory and procurement,src.inventory_item,src_inventory_item,One tracked equipment SKU.,id,BIGINT,
+Source,Inventory and procurement,src.inventory_item,src_inventory_item,One tracked equipment SKU.,device_model_id,BIGINT,src.device_model.id
+Source,Inventory and procurement,src.inventory_item,src_inventory_item,One tracked equipment SKU.,sku,NVARCHAR(250),
+Source,Inventory and procurement,src.inventory_item,src_inventory_item,One tracked equipment SKU.,unit_cost_cents,BIGINT,
+Source,Inventory and procurement,src.purchase_order,src_purchase_order,One purchase order to a supplier.,id,BIGINT,
+Source,Inventory and procurement,src.purchase_order,src_purchase_order,One purchase order to a supplier.,supplier_id,BIGINT,src.supplier.id
+Source,Inventory and procurement,src.purchase_order,src_purchase_order,One purchase order to a supplier.,warehouse_id,BIGINT,src.warehouse.id
+Source,Inventory and procurement,src.purchase_order,src_purchase_order,One purchase order to a supplier.,placed_date,DATE,
+Source,Inventory and procurement,src.purchase_order_line,src_purchase_order_line,One ordered equipment line.,id,BIGINT,
+Source,Inventory and procurement,src.purchase_order_line,src_purchase_order_line,One ordered equipment line.,purchase_order_id,BIGINT,src.purchase_order.id
+Source,Inventory and procurement,src.purchase_order_line,src_purchase_order_line,One ordered equipment line.,inventory_item_id,BIGINT,src.inventory_item.id
+Source,Inventory and procurement,src.purchase_order_line,src_purchase_order_line,One ordered equipment line.,ordered_qty,BIGINT,
+Source,Inventory and procurement,src.purchase_order_line,src_purchase_order_line,One ordered equipment line.,unit_cost_cents,BIGINT,
+Source,Inventory and procurement,src.goods_receipt,src_goods_receipt,One warehouse receipt per purchase order.,id,BIGINT,
+Source,Inventory and procurement,src.goods_receipt,src_goods_receipt,One warehouse receipt per purchase order.,purchase_order_id,BIGINT,src.purchase_order.id
+Source,Inventory and procurement,src.goods_receipt,src_goods_receipt,One warehouse receipt per purchase order.,received_date,DATE,
+Source,Inventory and procurement,src.goods_receipt_line,src_goods_receipt_line,One fully received purchase order line.,id,BIGINT,
+Source,Inventory and procurement,src.goods_receipt_line,src_goods_receipt_line,One fully received purchase order line.,goods_receipt_id,BIGINT,src.goods_receipt.id
+Source,Inventory and procurement,src.goods_receipt_line,src_goods_receipt_line,One fully received purchase order line.,purchase_order_line_id,BIGINT,src.purchase_order_line.id
+Source,Inventory and procurement,src.goods_receipt_line,src_goods_receipt_line,One fully received purchase order line.,received_qty,BIGINT,
+Source,Inventory and procurement,src.stock_movement_type,src_stock_movement_type,One named reference value.,id,BIGINT,
+Source,Inventory and procurement,src.stock_movement_type,src_stock_movement_type,One named reference value.,code,NVARCHAR(250),
+Source,Inventory and procurement,src.stock_movement_type,src_stock_movement_type,One named reference value.,name,NVARCHAR(250),
+Source,Inventory and procurement,src.stock_movement,src_stock_movement,One signed stock receipt or installation issue.,id,BIGINT,
+Source,Inventory and procurement,src.stock_movement,src_stock_movement,One signed stock receipt or installation issue.,warehouse_id,BIGINT,src.warehouse.id
+Source,Inventory and procurement,src.stock_movement,src_stock_movement,One signed stock receipt or installation issue.,inventory_item_id,BIGINT,src.inventory_item.id
+Source,Inventory and procurement,src.stock_movement,src_stock_movement,One signed stock receipt or installation issue.,stock_movement_type_id,BIGINT,src.stock_movement_type.id
+Source,Inventory and procurement,src.stock_movement,src_stock_movement,One signed stock receipt or installation issue.,movement_date,DATE,
+Source,Inventory and procurement,src.stock_movement,src_stock_movement,One signed stock receipt or installation issue.,qty_delta,BIGINT,
+Source,Inventory and procurement,src.inventory_balance,src_inventory_balance,One reconciled year-end location and SKU snapshot.,id,BIGINT,
+Source,Inventory and procurement,src.inventory_balance,src_inventory_balance,One reconciled year-end location and SKU snapshot.,warehouse_id,BIGINT,src.warehouse.id
+Source,Inventory and procurement,src.inventory_balance,src_inventory_balance,One reconciled year-end location and SKU snapshot.,inventory_item_id,BIGINT,src.inventory_item.id
+Source,Inventory and procurement,src.inventory_balance,src_inventory_balance,One reconciled year-end location and SKU snapshot.,as_of_date,DATE,
+Source,Inventory and procurement,src.inventory_balance,src_inventory_balance,One reconciled year-end location and SKU snapshot.,opening_qty,BIGINT,
+Source,Inventory and procurement,src.inventory_balance,src_inventory_balance,One reconciled year-end location and SKU snapshot.,on_hand_qty,BIGINT,
+Source,Campaigns and surveys,src.campaign_channel,src_campaign_channel,One named reference value.,id,BIGINT,
+Source,Campaigns and surveys,src.campaign_channel,src_campaign_channel,One named reference value.,code,NVARCHAR(250),
+Source,Campaigns and surveys,src.campaign_channel,src_campaign_channel,One named reference value.,name,NVARCHAR(250),
+Source,Campaigns and surveys,src.campaign,src_campaign,One fictional campaign and activity window.,id,BIGINT,
+Source,Campaigns and surveys,src.campaign,src_campaign,One fictional campaign and activity window.,campaign_channel_id,BIGINT,src.campaign_channel.id
+Source,Campaigns and surveys,src.campaign,src_campaign,One fictional campaign and activity window.,name,NVARCHAR(250),
+Source,Campaigns and surveys,src.campaign,src_campaign,One fictional campaign and activity window.,starts_on,DATE,
+Source,Campaigns and surveys,src.campaign,src_campaign,One fictional campaign and activity window.,ends_on,DATE,
+Source,Campaigns and surveys,src.campaign_market,src_campaign_market,One market targeted by a campaign.,id,BIGINT,
+Source,Campaigns and surveys,src.campaign_market,src_campaign_market,One market targeted by a campaign.,campaign_id,BIGINT,src.campaign.id
+Source,Campaigns and surveys,src.campaign_market,src_campaign_market,One market targeted by a campaign.,market_id,BIGINT,src.market.id
+Source,Campaigns and surveys,src.campaign_lead,src_campaign_lead,One marketing attribution within a valid market and campaign window.,id,BIGINT,
+Source,Campaigns and surveys,src.campaign_lead,src_campaign_lead,One marketing attribution within a valid market and campaign window.,campaign_id,BIGINT,src.campaign.id
+Source,Campaigns and surveys,src.campaign_lead,src_campaign_lead,One marketing attribution within a valid market and campaign window.,lead_id,BIGINT,src.lead.id
+Source,Campaigns and surveys,src.campaign_lead,src_campaign_lead,One marketing attribution within a valid market and campaign window.,attributed_date,DATE,
+Source,Campaigns and surveys,src.marketing_event_type,src_marketing_event_type,One named reference value.,id,BIGINT,
+Source,Campaigns and surveys,src.marketing_event_type,src_marketing_event_type,One named reference value.,code,NVARCHAR(250),
+Source,Campaigns and surveys,src.marketing_event_type,src_marketing_event_type,One named reference value.,name,NVARCHAR(250),
+Source,Campaigns and surveys,src.marketing_event,src_marketing_event,One fictional interaction for an attributed lead.,id,BIGINT,
+Source,Campaigns and surveys,src.marketing_event,src_marketing_event,One fictional interaction for an attributed lead.,campaign_lead_id,BIGINT,src.campaign_lead.id
+Source,Campaigns and surveys,src.marketing_event,src_marketing_event,One fictional interaction for an attributed lead.,marketing_event_type_id,BIGINT,src.marketing_event_type.id
+Source,Campaigns and surveys,src.marketing_event,src_marketing_event,One fictional interaction for an attributed lead.,event_date,DATE,
+Source,Campaigns and surveys,src.survey_template,src_survey_template,One named reference value.,id,BIGINT,
+Source,Campaigns and surveys,src.survey_template,src_survey_template,One named reference value.,code,NVARCHAR(250),
+Source,Campaigns and surveys,src.survey_template,src_survey_template,One named reference value.,name,NVARCHAR(250),
+Source,Campaigns and surveys,src.survey_question,src_survey_question,One synthetic survey prompt.,id,BIGINT,
+Source,Campaigns and surveys,src.survey_question,src_survey_question,One synthetic survey prompt.,survey_template_id,BIGINT,src.survey_template.id
+Source,Campaigns and surveys,src.survey_question,src_survey_question,One synthetic survey prompt.,prompt,NVARCHAR(250),
+Source,Campaigns and surveys,src.survey_question,src_survey_question,One synthetic survey prompt.,sort_order,BIGINT,
+Source,Campaigns and surveys,src.survey_invitation,src_survey_invitation,One post-install survey invitation.,id,BIGINT,
+Source,Campaigns and surveys,src.survey_invitation,src_survey_invitation,One post-install survey invitation.,survey_template_id,BIGINT,src.survey_template.id
+Source,Campaigns and surveys,src.survey_invitation,src_survey_invitation,One post-install survey invitation.,subscription_id,BIGINT,src.subscription.id
+Source,Campaigns and surveys,src.survey_invitation,src_survey_invitation,One post-install survey invitation.,invited_date,DATE,
+Source,Campaigns and surveys,src.survey_answer,src_survey_answer,One 1–5 response to a survey question.,id,BIGINT,
+Source,Campaigns and surveys,src.survey_answer,src_survey_answer,One 1–5 response to a survey question.,survey_invitation_id,BIGINT,src.survey_invitation.id
+Source,Campaigns and surveys,src.survey_answer,src_survey_answer,One 1–5 response to a survey question.,survey_question_id,BIGINT,src.survey_question.id
+Source,Campaigns and surveys,src.survey_answer,src_survey_answer,One 1–5 response to a survey question.,answer_date,DATE,
+Source,Campaigns and surveys,src.survey_answer,src_survey_answer,One 1–5 response to a survey question.,rating,BIGINT,
+Warehouse,Dimensions,dw.dim_date,dw_dim_date,One calendar day.,date_key,DATE,
+Warehouse,Dimensions,dw.dim_date,dw_dim_date,One calendar day.,year_no,BIGINT,
+Warehouse,Dimensions,dw.dim_date,dw_dim_date,One calendar day.,month_no,BIGINT,
+Warehouse,Dimensions,dw.dim_date,dw_dim_date,One calendar day.,month_label,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_date,dw_dim_date,One calendar day.,quarter_no,BIGINT,
+Warehouse,Dimensions,dw.dim_region,dw_dim_region,One reporting region.,region_id,BIGINT,
+Warehouse,Dimensions,dw.dim_region,dw_dim_region,One reporting region.,region_name,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_customer,dw_dim_customer,One fictional customer account.,customer_id,BIGINT,
+Warehouse,Dimensions,dw.dim_customer,dw_dim_customer,One fictional customer account.,region_id,BIGINT,dw.dim_region.region_id
+Warehouse,Dimensions,dw.dim_customer,dw_dim_customer,One fictional customer account.,market_name,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_customer,dw_dim_customer,One fictional customer account.,customer_type,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_plan,dw_dim_plan,One subscriber plan.,plan_id,BIGINT,
+Warehouse,Dimensions,dw.dim_plan,dw_dim_plan,One subscriber plan.,plan_name,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_plan,dw_dim_plan,One subscriber plan.,service_tier,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_plan,dw_dim_plan,One subscriber plan.,download_mbps,BIGINT,
+Warehouse,Dimensions,dw.dim_channel,dw_dim_channel,One sales channel.,channel_id,BIGINT,
+Warehouse,Dimensions,dw.dim_channel,dw_dim_channel,One sales channel.,channel_name,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_priority,dw_dim_priority,One support priority and resolution target.,priority_id,BIGINT,
+Warehouse,Dimensions,dw.dim_priority,dw_dim_priority,One support priority and resolution target.,priority_name,NVARCHAR(250),
+Warehouse,Dimensions,dw.dim_priority,dw_dim_priority,One support priority and resolution target.,target_minutes,BIGINT,
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,line_id,BIGINT,
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,order_id,BIGINT,
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,date_key,DATE,dw.dim_date.date_key
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,customer_id,BIGINT,dw.dim_customer.customer_id
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,region_id,BIGINT,dw.dim_region.region_id
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,plan_id,BIGINT,dw.dim_plan.plan_id
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,channel_id,BIGINT,dw.dim_channel.channel_id
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,order_status,NVARCHAR(250),
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,quantity,BIGINT,
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,gross_cents,BIGINT,
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,discount_cents,BIGINT,
+Warehouse,Facts,dw.fact_sale_line,dw_fact_sale_line,One sales order line.,net_cents,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,invoice_id,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,date_key,DATE,dw.dim_date.date_key
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,customer_id,BIGINT,dw.dim_customer.customer_id
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,region_id,BIGINT,dw.dim_region.region_id
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,plan_id,BIGINT,dw.dim_plan.plan_id
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,invoice_status,NVARCHAR(250),
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,subtotal_cents,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,tax_cents,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,gross_cents,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,applied_cents,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,credit_cents,BIGINT,
+Warehouse,Facts,dw.fact_invoice,dw_fact_invoice,One invoice header with amounts rolled up from lines and allocations.,outstanding_cents,BIGINT,
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",ticket_id,BIGINT,
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",date_key,DATE,dw.dim_date.date_key
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",customer_id,BIGINT,dw.dim_customer.customer_id
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",region_id,BIGINT,dw.dim_region.region_id
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",priority_id,BIGINT,dw.dim_priority.priority_id
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",category,NVARCHAR(250),
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",resolved,BIGINT,
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",resolution_minutes,BIGINT,
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",met_target,BIGINT,
+Warehouse,Facts,dw.fact_ticket,dw_fact_ticket,"One support ticket, with a rating when available.",satisfaction_score,"DECIMAL(20,2)",
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,outage_id,BIGINT,
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,date_key,DATE,dw.dim_date.date_key
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,region_id,BIGINT,dw.dim_region.region_id
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,network_node_id,BIGINT,
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,cause,NVARCHAR(250),
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,planned,BIGINT,
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,duration_minutes,BIGINT,
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,affected_customers,BIGINT,
+Warehouse,Facts,dw.fact_outage,dw_fact_outage,One planned or unplanned service outage.,customer_minutes,BIGINT,
+Reporting,Model inputs,bi.v_date,bi_v_date,One calendar day.,date_key,DATE,
+Reporting,Model inputs,bi.v_date,bi_v_date,One calendar day.,year_no,BIGINT,
+Reporting,Model inputs,bi.v_date,bi_v_date,One calendar day.,month_no,BIGINT,
+Reporting,Model inputs,bi.v_date,bi_v_date,One calendar day.,month_label,NVARCHAR(250),
+Reporting,Model inputs,bi.v_date,bi_v_date,One calendar day.,quarter_no,BIGINT,
+Reporting,Model inputs,bi.v_region,bi_v_region,One reporting region.,region_id,BIGINT,
+Reporting,Model inputs,bi.v_region,bi_v_region,One reporting region.,region_name,NVARCHAR(250),
+Reporting,Model inputs,bi.v_plan,bi_v_plan,One subscriber plan.,plan_id,BIGINT,
+Reporting,Model inputs,bi.v_plan,bi_v_plan,One subscriber plan.,plan_name,NVARCHAR(250),
+Reporting,Model inputs,bi.v_plan,bi_v_plan,One subscriber plan.,service_tier,NVARCHAR(250),
+Reporting,Model inputs,bi.v_plan,bi_v_plan,One subscriber plan.,download_mbps,BIGINT,
+Reporting,Model inputs,bi.v_channel,bi_v_channel,One sales channel.,channel_id,BIGINT,
+Reporting,Model inputs,bi.v_channel,bi_v_channel,One sales channel.,channel_name,NVARCHAR(250),
+Reporting,Model inputs,bi.v_priority,bi_v_priority,One support priority and resolution target.,priority_id,BIGINT,
+Reporting,Model inputs,bi.v_priority,bi_v_priority,One support priority and resolution target.,priority_name,NVARCHAR(250),
+Reporting,Model inputs,bi.v_priority,bi_v_priority,One support priority and resolution target.,target_minutes,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,line_id,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,order_id,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,date_key,DATE,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,region_id,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,plan_id,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,channel_id,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,order_status,NVARCHAR(250),
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,quantity,BIGINT,
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,gross_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,discount_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_sales,bi_v_sales,One sales order line.,net_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,invoice_id,BIGINT,
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,date_key,DATE,
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,region_id,BIGINT,
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,plan_id,BIGINT,
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,invoice_status,NVARCHAR(250),
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,subtotal_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,tax_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,gross_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,applied_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,credit_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_billing,bi_v_billing,One invoice header with amounts rolled up from lines and allocations.,outstanding_usd,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",ticket_id,BIGINT,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",date_key,DATE,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",region_id,BIGINT,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",priority_id,BIGINT,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",category,NVARCHAR(250),
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",resolved,BIGINT,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",resolution_minutes,BIGINT,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",met_target,BIGINT,
+Reporting,Model inputs,bi.v_tickets,bi_v_tickets,"One support ticket, with a rating when available.",satisfaction_score,"DECIMAL(20,2)",
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,outage_id,BIGINT,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,date_key,DATE,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,region_id,BIGINT,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,network_node_id,BIGINT,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,cause,NVARCHAR(250),
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,planned,BIGINT,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,duration_minutes,BIGINT,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,affected_customers,BIGINT,
+Reporting,Model inputs,bi.v_outages,bi_v_outages,One planned or unplanned service outage.,customer_minutes,BIGINT,
+Reporting,Monthly summaries,bi.v_sales_month_region,bi_v_sales_month_region,One month and region with activity.,month_label,NVARCHAR(250),
+Reporting,Monthly summaries,bi.v_sales_month_region,bi_v_sales_month_region,One month and region with activity.,region_id,BIGINT,
+Reporting,Monthly summaries,bi.v_sales_month_region,bi_v_sales_month_region,One month and region with activity.,completed_orders,BIGINT,
+Reporting,Monthly summaries,bi.v_sales_month_region,bi_v_sales_month_region,One month and region with activity.,net_usd,"DECIMAL(20,2)",
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,month_label,NVARCHAR(250),
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,region_id,BIGINT,
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,invoices,BIGINT,
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,gross_usd,"DECIMAL(20,2)",
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,applied_usd,"DECIMAL(20,2)",
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,credit_usd,"DECIMAL(20,2)",
+Reporting,Monthly summaries,bi.v_billing_month_region,bi_v_billing_month_region,One month and region with activity.,outstanding_usd,"DECIMAL(20,2)",
+Reporting,Monthly summaries,bi.v_tickets_month_region,bi_v_tickets_month_region,One month and region with activity.,month_label,NVARCHAR(250),
+Reporting,Monthly summaries,bi.v_tickets_month_region,bi_v_tickets_month_region,One month and region with activity.,region_id,BIGINT,
+Reporting,Monthly summaries,bi.v_tickets_month_region,bi_v_tickets_month_region,One month and region with activity.,tickets,BIGINT,
+Reporting,Monthly summaries,bi.v_tickets_month_region,bi_v_tickets_month_region,One month and region with activity.,resolved,BIGINT,
+Reporting,Monthly summaries,bi.v_tickets_month_region,bi_v_tickets_month_region,One month and region with activity.,avg_resolution_minutes,"DECIMAL(20,2)",
+Reporting,Monthly summaries,bi.v_tickets_month_region,bi_v_tickets_month_region,One month and region with activity.,met_target,BIGINT,
+Reporting,Monthly summaries,bi.v_outages_month_region,bi_v_outages_month_region,One month and region with activity.,month_label,NVARCHAR(250),
+Reporting,Monthly summaries,bi.v_outages_month_region,bi_v_outages_month_region,One month and region with activity.,region_id,BIGINT,
+Reporting,Monthly summaries,bi.v_outages_month_region,bi_v_outages_month_region,One month and region with activity.,outages,BIGINT,
+Reporting,Monthly summaries,bi.v_outages_month_region,bi_v_outages_month_region,One month and region with activity.,unplanned,BIGINT,
+Reporting,Monthly summaries,bi.v_outages_month_region,bi_v_outages_month_region,One month and region with activity.,customer_minutes,BIGINT,

@@ -1,0 +1,21 @@
+Model table,Measure,DAX,Description,Primary reporting view
+Sales,Completed Orders,"CALCULATE(DISTINCTCOUNT('Sales'[order_id]), 'Sales'[order_status] = ""Completed"")",Distinct completed orders in the selected order dates. One order can have multiple lines.,bi.v_sales
+Sales,Completed Net Sales,"CALCULATE(SUM('Sales'[net_usd]), 'Sales'[order_status] = ""Completed"")","Completed-order line value after discounts, excluding tax. This metric covers bookings.",bi.v_sales
+Sales,Completed Discounts,"CALCULATE(SUM('Sales'[discount_usd]), 'Sales'[order_status] = ""Completed"")",Total discounts applied to completed orders.,bi.v_sales
+Sales,Average Completed Order Value,"DIVIDE([Completed Net Sales], [Completed Orders])",Completed net sales divided by distinct completed orders.,bi.v_sales
+Billing,Invoices,COUNTROWS('Billing'),Invoice headers in the selected invoice-date cohort.,bi.v_billing
+Billing,Gross Billed,SUM('Billing'[gross_usd]),"Invoice line subtotal plus tax, before credits.",bi.v_billing
+Billing,Cash Applied,SUM('Billing'[applied_usd]),Payments allocated to the selected invoices in the full sample snapshot.,bi.v_billing
+Billing,Credits Issued,SUM('Billing'[credit_usd]),Tax-inclusive credits allocated to the selected invoices in the snapshot.,bi.v_billing
+Billing,Outstanding Balance,[Gross Billed] - [Cash Applied] - [Credits Issued],"Gross billed less applied cash and credits for the selected invoice-date cohort, as of the snapshot.",bi.v_billing
+Billing,Collection Rate,"DIVIDE([Cash Applied], [Gross Billed] - [Credits Issued])",Applied cash divided by gross billed less credits.,bi.v_billing
+Tickets,Support Tickets,COUNTROWS('Tickets'),Tickets opened in the selected opening dates.,bi.v_tickets
+Tickets,Resolved Tickets,SUM('Tickets'[resolved]),Tickets from the selected opening dates that have a resolution in the snapshot.,bi.v_tickets
+Tickets,Resolution Rate,"DIVIDE([Resolved Tickets], [Support Tickets])",Resolved tickets divided by opened tickets in the selected dates.,bi.v_tickets
+Tickets,Average Resolution Minutes,AVERAGE('Tickets'[resolution_minutes]),Mean elapsed minutes among resolved tickets.,bi.v_tickets
+Tickets,Resolution Target Rate,"DIVIDE(SUM('Tickets'[met_target]), [Resolved Tickets])",Share of resolved tickets handled within their priority-specific target.,bi.v_tickets
+Tickets,Average Satisfaction,AVERAGE('Tickets'[satisfaction_score]),Mean score (1–5) among tickets with a survey response.,bi.v_tickets
+Outages,Outage Events,COUNTROWS('Outages'),Planned plus unplanned outage events in the selected start dates.,bi.v_outages
+Outages,Unplanned Outages,"CALCULATE([Outage Events], 'Outages'[planned] = 0)",Unplanned outage events in the selected start dates.,bi.v_outages
+Outages,Customer Minutes Interrupted,SUM('Outages'[customer_minutes]),Sum of affected minutes for customers across incidents.,bi.v_outages
+Outages,Average Outage Minutes,AVERAGE('Outages'[duration_minutes]),Mean outage duration in minutes across events.,bi.v_outages

@@ -1,0 +1,5 @@
+id,code,name
+1,GUIDED_FIX,Guided Fix
+2,REMOTE_RESET,Remote Reset
+3,FIELD_VISIT,Field Visit
+4,BILLING_ADJUSTED,Billing Adjusted

@@ -1,0 +1,4 @@
+id,device_model_id,sku,unit_cost_cents
+1,1,DEMO-HW-001,6900
+2,2,DEMO-HW-002,9500
+3,3,DEMO-HW-003,12100

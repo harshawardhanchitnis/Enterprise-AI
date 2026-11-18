@@ -1,0 +1,103 @@
+{
+  "source": "WideWorldImporters-Full.bak",
+  "source_sha256": "e842bad6ce02f74f166947e559dab1b476edd7eaae3da2ab9e3f522f1dd87124",
+  "image": "mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd",
+  "image_id": "sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd",
+  "database": "WideWorldImporters",
+  "schemas": [
+    "Application",
+    "Purchasing",
+    "Sales",
+    "Warehouse"
+  ],
+  "built_at": "2026-11-12T15:57:38+00:00",
+  "tables": {
+    "Cities": 37940,
+    "Countries": 190,
+    "DeliveryMethods": 10,
+    "PaymentMethods": 4,
+    "People": 1111,
+    "StateProvinces": 53,
+    "SystemParameters": 1,
+    "TransactionTypes": 13,
+    "PurchaseOrderLines": 8367,
+    "PurchaseOrders": 2074,
+    "SupplierCategories": 9,
+    "Suppliers": 13,
+    "SupplierTransactions": 2438,
+    "BuyingGroups": 2,
+    "CustomerCategories": 8,
+    "Customers": 663,
+    "CustomerTransactions": 97147,
+    "InvoiceLines": 228265,
+    "Invoices": 70510,
+    "OrderLines": 231412,
+    "Orders": 73595,
+    "SpecialDeals": 2,
+    "ColdRoomTemperatures": 4,
+    "Colors": 36,
+    "PackageTypes": 14,
+    "StockGroups": 10,
+    "StockItemHoldings": 227,
+    "StockItems": 227,
+    "StockItemStockGroups": 442,
+    "StockItemTransactions": 236667,
+    "VehicleTemperatures": 65998
+  },
+  "blanked_columns": [
+    "Application.People.HashedPassword",
+    "Application.People.Photo",
+    "Warehouse.StockItems.Photo",
+    "Warehouse.VehicleTemperatures.CompressedSensorData"
+  ],
+  "left_out": [
+    "Application.Cities_Archive",
+    "Application.Countries_Archive",
+    "Application.DeliveryMethods_Archive",
+    "Application.PaymentMethods_Archive",
+    "Application.People_Archive",
+    "Application.StateProvinces_Archive",
+    "Application.TransactionTypes_Archive",
+    "Purchasing.SupplierCategories_Archive",
+    "Purchasing.Suppliers_Archive",
+    "Sales.BuyingGroups_Archive",
+    "Sales.CustomerCategories_Archive",
+    "Sales.Customers_Archive",
+    "Warehouse.ColdRoomTemperatures_Archive",
+    "Warehouse.Colors_Archive",
+    "Warehouse.PackageTypes_Archive",
+    "Warehouse.StockGroups_Archive",
+    "Warehouse.StockItems_Archive"
+  ],
+  "warehouse": {
+    "source": "WideWorldImportersDW-Full.bak",
+    "source_sha256": "e2f4a37c2db3aa494ca8f7bee2f52372b3d2cceac2ec7e3aa3b140bd1e77bee5",
+    "database": "WideWorldImportersDW",
+    "built_at": "2026-11-15T06:01:25+00:00",
+    "tables": {
+      "Fact_Sale": 228265,
+      "Dimension_City": 116295,
+      "Dimension_Date": 1461
+    },
+    "qualified": {
+      "fact.sale": "Fact_Sale",
+      "dimension.city": "Dimension_City",
+      "dimension.date": "Dimension_Date"
+    },
+    "coverage": {
+      "Fact.Sale.Invoice Date Key": [
+        "2013-01-01",
+        "2016-05-31"
+      ],
+      "Fact.Sale.Delivery Date Key": [
+        "2013-01-02",
+        "2016-05-31"
+      ],
+      "Dimension.Date.Date": [
+        "2013-01-01",
+        "2016-12-31"
+      ]
+    },
+    "blanked_columns": []
+  }
+}

@@ -1,0 +1,34 @@
+/// One reporting region. Imported snapshot of bi.v_region.
+table 'Regions'
+	lineageTag: faa2e445-6ea0-5ac4-b649-7e0b89214020
+
+	column region_id
+		dataType: int64
+		isHidden
+		lineageTag: 5fe9ffd6-9d9a-56f1-955b-9cbfe3aa3142
+		summarizeBy: none
+		sourceColumn: region_id
+
+	column region_name
+		dataType: string
+		lineageTag: 7007b568-3c8f-5948-b0b3-552f9af7ee1b
+		summarizeBy: none
+		sourceColumn: region_name
+
+	partition 'Regions' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_region. See BI Export/v_region.csv.
+				    Encoded = Text.Combine({
+				        "K0pNz8zPi89M0SmCsPISc1O5DHX88otKMhSCMlPSU7mMdFwTi0sUglITkzO4jHWC80uBUk6JxZl5XCY64alAKY/MnJxiLgA="
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=2, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"region_id", Int64.Type}, {"region_name", type text}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,47 @@
+relationship 5a61c1a7-3ccc-5e2a-9774-f75ee6d7c965
+	fromColumn: 'Sales'.date_key
+	toColumn: 'Dates'.date_key
+
+relationship b0d66df9-0365-5137-a76d-2b0110cc18cb
+	fromColumn: 'Sales'.region_id
+	toColumn: 'Regions'.region_id
+
+relationship f1826ccc-add8-5358-bc60-d77fa4782234
+	fromColumn: 'Sales'.plan_id
+	toColumn: 'Plans'.plan_id
+
+relationship ebb800b0-3de1-54c5-a6af-6ae40de52ccc
+	fromColumn: 'Sales'.channel_id
+	toColumn: 'Channels'.channel_id
+
+relationship ad346744-994d-5217-af9f-afcc170132da
+	fromColumn: 'Billing'.date_key
+	toColumn: 'Dates'.date_key
+
+relationship eab1176a-3bf5-5219-9e0e-56efe9b935d4
+	fromColumn: 'Billing'.region_id
+	toColumn: 'Regions'.region_id
+
+relationship 7d30d343-7949-50fb-a6fd-4a5dc321d1b4
+	fromColumn: 'Billing'.plan_id
+	toColumn: 'Plans'.plan_id
+
+relationship cc142c8e-fe2f-5487-a05a-a4e062497363
+	fromColumn: 'Tickets'.date_key
+	toColumn: 'Dates'.date_key
+
+relationship d2946e2c-1eb4-51c8-83f3-311decfbcfe5
+	fromColumn: 'Tickets'.region_id
+	toColumn: 'Regions'.region_id
+
+relationship 65ef8d80-7db3-5bd6-a8fa-48fdcde14b8c
+	fromColumn: 'Tickets'.priority_id
+	toColumn: 'Priorities'.priority_id
+
+relationship 92073b7e-2d53-5e82-a8a7-3271940a8f29
+	fromColumn: 'Outages'.date_key
+	toColumn: 'Dates'.date_key
+
+relationship a8891e46-81bf-5de5-9754-0e5ad2c617f5
+	fromColumn: 'Outages'.region_id
+	toColumn: 'Regions'.region_id

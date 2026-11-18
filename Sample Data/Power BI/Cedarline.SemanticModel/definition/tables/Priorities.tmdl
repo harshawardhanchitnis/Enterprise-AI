@@ -1,0 +1,41 @@
+/// One support priority and resolution target. Imported snapshot of bi.v_priority.
+table 'Priorities'
+	lineageTag: 8206070c-7e74-54fe-981a-cf832d1b55e3
+
+	column priority_id
+		dataType: int64
+		isHidden
+		lineageTag: 5f480eed-46f0-5e9e-ad0c-d10a2ba0dcab
+		summarizeBy: none
+		sourceColumn: priority_id
+
+	column priority_name
+		dataType: string
+		lineageTag: 7cf8bd0a-1364-5644-98bd-4c7fdec34939
+		summarizeBy: none
+		sourceColumn: priority_name
+
+	column target_minutes
+		dataType: int64
+		lineageTag: 2f8984cf-cc26-542b-8ded-6df306c70369
+		summarizeBy: none
+		sourceColumn: target_minutes
+
+	partition 'Priorities' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_priority. See BI Export/v_priority.csv.
+				    Encoded = Text.Combine({
+				        "KyjKzC/KLKmMz0zRKYCx8xJzU3VKEovSU0viczPzSktSi7kMdXzyy3WMTAy4jHT88otyE3N0DC0MuIx1PDLTM3QsDbhMdJyBmjOT",
+				        "gRImplwA"
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=3, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"priority_id", Int64.Type}, {"priority_name", type text}, {"target_minutes", Int64.Type}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

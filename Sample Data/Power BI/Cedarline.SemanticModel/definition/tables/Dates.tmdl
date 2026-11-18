@@ -1,0 +1,66 @@
+/// One calendar day. Imported snapshot of bi.v_date.
+table 'Dates'
+	lineageTag: 8957cede-a3a7-5289-905b-bd12ca5280f2
+
+	column date_key
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: b9e30455-0c94-5e8d-95d2-cd0ac6eb52d2
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column year_no
+		dataType: int64
+		lineageTag: 91a0412b-963c-5aac-b560-e08505eefdeb
+		summarizeBy: none
+		sourceColumn: year_no
+
+	column month_no
+		dataType: int64
+		lineageTag: 1811cf27-8b6f-58ee-b693-d01c87e0497f
+		summarizeBy: none
+		sourceColumn: month_no
+
+	column month_label
+		dataType: string
+		lineageTag: 1981a2ac-395d-50db-aa09-4252476dc82c
+		summarizeBy: none
+		sourceColumn: month_label
+
+	column quarter_no
+		dataType: int64
+		lineageTag: 108553aa-83e1-50db-a5ce-ce32ed946cb7
+		summarizeBy: none
+		sourceColumn: quarter_no
+
+	partition 'Dates' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_date. See BI Export/v_date.csv.
+				    Encoded = Text.Combine({
+				        "fdrLitxWAEXReb6lAn3O1fNrTIc0BOLYxHQG/vu46XoNpAUFktg1WuiMdP98fX/78vfbz8vPt9cfX759v/zz/dv7X4+br69/vH29",
+				        "/Pvf64/3t4/+W186//6SX7/Lx+3l8/LxmEcr2kCb0Ga0BW1F29D285YXNLgELoFL4BK4BC6BS+ASuBQuhUvhUrgULoVL4VK4FC6F",
+				        "y4DLOHXpfWO9tj63og20CW1GW9BWtA1tP2+3jR02uAQugUvgErgELoFL4BK4FC6FS+FSuBQuhUvhUrj01GXc9zCubTy3og20CW1G",
+				        "W9BWtA1tP2+3PRw2uAQugUvgErgELoFL4BK4FC6FS+FSuBQuhUvhUrgULoXLgMs4dZnuG5uu7df10Yo20Ca0GW1BW9E2tP283TZ2",
+				        "2OASuAQugUvgErgELoFL4FK4FC6FS+FSuBQuhUvhUrgULuPUZb7vaL62+bkVbaBNaDPagraibWj7ebvt6LDBJXAJXAKXwCVwCVwC",
+				        "l8ClcClcCpfCpXApXAqXwqVwKVwGXMapy3Lf2HJty3Mr2kCb0Ga0BW1F29D283bb2GGDS+ASuAQugUvgErgELoFL4VK4FC6FS+FS",
+				        "uBQuhUvhUriMU5f1vqP12tbLeLSiDbQJbUZb0Fa0DW0/b7cdHTa4BC6BS+ASuAQugUvgErgULoVL4VK4FC6FS+FSuBQuhcuAyzh1",
+				        "2e4b265te25FG2gT2oy2oK1oG9p+3m4bO2xwCVwCl8AlcAlcApfAJXApXAqXwqVwKVwKl8KlcClcCpcBl3Hqst83tl/b/tyKNtAm",
+				        "tBltQVvRNrT9vN02dtjgErgELoFL4BK4BC6BS+BSuBQuhUvhUrgULoVL4VK4FC7jzCUvj2+7n//5eLemR6ziUJwUZ8VFcVXcFHfE",
+				        "+0fewyihSCgSioQioUgoEoqEIqFKqBKqhCqhSqgSqoQqoUqoEhoSGudCT8crrt+Ff12fYhWH4qQ4Ky6Kq+KmuCPeJ3gYJRQJRUKR",
+				        "UCQUCUVCkVAkVAlVQpVQJVQJVUKVUCVUCVVC41zoccDi+rp8vDZPsYpDcVKcFRfFVXFT3BHvKzuMEoqEIqFIKBKKhCKhSCgSqoQq",
+				        "oUqoEqqEKqFKqBKqhCqhIaFxIrQ8zhEun+eflvv5p+VxjvCkDbQJbUZb0Fa0DW0/b5/LO2lwCVwCl8AlcAlcApfAJXApXAqXwqVw",
+				        "KVwKl8KlcClcCpcBl3Hg8j8="
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=5, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"date_key", type date}, {"year_no", Int64.Type}, {"month_no", Int64.Type}, {"month_label", type text}, {"quarter_no", Int64.Type}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

@@ -148,7 +148,7 @@ sources:
     include: ["wwiwiki.md"]
 
   # Cedarline Fiber: a synthetic fiber ISP (source tables -> warehouse -> reporting views -> Power BI), supplied
-  # separately in "Sample Data/" (not in Git). Without that folder these three sources are skipped at ingest.
+  # in "Sample Data/" (in the repository). Without that folder these sources are skipped at ingest.
   - name: cedarline-sql
     system: cedarline
     path: Sample Data

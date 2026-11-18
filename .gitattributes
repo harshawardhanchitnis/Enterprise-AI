@@ -3,3 +3,7 @@
 *.pbix binary
 *.png binary
 *.ico binary
+
+# Datasets are stored byte for byte: their SHA256SUMS files and recorded snapshot hashes must keep matching.
+Sample[[:space:]]Data/** -text
+datasets/** -text

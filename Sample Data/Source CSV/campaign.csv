@@ -1,0 +1,9 @@
+id,campaign_channel_id,name,starts_on,ends_on
+1,1,Demo Campaign 01,2025-01-01,2025-03-02
+2,2,Demo Campaign 02,2025-02-10,2025-04-11
+3,3,Demo Campaign 03,2025-03-22,2025-05-21
+4,1,Demo Campaign 04,2025-05-01,2025-06-30
+5,2,Demo Campaign 05,2025-06-10,2025-08-09
+6,3,Demo Campaign 06,2025-07-20,2025-09-18
+7,1,Demo Campaign 07,2025-08-29,2025-10-28
+8,2,Demo Campaign 08,2025-10-08,2025-12-07

@@ -1,5 +1,5 @@
 version: 1
-# Optional example using the separately supplied Sample Data folder.
+# Optional example using the Sample Data folder (the Cedarline package, in the repository).
 paths:
   data_dir: data/cedarline-example
   index_dir: data/cedarline-example/index

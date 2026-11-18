@@ -1,0 +1,47 @@
+/// One subscriber plan. Imported snapshot of bi.v_plan.
+table 'Plans'
+	lineageTag: ac5e9981-c271-5407-bc54-a8102a245392
+
+	column plan_id
+		dataType: int64
+		isHidden
+		lineageTag: 62640d08-50d1-502c-9f73-8baea26e66f3
+		summarizeBy: none
+		sourceColumn: plan_id
+
+	column plan_name
+		dataType: string
+		lineageTag: 69eda47a-bd7f-5efa-af86-38cdaff9b701
+		summarizeBy: none
+		sourceColumn: plan_name
+
+	column service_tier
+		dataType: string
+		lineageTag: b600bed0-8b75-5126-adb5-f09b41464828
+		summarizeBy: none
+		sourceColumn: service_tier
+
+	column download_mbps
+		dataType: int64
+		lineageTag: ed03a4da-3f2a-50c4-ac16-e898378af942
+		summarizeBy: none
+		sourceColumn: download_mbps
+
+	partition 'Plans' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_plan. See BI Export/v_plan.csv.
+				    Encoded = Text.Combine({
+				        "TcsxCsMwDIXhXafIATQ4SXOBQjsXegCj1BoEtmIsp7l+bWhJp8fHz8uR1EvA3FcpMRqXt7zYV+GCYTs0bhR8WrPBiHdZuQyjc3gz",
+				        "Y61CEZtg+pa5lWclDVQCNsB8Xhw+CifZU384uOB1N1E2G5bWfsAGWM42uf/YBR8="
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=4, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"plan_id", Int64.Type}, {"plan_name", type text}, {"service_tier", type text}, {"download_mbps", Int64.Type}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

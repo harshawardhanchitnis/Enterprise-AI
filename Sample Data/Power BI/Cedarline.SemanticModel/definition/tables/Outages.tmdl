@@ -1,0 +1,119 @@
+/// One planned or unplanned service outage. Imported snapshot of bi.v_outages.
+table 'Outages'
+	lineageTag: 2a6b5908-2e9a-5546-b3a9-f1cb8f937b6c
+
+	/// Planned plus unplanned outage events in the selected start dates.
+	measure 'Outage Events' = COUNTROWS('Outages')
+		formatString: #,0
+		lineageTag: 84846d1e-c3b0-5032-922c-c500e189087d
+
+	/// Unplanned outage events in the selected start dates.
+	measure 'Unplanned Outages' = CALCULATE([Outage Events], 'Outages'[planned] = 0)
+		formatString: #,0
+		lineageTag: a9bd003a-0eba-52bd-b2fc-edb339fac326
+
+	/// Sum of affected minutes for customers across incidents.
+	measure 'Customer Minutes Interrupted' = SUM('Outages'[customer_minutes])
+		formatString: #,0
+		lineageTag: 384e5fdf-0e3a-5a0c-a4f3-db51ed0fb968
+
+	/// Mean outage duration in minutes across events.
+	measure 'Average Outage Minutes' = AVERAGE('Outages'[duration_minutes])
+		formatString: #,0.0
+		lineageTag: d7ddb57f-83d1-5cf9-bb6b-33464c17949f
+
+	column outage_id
+		dataType: int64
+		isHidden
+		lineageTag: 6f5b3379-2424-508d-a5cb-21d980a43f42
+		summarizeBy: none
+		sourceColumn: outage_id
+
+	column date_key
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		isHidden
+		lineageTag: 697325ce-8b18-594f-b5e0-aee5491984f3
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column region_id
+		dataType: int64
+		isHidden
+		lineageTag: fbc4475b-37a6-54e1-a959-0487606b76b1
+		summarizeBy: none
+		sourceColumn: region_id
+
+	column network_node_id
+		dataType: int64
+		isHidden
+		lineageTag: 1ef3347c-fa37-5bee-8abb-4f25244e1df2
+		summarizeBy: none
+		sourceColumn: network_node_id
+
+	column cause
+		dataType: string
+		lineageTag: 078e362c-2172-5851-8f80-3ddfe0c78965
+		summarizeBy: none
+		sourceColumn: cause
+
+	column planned
+		dataType: int64
+		lineageTag: 60cdd749-d9b1-5e8d-ba8b-1bd51d0d00a8
+		summarizeBy: none
+		sourceColumn: planned
+
+	column duration_minutes
+		dataType: int64
+		lineageTag: 8f8d5232-acbd-5a08-91ef-b206fca3385b
+		summarizeBy: none
+		sourceColumn: duration_minutes
+
+	column affected_customers
+		dataType: int64
+		lineageTag: 646eade8-7e06-55c1-8e90-f23ca2f004e1
+		summarizeBy: none
+		sourceColumn: affected_customers
+
+	column customer_minutes
+		dataType: int64
+		lineageTag: 3c84b5f1-2255-5408-b4c0-0164df97bed6
+		summarizeBy: none
+		sourceColumn: customer_minutes
+
+	partition 'Outages' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_outages. See BI Export/v_outages.csv.
+				    Encoded = Text.Combine({
+				        "bVddjhs3DH7XKXoABRApiZSei/apBXqDhbs7CRbp2unaRtDb96PGHo1kAxskyNIUye+H9Ol6OXxbXt7f/Nvhsrx8X/7zn8u399PR",
+				        "/uu4XH6ePr+/HE9vLeT1cD0v/sc/h+NxwQeun4eLRX68H6+X5ewPX78ur5fl7eX1er6cPpbPs7//6x7jyHPg/CUU/Hj2XPyfh/fj",
+				        "ZTkejq+LJ09RffXEMTpeQ4nxY6Hq/zr9XD5/+eN0PvvgSZEg+cTKLt6yqoUiyRjJCMueiINLW2BgH32O/rd/r+8/PpbjBYER5XD2",
+				        "hUNweSsUDyM2+9/f/0bOX68WyQmN4PM5RSe3SPpC9vSYkpitn1CL01tc/UIVUbGMGRkfFrwTxZWtSrZ8aXq7JI8I67v2EYml1OFt",
+				        "RSte0AuFLQ5Fo5k0th3Zo7jIyVHHpxWZeHw6RCDkWWJ1dMMnJEuK4vM4dWGbECUWR7HXSQalDFkjsoqnQsVR2obEsra+r5TF/nhR",
+				        "QVO5vw8aeEkzlUoLTlIQ3EFCMCbAE/DJ+FU0oYQ7ThHRyKthHEFVZAZzEvq6A4XW1KqtUwkRGZBa2UZbtxJisOAyziuCKYgRwhg4",
+				        "bGNoPE35MRbD1RTEMW31ogXMoYytZaNVxsD4LihaG8s6V5ui6UQpO45bLFdLqiNimQ3vzBgt7zRFz4ZACeAiXjM7zj2viRqTGIoN",
+				        "CToFIVNyLL1cMdLMMzAJguGZUe4dMwEW9iRNNYDHoFYuGG3pDFf7zeQqEm1eIBpCazcrfSyWtAEWWYqLYSNjaAqLU1oDFy9TFRep",
+				        "F4t2Qf2xVg615a1KLnJ3tobZqAdCqdT+Ci7GjQfUKE4DZFSbY6VYo4upN8bPXLjpAaZAjNbyVi4gB0Pm2VJo4gEXELzTmU13KlfI",
+				        "zDCl6uIdsWZJyBrmrNUqSBBDLN1gbbY8NyatsWzP102Qoa61DrQFBObwYFcKfQSxufY+ULK9jy2UXaLunW23jM5BSQFgKezSTl42",
+				        "pzRKhpVsShpJXep+yPrE4NuYOGJMqfshaoeTTL0XaWytKi7tcGrSkklaYuLOEUtQunMW39bOyGuLLJB20n0gGyDjYtVkaGTNGGjX",
+				        "FcjzaFnMzY2z2hau3eV5RXSSgJksTJ1ycTlsTFkxnaVFtg4rscvdCYOsDjumrdWcgUKpLne00FpbdMMMVg1ygAZz7NqW1TfHxd02",
+				        "fMWGz2lLukIwbk/bs5iSZHE5943Y9uy0EWuz15Jdlt5TXO+QoXv83pgaJLmsfRuxeXZ+kFSyPUsWu9NUfeQVQx5iQsUdVPv4nxwj",
+				        "0ThC2HBFnfStxXkNnQuo7WRT0FV2ayuvt8vQGJhvHojAnQWG1dcmx0b5xoLipCNFYaXK0JUharuwJiepD+AmrJGuwZhlrA1O8jbY",
+				        "uwwGZal5cFQEStd1XUudBmAGBsWHTE524pIV2Sk4236Lmp3c0KJgFmwbYzABQAAZkw213xjhtl7HrqAre1ar07C/XVqtgwAMd9vE",
+				        "uPSU9sdAI+sQagaM5QRiOeXNhNbTdUIgrmdzpOg09qmmZ0uIUYLZYCSnaX/jkC8zWNkokGDXujsw2raaTt1k0+OA402l3y021Nnb",
+				        "YFJAK3JUp9opmNeTcCoVfaIADSi19MWmq1uMeYEJ0CqQltZuF7p+wxnTlvWELgVfCfoJH4yvMrkgtr8dj6yuUF/BTYWTtEv72iRm",
+				        "mKWf8CE9DotSW3ckFaGx78vbAT22ldvKTirVlR1a9UmtVKwppIAOS95fxW0VjF9N2j0o0f0P"
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=9, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"outage_id", Int64.Type}, {"date_key", type date}, {"region_id", Int64.Type}, {"network_node_id", Int64.Type}, {"cause", type text}, {"planned", Int64.Type}, {"duration_minutes", Int64.Type}, {"affected_customers", Int64.Type}, {"customer_minutes", Int64.Type}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

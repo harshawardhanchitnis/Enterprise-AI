@@ -1,0 +1,5 @@
+id,code,name
+1,LOW,Low
+2,NORMAL,Normal
+3,HIGH,High
+4,CRITICAL,Critical

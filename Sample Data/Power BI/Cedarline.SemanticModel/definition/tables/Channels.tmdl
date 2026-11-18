@@ -1,0 +1,34 @@
+/// One sales channel. Imported snapshot of bi.v_channel.
+table 'Channels'
+	lineageTag: 067f49bc-53b7-595b-a11e-e7f4cd958862
+
+	column channel_id
+		dataType: int64
+		isHidden
+		lineageTag: 6a6e6e2b-d30e-596a-978a-6b76bd36656a
+		summarizeBy: none
+		sourceColumn: channel_id
+
+	column channel_name
+		dataType: string
+		lineageTag: b5884303-d26c-5681-afb0-7977ac24f12f
+		summarizeBy: none
+		sourceColumn: channel_name
+
+	partition 'Channels' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_channel. See BI Export/v_channel.csv.
+				    Encoded = Text.Combine({
+				        "S85IzMtLzYnPTNFJhjLzEnNTuQx1wlOTuIx0glJLEjNzuIx1nBNzchScU/NKUou4THTcMlNzUhSCE3NSi7lMdQISi0rygOIA"
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=2, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"channel_id", Int64.Type}, {"channel_name", type text}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table

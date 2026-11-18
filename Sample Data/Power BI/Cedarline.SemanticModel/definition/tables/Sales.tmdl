@@ -1,0 +1,189 @@
+/// One sales order line. Imported snapshot of bi.v_sales.
+table 'Sales'
+	lineageTag: 68e47861-7223-58e8-b020-574d87f18c4a
+
+	/// Distinct completed orders in the selected order dates. One order can have multiple lines.
+	measure 'Completed Orders' = CALCULATE(DISTINCTCOUNT('Sales'[order_id]), 'Sales'[order_status] = "Completed")
+		formatString: #,0
+		lineageTag: 6807525b-2723-5394-83f3-8373065f5db6
+
+	/// Completed-order line value after discounts, excluding tax. This metric covers bookings.
+	measure 'Completed Net Sales' = CALCULATE(SUM('Sales'[net_usd]), 'Sales'[order_status] = "Completed")
+		formatString: $#,0.00;($#,0.00);$0.00
+		lineageTag: 5b70ef16-087b-58e8-93e3-682d376ca785
+
+	/// Total discounts applied to completed orders.
+	measure 'Completed Discounts' = CALCULATE(SUM('Sales'[discount_usd]), 'Sales'[order_status] = "Completed")
+		formatString: $#,0.00;($#,0.00);$0.00
+		lineageTag: 6e5b087a-e082-5c4a-8954-e776feb07798
+
+	/// Completed net sales divided by distinct completed orders.
+	measure 'Average Completed Order Value' = DIVIDE([Completed Net Sales], [Completed Orders])
+		formatString: $#,0.00;($#,0.00);$0.00
+		lineageTag: c74258c6-22d6-587b-b342-00732c5ede8e
+
+	column line_id
+		dataType: int64
+		isHidden
+		lineageTag: 79aaf5ff-a24c-5256-b61a-3d45064417ab
+		summarizeBy: none
+		sourceColumn: line_id
+
+	column order_id
+		dataType: int64
+		isHidden
+		lineageTag: a96829ed-e4d6-5208-8382-6514c2c55b65
+		summarizeBy: none
+		sourceColumn: order_id
+
+	column date_key
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		isHidden
+		lineageTag: 3faf6512-f63b-5eb4-b64a-9b88af4c7de0
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column region_id
+		dataType: int64
+		isHidden
+		lineageTag: ec0d4fa6-8d49-570d-9f39-001d04e34a47
+		summarizeBy: none
+		sourceColumn: region_id
+
+	column plan_id
+		dataType: int64
+		isHidden
+		lineageTag: 02c1e76d-71db-51a0-9601-36eeb55eba74
+		summarizeBy: none
+		sourceColumn: plan_id
+
+	column channel_id
+		dataType: int64
+		isHidden
+		lineageTag: 47040c84-2ca8-5785-986e-6ed972838727
+		summarizeBy: none
+		sourceColumn: channel_id
+
+	column order_status
+		dataType: string
+		lineageTag: 2ef75cbd-a1d4-5371-96ef-babe88494367
+		summarizeBy: none
+		sourceColumn: order_status
+
+	column quantity
+		dataType: int64
+		lineageTag: 06ccb102-01de-5500-86b1-03324ff3d129
+		summarizeBy: none
+		sourceColumn: quantity
+
+	column gross_usd
+		dataType: decimal
+		formatString: $#,0.00;($#,0.00);$0.00
+		lineageTag: dccffb11-b23a-5eea-b2c2-468ccd3bb316
+		summarizeBy: none
+		sourceColumn: gross_usd
+
+	column discount_usd
+		dataType: decimal
+		formatString: $#,0.00;($#,0.00);$0.00
+		lineageTag: f31468cb-50a4-57aa-8655-d607bf5455f9
+		summarizeBy: none
+		sourceColumn: discount_usd
+
+	column net_usd
+		dataType: decimal
+		formatString: $#,0.00;($#,0.00);$0.00
+		lineageTag: 2b1c1aa8-7c78-512a-81cd-96b92eb3c623
+		summarizeBy: none
+		sourceColumn: net_usd
+
+	partition 'Sales' = m
+		mode: import
+		source =
+				let
+				    // Snapshot of SQL Server bi.v_sales. See BI Export/v_sales.csv.
+				    Encoded = Text.Combine({
+				        "lV1ZktxIjv3XWagxx+Lbdx+gj1Amq0rrkY0mVV1SffTtGyCZ4XCGBwFZWZZCMiJIuj/H8rDkt6/vb799/WP7/tcfb3/phz++/Hz7",
+				        "7f/e/rP99favr9/f9Z/+/PZl//P3//3y/v72bVz+4+eXn3//2P7995f3n19//mf711/ff/z47e8f8i1ff/z+/e/3n/tf3t/2Pz/B",
+				        "BhsmzJ8TfEb5KH+l7R/f///Pb28/3/6Qv3H/n5S2pP/bP35Cuegh0fQK+bESgEPk+PyJ5EsPmfwZj3vMd+lDZP/4ieVrH3fJcnWW",
+				        "/6wEwhA5Pn/SSz7ukvQO7ruUrZwSfDwX612+vP/+9u3Vq9StniL4OTV9ystNyhDZP35qWxs3gV0i30v0rZ8SpI+1r979coE8X3o8",
+				        "F+qW6J2eXz7vL8+7jFwDj/tA2+8C908GcgWO9+/7ffB+kUE2wmx/3e+Dzn3kDXg82yHhrBrkDQYAoO4S5IEGygZlQK3uoPFWW66q",
+				        "A2q4r8EEnOeHk5PSHi+UFN58uc0CbCAL3B/LLTtMPtxQcTBk8n4+8/bPP9/eVyjQQw/jcj7f5bz8+dtlIwYA5CNHzj/Kcw8IAOxS",
+				        "5ErJChkQ8L41+X5rRFdgfmwnwS4Ddmv6WIF+rIBsfxm7CaHbyPZXe0ZD2ynqEj9AUPX08K5wzrVeCcjmd7s5gaNDgpJkdSdHdKes",
+				        "FBkYHIeUnTsJFg0W0oa+MiBRZvRQh+lQhug+nbz5sAeq6fwtIjn8Qx3sT+eeHSobGYvAEfVOslZDGagijkCBRN0OfQCHRWTnjfpG",
+				        "xjDkU2G/Oqosa57GUocMIsu/GYeg7K8PjqkWoODjsSh9aMO7RWN5WRqvX/a7gPNssh08IFoi9ooF/nmsQd7vk537lI2HRVBd72p3",
+				        "rhsPt+A0pc45ZXEe2sBNCy2BqIxuzS++MPNGJouyS/bZ9GXA9aVkmSZ9cBr6sQjPN5Ivxsdaq8HzD0+WY0xWwaG/cFkUGo/7pAhG",
+				        "s6jAbM3WK1VlLGMuWy7DZJfdZDlKJ9ctfwChfAbc2D9zuW25jTXA/T6Oe5z7lrtd6+PZTlXwdHmRtTMYOHRN9nRUkcWHcZPDMPKz",
+				        "LbU3wq0Yk1Ai3lShrQyTcHogzrkuvJWBATWq/uEpeSv5YX3hMAjefSRCKLO/79+nbqVeXRBvDdpWmtWHh6l/uZ9dnu8Bs0QRO1XT",
+				        "VtOA8xFWrOBsXKMKWwV7BAKRW8Wt4uPZ8LCH7GGt0lanGFG1FHtaqvJWh0nYn8/1WmrearZn4VVosa9DOdahbLXMXosLgyqR4lAF",
+				        "GJNpWzVRwuG7Oh5V7Vs1qqC/3FezRy1tLdmgh1wvucHWwD5aICJruDVDFqSP17kxIo22NnCQasQvary1gQI8YiS61VMtby1bJxlf",
+				        "nFG7AmVrQxfEdE6rWxvO4S7j2rfWtjZAcDqueOt/tL61bj1xf6G7vFayd3mlQswx6LIqwyCcq+ZsTsetT94h+tqw09aNV9BDnAnL",
+				        "Ng1VgBtGAtOet56tExbwJXrZerE+C/tKp9etV/t0FAkSett6u3IT3tN1+TDeiD6M9j17pPSRMQ79pQNr0AAaKiewqv5QI6+sFihT",
+				        "koaLiDWir0HMm/4YOIB/8ECUtP6YUIYj9xLXOOVhiOt2MDX3nCCo5UnlGgqT94jy/qna6CTg+YE4IfpjDDlHlkNWLfUR1ZQIlQQa",
+				        "zT54xTy4yJc7vHOKMDO3Cr/XArJQMJEIAfYFFNYPTrEcDJzP2qlrCcNr1KUPEL6gvCJMHsMRC71i1EApRShzJOSzpBpjQbUamfzg",
+				        "DvTLH8RiUeNHvo4APUMw0IAUQp5uDg5GATASfgLqqsKsmf2DqGw8ot0rDugxeRHAwStg3TjANStdjmxp1kCkB4JtwAEL1RoBzl1D",
+				        "Iiw2hOcANlRTGr4xPVyc+ycUbGCzipMiNlH+0I9XF/neAwHlfR68Yzm8MJ+y1+iIhluJFNLSJCv9YB7rAQ6X1gHSPATZqCmSiCD5",
+				        "amLLukU2jAQcNOzI7sfCrGqesUGCDTJMNJ86+hXBBySwoAGLneuPZBVIgEGDe8Ic4+OBBBg04k7Vc6EUC8tXcJqVvEu/AMtFDJaN",
+				        "jSh5FmwYOjJRyKCwXGYISbXlkfgTWPNUPBNLkSPGgg8e+MDXSQcTgADLgltqEiOOMbCghI1hKR9E8E10ACwQYROFcMhfYAGIISih",
+				        "h3yTLOtiKEo8fBMnJIcsX5yNq3Eshpe/zHJJviSwAplFWbFM1nENpb0gy0XZpLDwg3O606RZ85iDtMaDq/OxmAUducxRoI/8LOjI",
+				        "1bqTEZ88CzwsaVk/tOIdprKgIxvaKmbTiyxnMWRFf2nTLTqKbEiBuVDBR2KRty8XxsJHRxF0FJqz7/7CF7ms8JxyC0gJOMqU4OQI",
+				        "lQtF09zlmhZ210PAUarNuUROS5HFLs1mUCjiZxeBR+kzER55tSofa7IJgQAbClW+zHKbLSYlAKlGfUAkawNVLnqwmw9VxfdqoMoG",
+				        "GXJT3b/IrQQfht7E/DKKsKa2CjpqsfE/xpZeCyGqJR8xsoiCj9rmRfRVThV4GKIzPXz726oLedaWrtyB53k0uaiZkCWUkoAmlzRT",
+				        "HBMrdGmyP+3iefheTpNHamz9ZozcS8DxoD3LQeD5fnMTcLRiVU6A9oMm0GgjDbJDww9ZmpbJtLmIZ8lMT0Kyq4b+3MtLfE3aBRrd",
+				        "2BUOYr7LP3eYoyM/4u6y0oYH3X17P3buclEnm+fie4atCy4MDQocSUBCF1z0bInGmBfbBRndEB1lw1Ac0QUbvdrMYgS9XbBh6FA4",
+				        "sj2ulJZQ9Tn2cJUN7mRomtWomyDAnQwdTgeEYkU8GFHLOeJtMhd3MpRswiNSsbSToaaIJsRb406GZuv5BqoRcedCh8pINXL4cedC",
+				        "qy0Tw1u2EXcatFkKJuCe4E6DdrveAfODSoNCsnwy+QkT1HcwRZZ7weQdH4oaIsBIn0KKpFxRlRDQL7KoqFwosIUrRaQEDYYOPXMZ",
+				        "boIXVTvAJW/i6k3U0wDV+vEBLwiVEYVmHS6KrGLfEPpcksNjs1YvpXSoqbbEYNEpKiH6IEVzMGGAe/ElWncrkNxBdQ6Q5vyov4Rq",
+				        "D9GQ5XBSxC+Rq94E5rm60V9z5UJxojQC/DXqOuOECnYpDVTsGDo0HZ67u+YCCOxzeZsvpUyoYUP3FIC/GOpa0URpBPxOVCbU1GEC",
+				        "hBZemVAia/MD8Q8qE2oqMU8mj73VEFjQFJS88iCtNVUq1NChN0n66b0EFmTKb1KkDA2VDaVRpr/raZ79zmVZswCDujVAAb4AlQrl",
+				        "kVVLR3uDWwSLSoYyXAsd8NY5RuVCLR9agupa2VCmOfXneluoXOhcpAkRKXl7zjZyCpTnoTKhPFXrYqTSGZULNdWaWEOGSMlQU6+5",
+				        "lwM+1dVb0CsPypfibV9xKA+ak3VOIOB4Kg9qyzUx1CigPGieAla+zTegUqB5qt6O7K4SoJnnphF/vZUBzfmaNnRIYVT+M5dfaGdQ",
+				        "6jNX6zlF1KBSn4b+PAu1PDWo3GfutpoQXBoIlfosQ1mcJ8qzCUp9FpiTk/5OKfVp6c+P13qJcWU9LfMZ651Q1rPwHCb5a66sZzGR",
+				        "SIowmKic54P3LAdRHbiXIMLUcEIJnV3lPEuz8UtEZSrlWS7FW5HmGKU8TUHnqcacFBIq5VnhShx5cFLKs07ACLDpqJRnJVsxF/HC",
+				        "lfOspr47h8Iz5TwN75larA0DlfWsxZaQRpwn5TzrJWkSaYNS1rM2W94IPgGHynrWPnc++LSC0p6myPOmacbiQ2nPBjZJHqjxQKU9",
+				        "DfUZyxai0p6NZlT5Dp7Snob6THCmx04ltbL4ynmacs9o/Tsq69lM3W+JvZYAo9Xn8sWXNkgJT1PxeaYiPC9SGU9b9PlBy74M0JTs",
+				        "7Gn2p/2tVarT0p05FKkq1dnROiRwz2kpy2lrPimSG0SlOjvPDZIeXYzKdPZslxsC0YjynL3MR94Hq7Kcvdqu5IjHpCxnb3NGyzer",
+				        "ynL2bnn6AFVHSdsF05z6eSLdzEKQOjsJInZnuo1864PkzB+dFA74SGt0LNOZI+wAKbmepqIMchtXSKOwlOd0QKBPilQpmNLPFOKy",
+				        "SZNDaXIwAgQpyapRar98r75R6nOzTKgjVJBhGE+Cl1VWJioj9XoA5h4G18EgjViey0C9jVZFDmRPcmzPNBazxCdFdBqpJwLDAaX0",
+				        "EZHcuO+kxtqynnBWqbwyBqR09FwGGqhtI+Uq4cJt+f27WhEIT6MGvC5U9VAxzfYtYE1Jwwkc9Vyn3vUUhz6U6TiPpS1I62At51lC",
+				        "J0X9FttxDrEnFFyYnvObdIxVo5pAMIWgZ5Gwt8+af0GTIsmRZltSzxtN5ixU60Ao6ECjN0qEJyFtPzf95zeFJlZrqLEydaCndfWQ",
+				        "qA3ohvkMImpvQaeZcg70rcvLE9tcZ8AXJG1Cp2z50ogO1TZ004dOKVLaRtqIbjvRa8zLJW1Fp3atkfBMszajU5+npwQyH8SCD05z",
+				        "NYFbzkUsG8tgAycMddmzbBHjlaD1do0FIUxXn9dDCOuQAp6fMXAveSS+8FxrW2QRwoIQLtb558gTCiR4GlxCkcpCYkEIX/yOu1wQ",
+				        "sYCDF7HJrQeWBRk5zUSIm2GlLIuVweapIIT6LF9tyM+zjMOdKSGvnSfdEbErWZBhWtZTj5AulHWAhYlT8tkUfG9XsiAjTwk1iDyh",
+				        "IMPSoKEaH8qCi9xsKBCSEnDkfk3OelJF4GB62LFFioSpCDqKaVGrkVYcKvJIlgfl0DSUIq9R6Jobc+8lX16G1qD0amLNtBgCjZLn",
+				        "cUK+kS063cRwoTnkWhaBRjHFOvTREuccsCI7VJrlhAKlSFQEHIYNTR8NIS/95Sq4qMlavdDMFnmSCtdiBC/+qvLFFWcKOiAll5je",
+				        "9tNz8E5kla+25Z8cilGqAKNmO2wrop+qPJIt/4SQfqo6+KbOhdkRYFQBRh0tayk0Eo2qAKP2a2XbfcU5NQFHS3Y4DwcokSbrbMo/",
+				        "9ykW/tI3AUfD2TX3T1cTcBgO9GwU8pRGk9doPNMHkaVvAo+WZ2bEd76awKMVy91EFHaTV2l1zjQE3kznIrU5oxSQEnC0bolaCBEB",
+				        "XfDR07Vy36ECqctFHWxvTCRY6bLYHW1gFEjkUZelthWgFMm8UBd8dLaOXkR5dEGHKQOF9NJ1sOjogo5e7IyDSBDWBR2mBDSF+nCo",
+				        "Czp6swEf3TuiXUdmTUXjoeQa66KkEaWkj0E2r1hRVi2WzLCcGhpyqa+d0JYiBCrwWI1iIrt2gYIuVifhwYrWICZYvU5T/5kodq+y",
+				        "san/hBYpNGctQDD98BjqcmWlklO75p4cZ421PM2SoqFRb6wGxMzZTK/PsDkhrKTfddKmP1VN+18AZ5fcM3is3pllRCHC2bAaU7i0",
+				        "It2n1FidRxgeKIXmwbA2EBk29GyE8QalqU8HU8FOwCawslzQrLMWGcqmbCZ02yIRsHWsniAmSxyGeglY43bTG7+XgQaoedaFs4Wg",
+				        "KUb1sPYSIlm/IeCTsx4OZFsXGwGVdhWb/vi9YDpQ5cbKM+KUkcfACA7WPJRtka8R88paOYrDFz0ZX0/lqKuLfWbMfJAojUfp2unj",
+				        "OBusaRdTE3pGD556I7mE0K5GqDOcSecymsGMPWQkSL7c9MgnDAGEBCB0mbXiK1MSeFCZZy26Lj2TfLmpCj0L5NwhlYKOmRkNxHtM",
+				        "chlN7UghrpJ1Xicn27kecM5ZJ3ZaZjRUp8k6s5PxOvnbHcAp6GDjjPZILob3uZ08zlj/CMJuGA7WwZ18Ic79w6KjO7lEKMTpAQUc",
+				        "pkH+HN/pvpaAw5CikCNBM+sET+5zeXJEc2dZgJzm2Vs+gLN8uakLTaH5Vpzl5fOvNjJylu0x1CiG2CXOAo7Mc+tZ4L10rGu+zgf3",
+				        "jkoWdNiJnjE/LAs6DDV6pov43g/LAg5TILrnH/3zlQUceTSgnKeSvXG18qk85WPv2la4yPeUoTSCiq0ILgracSMRY1kEF4V+sSqS",
+				        "i7xBmdpP7mehcBFIlGznLcYivaLTfqeBPKHHE1AYUhQ5FLgVQUWZugwCRU5c5LIyTYEP9EFwFVTUifoKjF3iKsAwvGgKNZ1zlS82",
+				        "XfEJPqivuyNS5c0rzYkbf+Gr4OJaHepjsAo46gAHhUZjcC3eL6Gg/JDZP4qM+/shFjLN/UUMC6Hu/oaEZ6G9Hf7+txAshG5/Q8Di",
+				        "erybcr+4ntzR8wshdqe7L4SyO3R9IVTc8eYLoerOHV8INXeA9kKou5Otn4V6uhsfvbge3LHOCyF0ZycvhMidbLwQYnc870Iou3Nz",
+				        "F0LFHU+7EKru4NiFUHPnsy6Eujs49UkoR4Z/LqTAn8q5kEJ/5OVCim7HUC4E/EmPC6HsD2BcSBV/eOBCKjDQbyHV/Gl5C6nuT7B7",
+				        "llL235sRt5AKzGxbSKE/bGwhRf4AsIUU+9O1FlLZnXe1ECr+NKmFVPUnPC2kmj+YaCHV/WlBz1Ja2eBM4lkIgT8dZyGF/uyZhRT5",
+				        "A2EWUuxPM1lIZX++yEKq+CM8FlLVH6uxkGr+5IqFVPdHSjxLUWAewkIK/AkFCyl0hwAshMhvzF9IBdreF1LZb0VfSBW/hXohFWhq",
+				        "Xkg1v294IdX9ht5nKaU2vZ7ZhVSgkXUhhX4n5kKK/N7IhRT7nYcLqex3Ai6kit9nt5CqfvvbQqrdtnAtBLrfV/UspaSm17W0kAK/",
+				        "nWghhX6vzkKK/P6ZhRTfNn4sBLLfjLGQKn6jw0Kq+s0HC6nml/YvpLpfbv8sVQJl4gsp8Au3F1Lol0UvpMgvV15IBUqBF1LZL89d",
+				        "SBW3tHQhFCj3XEg1v55yIdX9Gsdnqb3i06kfXEgFivoWUuiXoy2kyC8QW0ixX361kMq3JVELgeLXHC2kql8HtJBqbg3LQqj7pSXP",
+				        "Ui35hRsLKfALKRZS6JYoLITILxpYSLGf7l5IZT8FvZAqfnp3IVX9nOtCqvn5zIVU93OMz1L9PkG2EAA/ZbWQQj8ntJAiP0+zkAqk",
+				        "QZ6k/gs="
+				    }),
+				    Bytes = Binary.Decompress(Binary.FromText(Encoded, BinaryEncoding.Base64), Compression.Deflate),
+				    Parsed = Csv.Document(Bytes, [Delimiter=",", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars=true]),
+				    Missing = Table.ReplaceValue(Headers, "", null, Replacer.ReplaceValue, Table.ColumnNames(Headers)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"line_id", Int64.Type}, {"order_id", Int64.Type}, {"date_key", type date}, {"region_id", Int64.Type}, {"plan_id", Int64.Type}, {"channel_id", Int64.Type}, {"order_status", type text}, {"quantity", Int64.Type}, {"gross_usd", Currency.Type}, {"discount_usd", Currency.Type}, {"net_usd", Currency.Type}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table
