@@ -41,7 +41,7 @@ sources:
   - name: context                     # team-authored project context: glossary and notes
     system: petclinic
     path: demo-estate/docs
-    include: ["**/*.md"]
+    include: ["**/*.md", "*.operations.json"]
   - name: bi                          # team-authored Power BI project (PBIP: TMDL model + PBIR report)
     system: petclinic
     path: demo-estate/powerbi

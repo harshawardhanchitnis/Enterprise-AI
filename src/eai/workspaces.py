@@ -170,7 +170,8 @@ def bi_models(graph, lookup=None) -> list[dict]:
         model_name = md.get("name")
         visuals = []
         for v, vd in sorted(g.nodes(data=True)):
-            if vd.get("kind") == "visual" and v.startswith(f"bi:visual:{model_name}/"):
+            if vd.get("kind") == "visual" and ((vd.get("props") or {}).get("model") == model_name
+                                                   or v.startswith(f"bi:visual:{model_name}/")):
                 fields = sorted({g.nodes[u].get("name") for _, u, ed in g.out_edges(v, data=True) if ed["type"] == "uses"})
                 visuals.append({"visual": vd.get("name"), "id": v, "fields": fields})
         out.append({"model": model_name, "id": m, "tables": tables, "measures": measures, "visuals": visuals})

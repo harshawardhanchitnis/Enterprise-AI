@@ -146,6 +146,10 @@ def parse_tmdl(text: str) -> list[TmdlObject]:
             i = nxt
             continue
         owner = stack[-1] if stack else None
+        if owner and stripped in ("isKey",):
+            owner.props[stripped] = "true"
+            i += 1
+            continue
         pm = _PROP.match(stripped)
         if pm and owner is not None:
             owner.props[pm.group("key")] = pm.group("val").strip()
@@ -408,6 +412,8 @@ class BiColumn:
     data_type: str | None = None
     source_column: str | None = None
     expression: str | None = None  # calculated column (DAX)
+    span: tuple[int, int] | None = None
+    key: bool = False
 
 
 @dataclass
@@ -417,6 +423,7 @@ class BiMeasure:
     format_string: str | None = None
     description: str = ""
     span: tuple[int, int] | None = None  # lines in a text file; None for .pbix
+    format_known: bool = True
 
 
 @dataclass
@@ -427,6 +434,8 @@ class BiTable:
     m_expression: str = ""
     span: tuple[int, int] | None = None
     text: str = ""
+    date_marked: bool | None = None
+    partition_count: int = 1
 
 
 @dataclass
@@ -437,6 +446,9 @@ class BiRelationship:
     to_column: str
     active: bool = True
     span: tuple[int, int] | None = None
+    from_cardinality: str = "many"
+    to_cardinality: str = "one"
+    cross_filter: str = "oneDirection"
 
 
 def bi_id(kind: str, model: str, table: str, name: str | None = None) -> str:
@@ -445,6 +457,23 @@ def bi_id(kind: str, model: str, table: str, name: str | None = None) -> str:
 
 def bi_ref(model: str, table: str | None, name: str) -> str:
     return node_id("bi", "ref", f"{model}/{table or ''}|{name}")
+
+
+def simple_projection(m: str) -> bool:
+    """Accept a navigation step with only a static, optional column rename."""
+    name = r"[A-Za-z_]\w*"
+    literal = r'"(?:[^"]|"")*"'
+    arg = rf"(?:{name}|{literal})"
+    pair = rf"\{{\s*{literal}\s*,\s*{literal}\s*\}}"
+    return re.fullmatch(
+        rf'\s*let\s+'
+        rf'(?P<root>{name})\s*=\s*(?:Sql|PostgreSQL)\.Database\(\s*{arg}\s*,\s*{arg}\s*\)\s*,\s*'
+        rf'(?P<nav>{name})\s*=\s*(?P=root)\{{\s*\[\s*Schema\s*=\s*{literal}\s*,\s*'
+        rf'Item\s*=\s*{literal}\s*\]\s*\}}\s*\[Data\]'
+        rf'(?:\s*,\s*(?P<rename>{name})\s*=\s*Table\.RenameColumns\(\s*(?P=nav)\s*,\s*'
+        rf'\{{\s*{pair}(?:\s*,\s*{pair})*\s*\}}\s*\)\s+in\s+(?P=rename)|\s+in\s+(?P=nav))\s*',
+        m,
+    ) is not None
 
 
 def build_model_result(model: str, tables: list[BiTable], relationships: list[BiRelationship],
@@ -476,7 +505,9 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
             result.nodes.append(Node(id=cid, kind="column", layer="bi", name=f"{t.name}[{c.name}]",
                                      source=ctx.source, path=ctx.path, passage_id=t_pid,
                                      props={"model": model, "table": t.name, "data_type": c.data_type,
-                                            "calculated": bool(c.expression)}))
+                                            "column": c.name, "source_column": c.source_column,
+                                            "calculated": bool(c.expression), "key": c.key,
+                                            "line": c.span[0] if c.span else None}))
             result.edges.append(Edge(src=tid, dst=cid, type="contains", evidence=t_pid))
             if c.source_column and len(sources) == 1:
                 _m_column_edges(result, ctx, model, t.name, c.source_column, cid, sources[0], renames, t_pid)
@@ -492,7 +523,10 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
             m_pid = pid(meas.span, f"measure={t.name}.{meas.name}")
             result.nodes.append(Node(id=ms_id, kind="measure", layer="bi", name=f"[{meas.name}]", source=ctx.source,
                                      path=ctx.path, passage_id=m_pid,
-                                     props={"model": model, "table": t.name, "measure": meas.name}))
+                                     props={"model": model, "table": t.name, "measure": meas.name,
+                                            "expression": meas.expression, "format": meas.format_string,
+                                            "format_known": meas.format_known,
+                                            "line": meas.span[0] if meas.span else None}))
             result.edges.append(Edge(src=tid, dst=ms_id, type="contains", evidence=m_pid))
             for ref_table, ref_name in dax_references(meas.expression):
                 result.edges.append(Edge(src=ms_id, dst=bi_ref(model, ref_table, ref_name), type="uses",
@@ -529,7 +563,11 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
             text="\n".join(head) + ("\n\n" + body if body else ""), node_id=tid,
         ))
         result.nodes.append(Node(id=tid, kind="table", layer="bi", name=t.name, source=ctx.source, path=ctx.path,
-                                 passage_id=t_pid, props={"model": model, "sources": sources}))
+                                 passage_id=t_pid, props={"model": model, "sources": sources,
+                                                         "direct_projection": t.partition_count == 1
+                                                         and simple_projection(t.m_expression),
+                                                         "date_marked": t.date_marked,
+                                                         "line": t.span[0] if t.span else None}))
 
     for r in relationships:
         r_pid = pid(r.span, f"relationship={r.from_table}.{r.from_column}->{r.to_table}.{r.to_column}")
@@ -540,7 +578,9 @@ def build_model_result(model: str, tables: list[BiTable], relationships: list[Bi
             text=f"Power BI relationship in {model}: '{r.from_table}'[{r.from_column}] -> '{r.to_table}'[{r.to_column}]. Active: {r.active}."))
         result.edges.append(Edge(src=bi_id("column", model, r.from_table, r.from_column),
                                  dst=bi_id("column", model, r.to_table, r.to_column), type="relates_to",
-                                 evidence=r_pid, props={"active": r.active}))
+                                 evidence=r_pid, props={"active": r.active, "from_cardinality": r.from_cardinality,
+                                                        "to_cardinality": r.to_cardinality,
+                                                        "cross_filter": r.cross_filter}))
     return result
 
 
@@ -600,12 +640,15 @@ class TmdlConnector:
             if obj.kind == "model":
                 is_model_file = True
             elif obj.kind == "table":
-                t = BiTable(name=obj.name, span=(obj.start, obj.end), text=line_slice(ctx.text, obj.start, obj.end))
+                t = BiTable(name=obj.name, span=(obj.start, obj.end), text=line_slice(ctx.text, obj.start, obj.end),
+                            date_marked=obj.props.get("dataCategory", "").casefold() == "time",
+                            partition_count=sum(c.kind == "partition" for c in obj.children))
                 for child in obj.children:
                     if child.kind == "column":
                         t.columns.append(BiColumn(name=child.name, data_type=child.props.get("dataType"),
                                                   source_column=child.props.get("sourceColumn"),
-                                                  expression=child.expression))
+                                                  expression=child.expression, span=(child.start, child.end),
+                                                  key=child.props.get("isKey", "").casefold() == "true"))
                     elif child.kind == "measure":
                         t.measures.append(BiMeasure(name=child.name, expression=child.expression or "",
                                                     format_string=child.props.get("formatString"),
@@ -621,7 +664,10 @@ class TmdlConnector:
                     tt, tcol = _ref_column(tc)
                     relationships.append(BiRelationship(ft, fcol, tt, tcol,
                                                         obj.props.get("isActive", "true").lower() != "false",
-                                                        (obj.start, obj.end)))
+                                                        (obj.start, obj.end),
+                                                        obj.props.get("fromCardinality", "many"),
+                                                        obj.props.get("toCardinality", "one"),
+                                                        obj.props.get("crossFilteringBehavior", "oneDirection")))
         return build_model_result(model, tables, relationships, ctx, model_node=is_model_file)
 
 
@@ -693,14 +739,24 @@ def pbix_model(pbix) -> tuple[list[BiTable], list[BiRelationship]]:
         desc = row.get("Description")
         table(row["TableName"]).measures.append(BiMeasure(
             name=row["Name"], expression=row.get("Expression") or "",
-            description=desc if isinstance(desc, str) else ""))
+            format_string=row.get("FormatString") if isinstance(row.get("FormatString"), str) else None,
+            description=desc if isinstance(desc, str) else "", format_known="FormatString" in row))
     for row in _df_rows(getattr(pbix, "power_query", None)):
         table(row["TableName"]).m_expression = row.get("Expression") or ""
+    for row in _df_rows(getattr(pbix, "tmschema_tables", None)):
+        if row.get("Name") in tables and "DataCategory" in row:
+            tables[row["Name"]].date_marked = str(row.get("DataCategory")).casefold() == "time"
     rels: list[BiRelationship] = []
     for row in _df_rows(getattr(pbix, "relationships", None)):
         if row.get("FromTableName") and row.get("ToTableName"):
+            left, _, right = str(row.get("Cardinality") or "").upper().partition(":")
+            cardinality = {"M": "many", "*": "many", "1": "one"}
+            direction = {"both": "bothDirections", "single": "oneDirection"}.get(
+                str(row.get("CrossFilteringBehavior")).casefold(), "unknown")
             rels.append(BiRelationship(row["FromTableName"], row["FromColumnName"], row["ToTableName"],
-                                       row["ToColumnName"], bool(row.get("IsActive", True))))
+                                       row["ToColumnName"], bool(row.get("IsActive", True)),
+                                       from_cardinality=cardinality.get(left, "unknown"),
+                                       to_cardinality=cardinality.get(right, "unknown"), cross_filter=direction))
     # pbixray reports internal tables such as LocalDateTable_*; they carry no project knowledge
     keep = [t for name, t in tables.items() if not name.startswith(("LocalDateTable_", "DateTableTemplate_"))]
     return keep, rels

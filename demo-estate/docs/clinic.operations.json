@@ -1,0 +1,109 @@
+{
+  "system": "petclinic",
+  "metrics": {
+    "owners": {
+      "title": "Owners",
+      "description": "Distinct owners in the contact view.",
+      "unit": "owners",
+      "sql": "SELECT NULLIF(COUNT(DISTINCT owner_id),0) FROM v_owner_contacts",
+      "assets": [
+        "data:view:analytics.v_owner_contacts"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Owners"
+      ]
+    },
+    "pets_per_owner": {
+      "title": "Pets per Owner",
+      "description": "Total registered pets divided by distinct owners, including owners with zero pets.",
+      "unit": "pets per owner",
+      "sql": "SELECT 1.0*SUM(pet_count)/NULLIF(COUNT(DISTINCT owner_id),0) FROM v_owner_contacts",
+      "assets": [
+        "data:view:analytics.v_owner_contacts"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Pets per Owner"
+      ]
+    },
+    "owners_without_phone": {
+      "title": "Owners Without Phone",
+      "description": "Distinct owners whose phone is null or empty. An empty result is blank.",
+      "unit": "owners",
+      "sql": "SELECT NULLIF(COUNT(DISTINCT owner_id),0) FROM v_owner_contacts WHERE telephone IS NULL OR telephone = ''",
+      "assets": [
+        "data:view:analytics.v_owner_contacts"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Owners Without Phone"
+      ]
+    },
+    "vets": {
+      "title": "Vets",
+      "description": "One row per vet from the specialty counts view.",
+      "unit": "vets",
+      "sql": "SELECT NULLIF(COUNT(*),0) FROM v_vet_specialty_counts",
+      "assets": [
+        "data:view:analytics.v_vet_specialty_counts"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Vets"
+      ]
+    },
+    "specialists": {
+      "title": "Specialists",
+      "description": "Vets with at least one specialty from the one-row-per-vet view.",
+      "unit": "vets",
+      "sql": "SELECT NULLIF(COUNT(*),0) FROM v_vet_specialty_counts WHERE specialty_count > 0",
+      "assets": [
+        "data:view:analytics.v_vet_specialty_counts"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Specialists"
+      ]
+    },
+    "specialist_share": {
+      "title": "Specialist Share",
+      "description": "Share of vets with a specialty. Count vets in the one-row-per-vet view.",
+      "unit": "ratio",
+      "sql": "SELECT 1.0*SUM(CASE WHEN specialty_count > 0 THEN 1 END)/NULLIF(COUNT(*),0) FROM v_vet_specialty_counts",
+      "assets": [
+        "data:view:analytics.v_vet_specialty_counts"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Specialist Share"
+      ]
+    },
+    "total_visits": {
+      "title": "Total Visits",
+      "description": "Sum visit counts from the monthly and pet type reporting view.",
+      "unit": "visits",
+      "sql": "SELECT SUM(visit_count) FROM v_visits_by_month",
+      "assets": [
+        "data:view:analytics.v_visits_by_month"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Total Visits"
+      ]
+    },
+    "average_visits_per_month": {
+      "title": "Average Visits per Month",
+      "description": "Average of the summed counts for months represented in the view.",
+      "unit": "visits per month",
+      "sql": "SELECT AVG(visits) FROM (SELECT SUM(visit_count) AS visits FROM v_visits_by_month GROUP BY visit_month) m",
+      "assets": [
+        "data:view:analytics.v_visits_by_month"
+      ],
+      "powerbi": [
+        "ClinicOperations",
+        "Average Visits per Month"
+      ]
+    }
+  }
+}

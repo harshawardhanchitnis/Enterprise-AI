@@ -99,7 +99,7 @@ def _spans(text: str, lo: int, hi: int, dialect: str, semicolons: bool, gos: boo
     return out
 
 
-def split_statements(text: str, dialect: str = "postgres") -> list[tuple[str, int, int]]:
+def split_statements(text: str, dialect: str = "postgres", *, keep_modules: bool = True) -> list[tuple[str, int, int]]:
     """Split a script into statements. Returns (sql, start_line, end_line).
 
     Postgres and others: on ';' outside strings, comments and $$ bodies.
@@ -109,7 +109,7 @@ def split_statements(text: str, dialect: str = "postgres") -> list[tuple[str, in
     if dialect == "tsql":
         spans: list[tuple[int, int]] = []
         for lo, hi in _spans(text, 0, len(text), dialect, semicolons=False, gos=True):
-            if module_header(text[lo:hi]):
+            if keep_modules and module_header(text[lo:hi]):
                 spans.append((lo, hi))
             else:
                 spans.extend(_spans(text, lo, hi, dialect, semicolons=True, gos=False))
@@ -470,6 +470,16 @@ class SqlConnector:
                                      source=ctx.source, path=ctx.path, passage_id=pid,
                                      props={"table": name, "type": ctype.sql() if ctype else None}))
             result.edges.append(Edge(src=tid, dst=cid, type="contains", evidence=pid))
+        unique_keys = [[cd.name.lower()] for cd in col_defs
+                       if any(isinstance(x.kind, (exp.PrimaryKeyColumnConstraint, exp.UniqueColumnConstraint))
+                              for x in cd.constraints)]
+        if isinstance(schema, exp.Schema):
+            for item in schema.expressions:
+                for key in item.find_all(exp.PrimaryKey, exp.UniqueColumnConstraint):
+                    inner = key.this
+                    fields = key.expressions or (inner.expressions if isinstance(inner, exp.Schema) else [])
+                    if fields and all(isinstance(f, (exp.Identifier, exp.Column)) for f in fields):
+                        unique_keys.append([f.name.lower() for f in fields])
         history = _HISTORY_TABLE.search(sql)
         if history:  # a system-versioned table: its history table keeps the same columns, so it changes with it
             hist = q(".".join(p.strip("[]") for p in history.groups()).lower())
@@ -486,7 +496,7 @@ class SqlConnector:
                                          type="references", evidence=pid))
         result.passages.append(self._passage(ctx, pid, start, end, "table", name, head, sql, node=tid))
         result.nodes.append(Node(id=tid, kind="table", layer="data", name=name, source=ctx.source, path=ctx.path,
-                                 passage_id=pid, props={"columns": col_names, "database": ctx.database}))
+                                 passage_id=pid, props={"columns": col_names, "database": ctx.database, "unique_keys": unique_keys}))
 
     def _view(self, tree: exp.Create, sql, ctx, start, end, result: ConnectorResult, q, descs) -> None:
         target = tree.this

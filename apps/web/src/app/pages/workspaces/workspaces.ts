@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
-  type AiInventory, type ApiRow, type BiModel, type SchemaObject, type SpringRow,
-  fetchAiInventory, fetchApiMap, fetchBiModels, fetchSchema, fetchSpringMap,
+  type AiInventory, type ApiRow, type BiModel, type ModelReview, type SchemaObject, type SpringRow,
+  fetchAiInventory, fetchApiMap, fetchBiModels, fetchModelReview, fetchSchema, fetchSpringMap,
 } from '../../core/api';
 import { SessionService } from '../../core/session.service';
 import { DataView } from '../../shared/data-view';
@@ -56,6 +56,8 @@ export class Workspaces {
   protected readonly api = signal<ApiRow[] | null>(null);
   protected readonly ai = signal<AiInventory | null>(null);
   protected readonly bi = signal<BiModel[] | null>(null);
+  protected readonly modelReviews = signal<Record<string, ModelReview>>({});
+  protected readonly reviewingModel = signal('');
   protected readonly error = signal<string | null>(null);
   protected readonly preset = signal<MapPreset | null>(null);
   protected readonly schemaSystem = signal('');
@@ -98,6 +100,19 @@ export class Workspaces {
   protected show(preset: MapPreset): void {
     this.preset.set(preset);
     queueMicrotask(() => document.getElementById('ws-map')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  protected async reviewModel(model: string): Promise<void> {
+    this.reviewingModel.set(model);
+    this.error.set(null);
+    try {
+      const result = await fetchModelReview(model);
+      this.modelReviews.update((reviews) => ({ ...reviews, [model]: result }));
+    } catch (error) {
+      this.error.set(String(error));
+    } finally {
+      this.reviewingModel.set('');
+    }
   }
 
   protected measureName(m: string): string {

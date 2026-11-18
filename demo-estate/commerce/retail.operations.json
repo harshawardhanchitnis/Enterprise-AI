@@ -92,6 +92,7 @@
   },
   "metrics": {
     "net_revenue": {
+      "powerbi": ["CommerceSales", "Net Revenue Cents"],
       "period_column": "order_day",
       "joins": ["fact_sales.customer_id = dim_customer.customer_id"],
       "title": "Net revenue",

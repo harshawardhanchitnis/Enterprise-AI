@@ -45,6 +45,10 @@ _DEFINITION = re.compile(
     r"what does \S+(?: \S+){0,6} (?:count|mean|include|measure))\b", re.I)
 
 
+def is_definition(question: str) -> bool:
+    return bool(_DEFINITION.search(question))
+
+
 def is_calculation(question: str) -> bool:
     return (bool(_CALCULATION.search(question)) and not _ABOUT_OBJECTS.search(question)
-            and not _DEFINITION.search(question))
+            and not is_definition(question))

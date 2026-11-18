@@ -131,6 +131,33 @@
         @for (m of bi() ?? []; track m.id) {
           <details class="card model" [open]="m.model === 'ClinicOperations'">
             <summary><b>{{ m.model }}</b> · {{ m.tables.length }} tables · {{ m.measures.length }} measures · {{ m.visuals.length }} visuals</summary>
+            <button class="btn sm" type="button" [disabled]="!!reviewingModel()" (click)="reviewModel(m.model)">
+              {{ reviewingModel() === m.model ? 'Reviewing…' : 'Review model' }}
+            </button>
+            @if (modelReviews()[m.model]; as review) {
+              <section aria-label="Model review">
+                <h3>Model review</h3>
+                <h4>Relationships</h4>
+                <ul>
+                  @for (r of review.relationships; track $index) {
+                    <li><code>{{ r.from }}</code> to <code>{{ r.to }}</code> · {{ r.cardinality }} ·
+                      {{ r.filter }} · <code>{{ r.file }}{{ r.line ? ':' + r.line : '' }}</code></li>
+                  } @empty { <li>No indexed explicit relationships.</li> }
+                </ul>
+                @if (review.snapshots.length) {
+                  <h4>Snapshot exports</h4>
+                  <ul>@for (s of review.snapshots; track s.table) {
+                    <li><code>{{ s.table }}</code> · {{ s.status }} · {{ s.export ?? s.reason }}
+                      · <code>{{ s.file }}{{ s.line ? ':' + s.line : '' }}</code>
+                    </li>
+                  }</ul>
+                }
+                <h4>Findings</h4>
+                <ul>@for (f of review.findings; track $index) {
+                  <li><code>{{ f.object }}</code> · {{ f.message }} <code>{{ f.file }}{{ f.line ? ':' + f.line : '' }}</code></li>
+                } @empty { <li>No findings for the indexed definitions.</li> }</ul>
+              </section>
+            }
             <h3>Tables and their sources</h3>
             <ul>@for (t of m.tables; track t.id) { <li><code>{{ t.table }}</code> reads {{ t.reads.join(', ') || '(source not parsed)' }} · {{ t.columns }} columns</li> }</ul>
             @if (m.measures.length) {

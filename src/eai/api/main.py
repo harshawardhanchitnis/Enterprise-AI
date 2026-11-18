@@ -94,6 +94,31 @@ class AgentRequest(BaseModel):
     thread_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
 
 
+class ColumnChangeQuestion(BaseModel):
+    proposal: str = Field(min_length=1, max_length=16000)
+    systems: list[str] | None = Field(default=None, max_length=8)
+
+
+class ReviewQuestion(BaseModel):
+    system: str = Field(min_length=1, max_length=64)
+    sql: str = Field(min_length=1, max_length=8000)
+    question: str = Field(default="", max_length=1000)
+
+
+class ReconcileQuestion(BaseModel):
+    system: str = Field(min_length=1, max_length=64)
+    model: str = Field(min_length=1, max_length=200)
+    measure: str = Field(min_length=1, max_length=200)
+
+
+class MeasureQuestion(BaseModel):
+    system: str = Field(min_length=1, max_length=64)
+    model: str = Field(min_length=1, max_length=200)
+    measure: str = Field(min_length=1, max_length=200)
+    question: str = Field(default="", max_length=1000)
+    filters: dict[str, str] = Field(default_factory=dict, max_length=10)
+
+
 class DataQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     system: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
@@ -427,20 +452,40 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                 # A calculation over rows goes to the verified data service first (one checked SELECT, numbers
                 # traced to its result); retrieved prose cannot count rows. Rows need the data role, as on Data.
                 from eai.answer.modes import is_calculation
+                from eai.column_impact import impact_chat
+                from eai.powerbi_dax import measure_chat
+                from eai.powerbi_reconcile import reconcile_chat
+                from eai.powerbi_review import review_chat as review_model_chat
+                from eai.sql_review import review_chat
 
                 computed = None
-                if is_calculation(req.query) and (user is None or user.has("data")) and (
-                        runtime.guard is None or (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed):
-                    t_data = time.perf_counter()
-                    computed = await answer_from_data(runtime, req.query, answer_scope, llm)
+                t_data = time.perf_counter()
+                if runtime.guard is None or (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed:
+                    scoped = answer_scope.get("systems")
+                    data_role = user is None or user.has("data")
+                    reply = await asyncio.to_thread(impact_chat, runtime, req.query, scoped)
+                    if reply is None and data_role:
+                        reply = await asyncio.to_thread(review_chat, runtime, req.query, scoped)
+                        if reply is None:
+                            reply = await asyncio.to_thread(reconcile_chat, runtime, req.query, scoped)
+                    if reply is None:
+                        reply = await asyncio.to_thread(review_model_chat, runtime, req.query, scoped)
+                    if reply is None and data_role:
+                        reply = await asyncio.to_thread(measure_chat, runtime, req.query, scoped)
+                        if reply is None and is_calculation(req.query):
+                            computed = await answer_from_data(runtime, req.query, answer_scope, llm)
+                    if reply is not None:
+                        computed = reply.chat_result(runtime)
                 if computed is not None:
                     final, info, _ = computed
-                    retrieval = {"mode": "data", "scope": answer_scope, "answer_mode": "data", "passages": [info["passage"]]}
+                    answer_mode = "data" if info.get("data") is not None else "explain"
+                    passages = info["passages"] if "passages" in info else [info["passage"]]
+                    retrieval = {"mode": answer_mode, "scope": answer_scope, "answer_mode": answer_mode, "passages": passages}
                     yield {"event": "retrieval", "data": json.dumps(retrieval)}
                     streamed.append(final)
                     yield {"event": "token", "data": json.dumps({"text": final})}
                     payload = {"final_text": final, "citations": info["citations"], "diagram": None,
-                               "model": info["model"], "prompt": "data_answer", "answer_mode": "data",
+                                "model": info["model"], "prompt": info.get("prompt", "data_answer"), "answer_mode": answer_mode,
                                "elapsed_ms": int((time.perf_counter() - t_data) * 1000), "data": info["data"],
                                "conversation_id": conv_id, "architecture": architecture, "reviewing": False}
                     yield {"event": "answer", "data": json.dumps(payload)}
@@ -542,6 +587,59 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         return ans.public()
+
+    @app.post("/api/sql/review")
+    def sql_review(req: ReviewQuestion, user: CurrentUser):
+        """Check a proposed SELECT and compare results where a sandbox is available."""
+        from eai.sql_review import review
+
+        if user is not None and not user.has("data"):
+            raise HTTPException(403, "This review needs the data role.")
+        runtime = rt()
+        if req.system not in runtime.settings.systems():
+            raise HTTPException(404, "Unknown system.")
+        return review(runtime, req.system, req.sql, req.question)
+
+    @app.post("/api/powerbi/reconcile")
+    def powerbi_reconcile(req: ReconcileQuestion, user: CurrentUser):
+        """Compare one model measure with the reporting view or a registered SQL metric."""
+        from eai.powerbi_dax import measures
+        from eai.powerbi_reconcile import reconcile
+
+        if user is not None and not user.has("data"):
+            raise HTTPException(403, "Reconciliation needs the data role.")
+        runtime = rt()
+        found = [m for m in measures(runtime.graph, runtime.settings, [req.system])
+                 if m.model.casefold() == req.model.casefold() and m.name.casefold() == req.measure.casefold()]
+        if len(found) != 1:
+            raise HTTPException(404 if not found else 422, "The system and model must identify one indexed measure.")
+        return reconcile(runtime, found[0])
+
+    @app.get("/api/powerbi/model-review", dependencies=signed_in)
+    def powerbi_model_review(model: str = Query(..., min_length=1, max_length=200), system: str | None = Query(None)):
+        """Report model and visual checks, each with source evidence."""
+        from eai.powerbi_review import model_choices, review_model
+
+        runtime = rt()
+        picked = [c for c in model_choices(runtime, [system] if system else None) if c[1].casefold() == model.casefold()]
+        if len(picked) != 1:
+            raise HTTPException(404 if not picked else 422, "Choose one indexed model and system.")
+        return review_model(runtime, *picked[0])
+
+    @app.post("/api/powerbi/measure")
+    def powerbi_measure(req: MeasureQuestion, user: CurrentUser):
+        """Translate one indexed measure and execute its checked SELECT in the sandbox."""
+        from eai.data_answers import DataAnswerService
+        from eai.powerbi_dax import compute, measures
+
+        if user is not None and not user.has("data"):
+            raise HTTPException(403, "This calculation needs the data role.")
+        runtime = rt()
+        hits = [m for m in measures(runtime.graph, runtime.settings, [req.system])
+                if m.model.casefold() == req.model.casefold() and m.name.casefold() == req.measure.casefold()]
+        if len(hits) != 1:
+            raise HTTPException(404 if not hits else 422, "The system and model must identify one indexed measure.")
+        return compute(DataAnswerService(runtime.settings, graph=runtime.graph), hits[0], req.question, req.filters)
 
     @app.get("/api/data/metrics", dependencies=signed_in)
     def data_metrics(system: str | None = Query(None, pattern=r"^[A-Za-z0-9_-]{1,64}$")):
@@ -653,6 +751,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if rt().graph.node(id) is None:
             raise HTTPException(404, "node not found")
         return {"node": id, "impacted": rt().graph.impact(id, depth, data_lineage=lineage)}
+
+    @app.post("/api/graph/column-impact", dependencies=signed_in)
+    def column_impact(req: ColumnChangeQuestion):
+        """List dependent columns, statements, measures, visuals and pages without executing DDL."""
+        from eai.column_impact import check
+
+        return check(rt(), req.proposal, req.systems)
 
     @app.get("/api/graph/neighbourhood", dependencies=signed_in)
     def graph_neighbourhood(id: str = Query(..., max_length=600), depth: int = Query(1, ge=1, le=3),

@@ -30,6 +30,7 @@ class Metric(Asset):
     aliases: list[str] = Field(default_factory=list, max_length=20)
     joins: list[str] = Field(default_factory=list, max_length=20)
     intent: MetricIntent | None = None
+    powerbi: tuple[str, str] | None = None
     period_column: str | None = Field(default=None, pattern=(
         r"^(?:[A-Za-z_]\w*|\[[A-Za-z_][\w ]*\])(?:\.(?:[A-Za-z_]\w*|\[[A-Za-z_][\w ]*\]))?$"))
 

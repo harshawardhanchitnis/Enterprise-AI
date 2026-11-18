@@ -77,9 +77,10 @@ def _emit_page(result: ConnectorResult, ctx: FileContext, report: str, model: st
         label = f"{v['type']}" + (f" '{v['title']}'" if v["title"] else "")
         lines.append(f"- {label}: " + (", ".join(fields) if fields else "no data fields"))
         result.nodes.append(Node(id=vid, kind="visual", layer="bi", name=f"{report} > {page} > {label}",
-                                 source=ctx.source, path=page_path, passage_id=pid,
+                                 source=ctx.source, path=v.get("file", page_path), passage_id=pid,
                                  props={"visual_type": v["type"], "title": v["title"], "report": report,
-                                        "page": page}))
+                                        "page": page, "model": model, "refs": v["refs"],
+                                        "line": v.get("line"), "field_lines": v.get("field_lines", {})}))
         result.edges.append(Edge(src=pg_id, dst=vid, type="contains", evidence=pid))
         for _, entity, prop in v["refs"]:
             result.edges.append(Edge(src=vid, dst=bi_ref(model, entity, prop), type="uses", evidence=pid))
@@ -88,7 +89,7 @@ def _emit_page(result: ConnectorResult, ctx: FileContext, report: str, model: st
                                    commit=ctx.commit, commit_date=ctx.commit_date, text="\n".join(lines),
                                    node_id=pg_id))
     result.nodes.append(Node(id=pg_id, kind="page", layer="bi", name=f"{report} > {page}", source=ctx.source,
-                             path=page_path, passage_id=pid, props={"report": report}))
+                             path=page_path, passage_id=pid, props={"report": report, "model": model}))
     result.edges.append(Edge(src=rid, dst=pg_id, type="contains", evidence=pid))
     return page
 
@@ -171,10 +172,21 @@ class ReportConnector:
                 vfile = vdir / "visual.json"
                 if not vfile.exists():
                     continue
-                v = json.loads(vfile.read_text(encoding="utf-8"))
+                raw = vfile.read_text(encoding="utf-8")
+                v = json.loads(raw)
                 body = v.get("visual", {})
+                refs = field_refs(body.get("query", body))
+                field_lines = {}
+                lines = raw.splitlines()
+                for _, _, field in refs:
+                    value = json.dumps(field, ensure_ascii=False)
+                    line = next((i for i, row in enumerate(lines, 1) if '"Property"' in row and value in row), 1)
+                    field_lines[field] = line
                 visuals.append({"name": v.get("name") or vdir.name, "type": body.get("visualType", "visual"),
-                                "title": _title(body), "refs": field_refs(body.get("query", body))})
+                                "title": _title(body), "refs": refs, "line": min(field_lines.values(), default=1),
+                                "field_lines": field_lines,
+                                "file": (rel_folder / "definition" / "pages" / pdir.name /
+                                         "visuals" / vdir.name / "visual.json").as_posix()})
             page_rel = (rel_folder / "definition" / "pages" / pdir.name / "page.json").as_posix()
             pages.append(_emit_page(result, ctx, report, model, page, visuals, page_rel))
         _emit_report(result, ctx, report, model, pages)

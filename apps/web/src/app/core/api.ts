@@ -681,8 +681,27 @@ export const fetchImpactWith = (id: string, lineage: boolean, depth = 8) =>
   getJson<{ node: string; impacted: ImpactItem[] }>(
     `/api/graph/impact?id=${encodeURIComponent(id)}&depth=${depth}&lineage=${lineage}`,
   );
+export interface ColumnImpact {
+  changes: { column: string; evidence: string | null; items: {
+    id: string; name: string; kind: string; confidence: "possible" | "verified";
+    file: string | null; line: number | null; evidence: string | null;
+  }[] }[];
+  messages: string[];
+}
+export const checkColumnImpact = (proposal: string) =>
+  sendJson<ColumnImpact>("POST", "/api/graph/column-impact", { proposal });
 export const fetchDependencies = (id: string, depth = 8) =>
   getJson<{ node: string; dependencies: ImpactItem[] }>(`/api/graph/dependencies?id=${encodeURIComponent(id)}&depth=${depth}`);
+
+interface ReviewSource { file: string | null; line: number | null; evidence: string | null }
+export interface ModelReview {
+  model: string;
+  findings: (ReviewSource & { rule: string; object: string; message: string })[];
+  relationships: (ReviewSource & { from: string; to: string; cardinality: string; filter: string; active: boolean })[];
+  snapshots: (ReviewSource & { table: string; status: string; export?: string; reason?: string })[];
+}
+export const fetchModelReview = (model: string) =>
+  getJson<ModelReview>(addQuery("/api/powerbi/model-review", { model }));
 
 export interface DataAnswer {
   question: string;
