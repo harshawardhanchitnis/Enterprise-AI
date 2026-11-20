@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enterprise AI Assistant · Project documentation</title>
+<style>
+  @page { size: A4; margin: 20mm 17mm 19mm 17mm; }
+  :root { --navy: #0a1f47; --navy2: #1d3a73; --gold: #b8901c; --gold-l: #f6efd9; --ink: #1c2433; --muted: #5a6475;
+          --line: #d7dce5; --soft: #f4f6fa; --ok: #1d7a3e; --warn: #9a6400; --bad: #a32020; }
+  * { box-sizing: border-box; }
+  html { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 10.1pt; color: var(--ink); line-height: 1.45; }
+  body { margin: 0; }
+  h1, h2, h3, h4 { color: var(--navy); line-height: 1.2; break-after: avoid; }
+  h2 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 5pt; border-bottom: 2.5pt solid var(--gold); break-before: page; }
+  h3 { font-size: 12.2pt; margin: 15pt 0 5pt; }
+  h4 { font-size: 10.6pt; margin: 11pt 0 4pt; color: var(--navy2); }
+  p { margin: 0 0 6.5pt; }
+  ul, ol { margin: 0 0 7pt; padding-left: 16pt; }
+  li { margin: 0 0 2.5pt; }
+  code, pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.9pt; }
+  code { background: var(--soft); padding: 0 2.5pt; border-radius: 2pt; color: #23324f; }
+  pre { background: #0f1d3a; color: #e8edf7; padding: 7pt 9pt; border-radius: 4pt; margin: 4pt 0 8pt; white-space: pre-wrap;
+        break-inside: avoid; line-height: 1.38; }
+  pre .c { color: #9fb2d6; }
+  pre.tree, pre.cmd { white-space: pre; font-size: 8.3pt; }
+  table.fixed { table-layout: fixed; }
+  table.fixed td, table.fixed code { overflow-wrap: anywhere; }
+  table.keep { break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 9pt; font-size: 9pt; }
+  th, td { border: 0.6pt solid var(--line); padding: 3.6pt 5pt; vertical-align: top; text-align: left; }
+  th { background: var(--navy); color: #fff; font-weight: 600; }
+  tr { break-inside: avoid; }
+  tbody tr:nth-child(even) td { background: #fafbfd; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .lead { font-size: 10.6pt; }
+  .note { border-left: 3pt solid var(--gold); background: var(--gold-l); padding: 6pt 9pt; margin: 6pt 0 9pt; break-inside: avoid; }
+  .note.navy { border-color: var(--navy2); background: #eef2f9; }
+  .small { font-size: 8.6pt; color: var(--muted); }
+  .tag { display: inline-block; padding: 0 4pt; border-radius: 3pt; font-size: 8pt; font-weight: 700; white-space: nowrap; }
+  .full { background: #e3f3e8; color: var(--ok); } .part { background: #fbf0d9; color: var(--warn); } .no { background: #f8e2e2; color: var(--bad); }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7pt; margin: 8pt 0 10pt; }
+  .kpi { border: 0.7pt solid var(--line); border-top: 3pt solid var(--gold); border-radius: 4pt; padding: 6pt 8pt; break-inside: avoid; }
+  .kpi b { display: block; font-size: 15pt; color: var(--navy); line-height: 1.1; }
+  .kpi span { font-size: 8.4pt; color: var(--muted); }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 22pt; margin-bottom: 5pt; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 15pt; height: 15pt; border-radius: 50%;
+                        background: var(--navy); color: #fff; font-size: 8pt; font-weight: 700; text-align: center; line-height: 15pt; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  .avoid { break-inside: avoid; }
+  /* cover */
+  .cover { height: 252mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .band { background: var(--navy); color: #fff; padding: 26mm 14mm 18mm; border-bottom: 5pt solid var(--gold); }
+  .cover .eyebrow { letter-spacing: 2pt; font-size: 9pt; color: #d9c27a; text-transform: uppercase; font-weight: 600; }
+  .cover h1 { color: #fff; font-size: 34pt; margin: 10pt 0 6pt; }
+  .cover .sub { font-size: 13pt; color: #dfe6f3; }
+  .cover .meta { padding: 0 2mm; }
+  .cover .meta td { border: none; padding: 3pt 0; font-size: 10pt; background: none !important; }
+  .cover .meta td:first-child { color: var(--muted); width: 48mm; }
+  /* contents */
+  .toc { list-style: none; padding: 0; margin: 4pt 0 0; }
+  .toc li { display: flex; align-items: baseline; margin: 0; padding: 3.2pt 0; border-bottom: 0.5pt dotted #c4cad6; }
+  .toc li.sub { padding-left: 14pt; font-size: 9.4pt; color: #333d50; }
+  .toc li.top { font-weight: 600; color: var(--navy); margin-top: 3pt; }
+  .toc .t { flex: 1; } .toc .p { width: 22pt; text-align: right; font-variant-numeric: tabular-nums; }
+  .figure { border: 0.7pt solid var(--line); border-radius: 5pt; padding: 8pt; margin: 6pt 0 4pt; break-inside: avoid; }
+  .caption { font-size: 8.6pt; color: var(--muted); margin: 3pt 0 9pt; }
+  .h2first { break-before: auto; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<section class="cover">
+  <div class="band">
+    <div class="eyebrow">IIT Bombay · e-PGDCSAI capstone</div>
+    <h1>Enterprise AI Assistant</h1>
+    <div class="sub">Project documentation and user guide</div>
+    <div class="sub" style="margin-top:6pt;font-size:11pt;color:#c9d3e6">Architecture · How to use it · Models · Datasets · Evaluation · IIT Bombay guidelines</div>
+  </div>
+  <div class="meta">
+    <table>
+      <tr><td>Evidence date</td><td>18 November 2026</td></tr>
+      <tr><td>Code snapshot</td><td><code>main</code> at <code>9efeca9</code></td></tr>
+      <tr><td>Repository</td><td>github.com/harshawardhanchitnis/Enterprise-AI (private)</td></tr>
+      <tr><td>Application name</td><td>Enterprise AI Assistant</td></tr>
+    </table>
+    <p class="small" style="margin-top:8pt">Every figure in this document comes from the repository, its recorded evaluation runs or a check re-run on
+    18 November 2026. Model capacities quoted from their publishers are marked as such. AI reviewers
+    labelled, graded and reviewed parts of the evaluation; the evaluation report states exactly where.</p>
+  </div>
+</section>
+
+<!-- ============================== CONTENTS ============================== -->
+<h2 class="h2first" style="break-before:page">Contents</h2>
+<ul class="toc">
+  <li class="top"><span class="t">Executive summary</span><span class="p" data-for="Executive summary"></span></li>
+  <li class="top"><span class="t">1. Problem and solution</span><span class="p" data-for="1. Problem and solution"></span></li>
+  <li class="top"><span class="t">2. System architecture</span><span class="p" data-for="2. System architecture"></span></li>
+  <li class="sub"><span class="t">2.4 Technology and model inventory</span><span class="p" data-for="2.4 Technology and model inventory"></span></li>
+  <li class="top"><span class="t">3. Project and folder structure</span><span class="p" data-for="3. Project and folder structure"></span></li>
+  <li class="top"><span class="t">4. How to use Enterprise AI</span><span class="p" data-for="4. How to use Enterprise AI"></span></li>
+  <li class="sub"><span class="t">4.1 Set up on a new machine</span><span class="p" data-for="4.1 Set up on a new machine"></span></li>
+  <li class="sub"><span class="t">4.2 Choose a model and add your keys</span><span class="p" data-for="4.2 Choose a model and add your keys"></span></li>
+  <li class="sub"><span class="t">4.3 Sign in and roles</span><span class="p" data-for="4.3 Sign in and roles"></span></li>
+  <li class="sub"><span class="t">4.4 Ask questions in the chat</span><span class="p" data-for="4.4 Ask questions in the chat"></span></li>
+  <li class="sub"><span class="t">4.5 What to ask, and what you get back</span><span class="p" data-for="4.5 What to ask, and what you get back"></span></li>
+  <li class="sub"><span class="t">4.6 The tool pages</span><span class="p" data-for="4.6 The tool pages"></span></li>
+  <li class="sub"><span class="t">4.7 Command line</span><span class="p" data-for="4.7 Command line"></span></li>
+  <li class="sub"><span class="t">4.8 Good practice, limits and troubleshooting</span><span class="p" data-for="4.8 Good practice, limits and troubleshooting"></span></li>
+  <li class="top"><span class="t">5. Datasets and samples</span><span class="p" data-for="5. Datasets and samples"></span></li>
+  <li class="top"><span class="t">6. Evaluation and verification</span><span class="p" data-for="6. Evaluation and verification"></span></li>
+  <li class="top"><span class="t">7. IIT Bombay mandatory guidelines</span><span class="p" data-for="7. IIT Bombay mandatory guidelines"></span></li>
+  <li class="top"><span class="t">8. Completion roadmap</span><span class="p" data-for="8. Completion roadmap"></span></li>
+  <li class="top"><span class="t">9. Evidence and reproduction</span><span class="p" data-for="9. Evidence and reproduction"></span></li>
+  <li class="top"><span class="t">Appendix. Sample table inventory</span><span class="p" data-for="Appendix. Sample table inventory"></span></li>
+</ul>
+
+<!-- ============================== EXECUTIVE SUMMARY ============================== -->
+<h2>Executive summary</h2>
+<p class="note">This audit records the 18 November snapshot. See the repository's <code>docs/deployment.md</code> and <code>docs/capstone-submission.md</code> for the 21 November deployment and submission checks.</p>
+<p class="lead">Data teams spend time opening repositories, database definitions, ETL packages, job schedules and Power BI files to
+answer one question. A small schema change can break a dashboard several steps downstream. An ordinary search or chat answer can name
+plausible objects while leaving the engineer to confirm which objects exist, how they connect, and whether a number answers the intended
+business question.</p>
+<p>Enterprise AI Assistant indexes code and metadata as searchable passages and builds a dependency graph from the same assets. The chat
+retrieves and cites evidence. Checked tools run bounded read-only queries on sample databases, compute supported Power BI measures, review
+a pasted SQL query, trace what a column change would break and reconcile Power BI with SQL. For investigations that need several tools, a
+checkpointed agent team shows its plan, verifies its evidence and can propose a change ticket that a person must approve, payload for
+payload, before a mock tracker receives it.</p>
+
+<div class="kpis">
+  <div class="kpi"><b>6 / 6</b><span>full answers in each of three runs on six mixed Cedarline questions</span></div>
+  <div class="kpi"><b>28 / 30</b><span>full answers in each of three runs on the frozen SQL and Power BI set</span></div>
+  <div class="kpi"><b>16 s</b><span>median time until the answer shows (six questions), down from 74 s earlier</span></div>
+  <div class="kpi"><b>0.906</b><span>Recall@5 with the fused reranker on 32 labelled queries (BM25 alone 0.719)</span></div>
+  <div class="kpi"><b>4,000</b><span>objects in the scale test: exact-word lookups Recall@5 1.000, paraphrases 0.567</span></div>
+  <div class="kpi"><b>11 / 11</b><span>IIT Bombay minimum-bar rows met</span></div>
+</div>
+
+<p><b>Summary.</b> Enterprise AI delivers checked SQL and Power BI work, cross-layer impact, evidence inspection and approval controls.
+Its evidence comes from public and synthetic estates; a supervised pilot on an approved estate is the next step.</p>
+<p><b>IIT Bombay status.</b> Of the eleven minimum-bar rows on page 3 of the official guide, Enterprise AI meets all 11. The lesson decisions and the judge calibration were judged under the agreed evaluation protocol for this
+capstone, and monitoring and deployment were verified on a clean machine on 23 November 2026. The institute
+decides the official marks.</p>
+
+<!-- ============================== 1 ============================== -->
+<h2>1. Problem and solution</h2>
+<h3>Problem statement</h3>
+<p>Data engineers and BI developers need to ask about a data estate in plain language and verify the answers against the actual assets.
+They must find where data comes from, see what would break if an object changes, and tell a verified calculation from a plausible
+explanation. Any proposed write must be reviewable and explicitly approved before it takes effect.</p>
+<p>Enterprise AI was built and evaluated on public and synthetic material.</p>
+<table>
+  <thead><tr><th style="width:21%">User</th><th style="width:36%">Typical task</th><th>What success looks like</th></tr></thead>
+  <tbody>
+    <tr><td>Data engineer</td><td>Check whether a schema change affects a view, ETL package or report</td><td>A qualified object, the affected assets and paths, confidence labels and evidence</td></tr>
+    <tr><td>BI developer or analyst</td><td>Explain or compute a measure, compare figures, check report wiring</td><td>A trace from source and reporting view to the model, DAX and visual, plus checked SQL where a sample database exists</td></tr>
+    <tr><td>Application developer</td><td>Find which endpoint, code path and entity use a field</td><td>Source links from code to the database and its downstream consumers</td></tr>
+    <tr><td>New team member</td><td>Learn naming, grain, status filters and business conventions</td><td>A scoped explanation and an onboarding guide, with citations</td></tr>
+    <tr><td>Platform lead or approver</td><td>Decide whether to accept a proposed ticket</td><td>The exact payload, the approver's identity, review controls and an audit trail</td></tr>
+  </tbody>
+</table>
+<h3>How the solution works</h3>
+<ol class="steps">
+  <li><b>Find evidence.</b> The assistant searches SQL, Java, Python, PowerShell, SSIS, SQL Server Agent jobs, Power BI, OpenAPI, dbt
+  and documentation in the configured systems. It combines keyword (BM25) and vector search, keeps exact identifiers meaningful and
+  reranks the candidates.</li>
+  <li><b>Connect assets.</b> Parsers extract object and column relationships into a graph that spans systems and records whether each
+  link is confirmed or possible. Qualified names keep databases and schemas apart.</li>
+  <li><b>Explain and check.</b> The chat answers in Quick or Explain mode, draws flow diagrams whose every arrow is checked against the
+  graph, and hands calculations to a read-only SQL service that shows the SQL and the rows. A source review follows each written answer.</li>
+  <li><b>Investigate and control changes.</b> The Impact map and the agent team show the paths and evidence behind a proposed change.
+  A ticket reaches the mock tracker only after an authorised person approves its exact payload. Pasted schema changes are read as text,
+  never executed.</li>
+</ol>
+<div class="note navy"><b>Scope.</b> Analyst assistance, onboarding, impact investigation and verified checks on supported datasets. The
+graph covers indexed sources and supported expressions. Dynamic SQL, arbitrary Power Query, full DAX semantics and unindexed assets can
+limit a result. Live production data, tenant permissions and report refresh are separate integration questions.</div>
+
+<!-- ============================== 2 ============================== -->
+<h2>2. System architecture</h2>
+<h3>2.1 Indexing and serving</h3>
+<div class="figure">
+<svg viewBox="0 0 680 300" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Calibri, Arial" font-size="10">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6475"/></marker></defs>
+  <text x="6" y="14" font-size="9.5" font-weight="700" fill="#b8901c" letter-spacing="1">01  OFFLINE INDEXING AND SAMPLE DATA</text>
+  <g font-size="9.6">
+    <rect x="6" y="24" width="150" height="52" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="16" y="44" font-weight="700" fill="#0a1f47">Source files</text><text x="16" y="60" fill="#333">Code, DDL, SSIS, jobs,</text><text x="16" y="71" fill="#333">Power BI, dbt, documents</text>
+    <rect x="182" y="24" width="150" height="52" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="192" y="44" font-weight="700" fill="#0a1f47">Ingestion</text><text x="192" y="60" fill="#333">Parse, redact secrets,</text><text x="192" y="71" fill="#333">chunk, profile tables</text>
+    <rect x="358" y="24" width="150" height="52" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="368" y="44" font-weight="700" fill="#0a1f47">Search and graph</text><text x="368" y="60" fill="#333">BM25, Qdrant vectors,</text><text x="368" y="71" fill="#333">dependency graph</text>
+    <rect x="534" y="24" width="140" height="52" rx="5" fill="#f6efd9" stroke="#b8901c"/><text x="544" y="44" font-weight="700" fill="#0a1f47">Sample databases</text><text x="544" y="60" fill="#333">Four read-only</text><text x="544" y="71" fill="#333">SQLite copies</text>
+  </g>
+  <line x1="156" y1="50" x2="180" y2="50" stroke="#5a6475" marker-end="url(#a)"/><line x1="332" y1="50" x2="356" y2="50" stroke="#5a6475" marker-end="url(#a)"/>
+  <text x="6" y="110" font-size="9.5" font-weight="700" fill="#b8901c" letter-spacing="1">02  REQUEST, EVIDENCE AND CONTROL</text>
+  <g font-size="9.6">
+    <rect x="6" y="120" width="150" height="56" rx="5" fill="#0a1f47"/><text x="16" y="140" font-weight="700" fill="#fff">Angular and FastAPI</text><text x="16" y="155" fill="#dfe6f3">Chat, roles, guardrails,</text><text x="16" y="167" fill="#dfe6f3">streamed events</text>
+    <rect x="182" y="120" width="150" height="56" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="192" y="140" font-weight="700" fill="#0a1f47">Scope and route</text><text x="192" y="155" fill="#333">Evidence search, checked</text><text x="192" y="167" fill="#333">tools or the agent team</text>
+    <rect x="358" y="120" width="150" height="56" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="368" y="140" font-weight="700" fill="#0a1f47">Answer or check</text><text x="368" y="155" fill="#333">Model explanation, SELECT,</text><text x="368" y="167" fill="#333">DAX, graph traversal</text>
+    <rect x="534" y="120" width="140" height="56" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="544" y="140" font-weight="700" fill="#0a1f47">Return evidence</text><text x="544" y="155" fill="#333">Citations, rows, diagram,</text><text x="544" y="167" fill="#333">source review</text>
+    <rect x="182" y="210" width="150" height="56" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="192" y="230" font-weight="700" fill="#0a1f47">LangGraph and MCP</text><text x="192" y="245" fill="#333">Plan, specialists, verifier,</text><text x="192" y="257" fill="#333">checkpoints</text>
+    <rect x="358" y="210" width="150" height="56" rx="5" fill="#f6efd9" stroke="#b8901c"/><text x="368" y="230" font-weight="700" fill="#0a1f47">Exact-payload approval</text><text x="368" y="245" fill="#333">Pause; approve, edit</text><text x="368" y="257" fill="#333">or reject</text>
+    <rect x="534" y="210" width="140" height="56" rx="5" fill="#eef2f9" stroke="#1d3a73"/><text x="544" y="230" font-weight="700" fill="#0a1f47">Mock change desk</text><text x="544" y="245" fill="#333">Approved ticket</text><text x="544" y="257" fill="#333">and audit record</text>
+  </g>
+  <line x1="156" y1="148" x2="180" y2="148" stroke="#5a6475" marker-end="url(#a)"/><line x1="332" y1="148" x2="356" y2="148" stroke="#5a6475" marker-end="url(#a)"/><line x1="508" y1="148" x2="532" y2="148" stroke="#5a6475" marker-end="url(#a)"/>
+  <line x1="257" y1="176" x2="257" y2="208" stroke="#5a6475" marker-end="url(#a)"/><line x1="332" y1="238" x2="356" y2="238" stroke="#5a6475" marker-end="url(#a)"/><line x1="508" y1="238" x2="532" y2="238" stroke="#5a6475" marker-end="url(#a)"/>
+  <line x1="433" y1="76" x2="433" y2="118" stroke="#9aa6bb" stroke-dasharray="3 3" marker-end="url(#a)"/><line x1="604" y1="76" x2="470" y2="118" stroke="#9aa6bb" stroke-dasharray="3 3" marker-end="url(#a)"/>
+  <text x="6" y="290" font-size="9" fill="#5a6475">The approval path applies only to a write the user explicitly asked for. Dashed: the request path reads the index, graph and sample databases.</text>
+</svg>
+</div>
+<p class="caption">Figure 1. How the index is built, how a request is answered, and where approval control sits.</p>
+<p>An ingest records each passage's source, path, line range and, where available, its Git revision and file date. It redacts recognised
+secrets before anything is stored or embedded. SQL, model, report and job objects in the graph point back to the passages that define
+them. Graph nodes and edges are kept apart from the vectors used for search. Citable passages get short handles such as <code>[S1]</code>,
+and the citation panel shows the original excerpt. After a fetched project changes revision, re-run the ingest.</p>
+
+<h3>2.2 What decides at runtime</h3>
+<table>
+  <thead><tr><th style="width:18%">Layer</th><th>What it does</th><th style="width:27%">Main implementation</th></tr></thead>
+  <tbody>
+    <tr><td>API and routing</td><td>Accepts scoped questions, signs users in when enabled, enforces roles, streams answers and agent events.</td><td><code>src/eai/api/main.py</code>, <code>apps/web</code></td></tr>
+    <tr><td>Retrieval and generation</td><td>BM25 plus vectors joined by Reciprocal Rank Fusion, identifier rewriting, evidence discovery and a cross-encoder reranker. The model explains the supplied evidence; citation handles are checked, and a source-support review follows.</td><td><code>src/eai/retrieval/</code>, <code>src/eai/answer/</code></td></tr>
+    <tr><td>Checked tools</td><td>Code resolves objects, walks the graph, validates a single SELECT and applies registered metric and filter rules. Numbers come from the database. Power BI measures are translated from supported DAX into SQL over the model's mappings.</td><td><code>data_answers.py</code>, <code>sandbox.py</code>, <code>powerbi_dax.py</code>, <code>sql_review.py</code>, <code>column_impact.py</code></td></tr>
+    <tr><td>Agent team</td><td>A supervisor plans; Code, Data &amp; BI and Impact specialists use role-scoped tools in ReAct loops; a verifier checks findings and can send them back; a graph/database contradiction triggers a replan.</td><td><code>src/eai/agents/</code>, <code>src/eai/mcp/</code></td></tr>
+    <tr><td>Memory and approval</td><td>Recent turns and a running summary give context; profiles, an approved glossary and lessons are stored separately. Approvers approve, edit or reject the exact proposed ticket; an edit voids an earlier approval.</td><td><code>src/eai/memory/</code>, <code>src/eai/control/</code></td></tr>
+    <tr><td>Storage and deployment</td><td>Local Qdrant, a SQLite graph and SQLite checkpoints for a developer machine. Docker Compose runs web, API, Qdrant and PostgreSQL. The sample databases stay SQLite in both.</td><td><code>config/settings.yaml</code>, <code>docker-compose.yml</code></td></tr>
+  </tbody>
+</table>
+<div class="note">A resolved citation shows which source was supplied. The source review checks whether that source supports the claim, and can
+itself be wrong. A traced number comes from returned rows, yet a valid SELECT can still compute the wrong thing if the grain or the
+business intent was misunderstood. Replies from the checked tools are labelled <code>source_backed</code> from their evidence without the
+prose reviewer, so present their evidence and limits with them.</div>
+
+<h3>2.3 Walkthrough of one request</h3>
+<p><b>Example.</b> On the Agent team page, choose PetClinic and ask what breaks if <code>owners.telephone</code> is renamed. Tick
+<i>Allow a change ticket</i> only to demonstrate approval.</p>
+<ol class="steps">
+  <li>FastAPI receives the question and records the signed-in user. The input guard checks it.</li>
+  <li>The supervisor plans: locate the column, trace its dependents, check the source or the database where useful. The plan and every tool call appear in the UI.</li>
+  <li>Knowledge Search finds the source passages. Knowledge Graph traces the column into <code>analytics.v_owner_contacts</code>, Power BI's <code>Owner Contacts[telephone]</code> and the measures and visuals that use it.</li>
+  <li>The verifier checks links and evidence; confirmed and possible dependencies stay distinct. The answer describes the proposed change and cites its sources.</li>
+  <li>If a ticket was allowed and the user's role permits it, the Action agent drafts one and the graph pauses on its exact payload. An edit returns it to pending; only an approval of the final payload lets the mock tracker receive it.</li>
+  <li>Checkpoints and the audit trail record the decision. A stopped run resumes without repeating finished steps.</li>
+</ol>
+<p class="small">Recorded live demonstrations cover a kill-and-resume, a graph/sandbox contradiction that triggered a replan, and an edit that
+invalidated an earlier approval (<code>docs/phase2-gate.md</code>, <code>docs/phase3-gate.md</code>).</p>
+
+<h3>2.4 Technology and model inventory</h3>
+<table>
+  <thead><tr><th style="width:22%">Layer</th><th>Implementation</th></tr></thead>
+  <tbody>
+    <tr><td>UI and serving</td><td>Angular 21 (TypeScript, Vitest), Python 3.11+, FastAPI and Server-Sent Events</td></tr>
+    <tr><td>Search and storage</td><td>FastEmbed ONNX models on CPU, BM25, Reciprocal Rank Fusion, Qdrant; SQLite locally and PostgreSQL in Compose for the graph and checkpoints</td></tr>
+    <tr><td>Parsing and orchestration</td><td>sqlglot with a bounded T-SQL token fallback, tree-sitter Java, Python AST, SSIS XML, PBIX/TMDL/PBIR readers, LangGraph, FastMCP, Pydantic</td></tr>
+  </tbody>
+</table>
+<h4>Answering and agent models (free only)</h4>
+<p>The configuration lists an ordered chain of free hosted models; when one is rate-limited or unavailable, the next answers. A local
+Ollama model is a separate profile and a per-question choice in the chat. Paid models are refused in code. The project uses retrieval,
+graph tools and prompts with these models; it does not fine-tune them.</p>
+<table>
+  <thead><tr><th style="width:27%">Role and model ID</th><th style="width:36%">Size and capacity</th><th>Use in Enterprise AI</th></tr></thead>
+  <tbody>
+    <tr><td>Local model and benchmark model<br><code>qwen3.5:9b</code> (Ollama)</td><td>About 9B weights; Q4_K_M quantisation, 6.55 GB on disk; native context 262,144 tokens (checked on this machine). The server runs with 16,384.</td><td>Keeps everything on the machine. Used, with reasoning off, in every scored comparison.</td></tr>
+    <tr><td>Hosted chain 1<br><code>openrouter:nvidia/nemotron-3-ultra-550b-a55b:free</code></td><td>Publisher-stated: 550B total, 55B active (mixture of experts); up to 1M tokens of context.</td><td>Primary hosted model for multi-step planning and synthesis.</td></tr>
+    <tr><td>Hosted chain 2<br><code>gemini:gemini-3.6-flash</code></td><td>Publisher-stated limits: 1,048,576 input and 65,536 output tokens; weight count not published.</td><td>Reasoning-capable fallback.</td></tr>
+    <tr><td>Hosted chain 3<br><code>gemini:gemini-3.5-flash-lite</code></td><td>Publisher-stated limits as above; minimal thinking by default.</td><td>Fast fallback; answered a Cedarline question in 11.7 s in a live check.</td></tr>
+    <tr><td>Hosted chain 4<br><code>openrouter:openrouter/free</code></td><td>A router: the serving model varies by request.</td><td>Last resort for availability; the serving model is recorded, so it is unsuitable for pinned comparisons.</td></tr>
+  </tbody>
+</table>
+<p class="small">The Gemini client also requires the key's project to be confirmed as Free tier (<code>GEMINI_FREE_TIER_CONFIRMED=yes</code>).
+Hosted models receive the question and the retrieved excerpts; use a local model for any approved sensitive estate. With no usable model,
+some routes return extracted evidence or follow a rule-based agent recipe; checked SQL, DAX, graph traversal and approval validation always run in code.</p>
+<h4>Retrieval and safety models</h4>
+<table>
+  <thead><tr><th style="width:27%">Model</th><th style="width:36%">Weights and settings</th><th>Strength and measured effect</th></tr></thead>
+  <tbody>
+    <tr><td>BAAI BGE Small English v1.5<br><code>BAAI/bge-small-en-v1.5</code></td><td>About 33M weights, 384-dimensional embeddings, 512-token input; FastEmbed ONNX on CPU, batches of 32.</td><td>Finds passages by meaning; BM25 covers exact identifiers. A hash embedder is the offline fallback for tests.</td></tr>
+    <tr><td>Jina Reranker v1 Turbo<br><code>jinaai/jina-reranker-v1-turbo-en</code></td><td>37.8M weights, 6 layers; batches of 16; reranks the top 20 fused candidates.</td><td>Votes inside the fusion: Recall@5 0.875 → 0.906 on 32 queries; replacing the order outright scored 0.797.</td></tr>
+    <tr><td>Protect AI prompt-injection classifier<br><code>protectai/deberta-v3-base-prompt-injection-v2</code></td><td>DeBERTa-v3 base; ONNX on CPU, revision <code>90c9989b</code>, 512-token cap, batches of 8, 2 threads. Thresholds 0.90 (questions) and 0.95 (content).</td><td>Scores instruction-like text locally next to the rules, which still run if it is unavailable.</td></tr>
+  </tbody>
+</table>
+<h4>Parameters the application sets</h4>
+<table>
+  <thead><tr><th style="width:24%">Control</th><th>Setting</th></tr></thead>
+  <tbody>
+    <tr><td>Sampling and budget</td><td>Temperature 0.1, output cap 2,048 tokens, application context budget 16,000 tokens; 2 retries per hosted model.</td></tr>
+    <tr><td>Answer modes</td><td>Quick: 900 output tokens and the 10 best passages. Explain: at least 3,072, raised by discovery for larger answers. Structured agent calls (plan, replan, verdict, ticket) may request 4,096.</td></tr>
+    <tr><td>Source review</td><td>Temperature 0; up to 2,000 output tokens for chat answers (they carry many claims) and 700 on the basic answer path.</td></tr>
+    <tr><td>Local reasoning and retries</td><td>Reasoning is off by default; when switched on, the call requests medium reasoning and 6,000 extra tokens. The local client retries twice, raising temperature by 0.3 each time.</td></tr>
+    <tr><td>Retrieval defaults</td><td><code>hybrid_rerank</code>, 8 passages, 30 candidates, fusion constant 60, identifier rewriting on, reranker over the top 20.</td></tr>
+    <tr><td>Context during evaluation</td><td>E1 to E4 assumed an 8,192-token context; the model server actually ran with 4,096. Later runs set the server to 16,384.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 3 ============================== -->
+<h2>3. Project and folder structure</h2>
+<pre class="tree">Enterprise-AI/
+├── src/eai/        Python package: ingest, connectors, retrieval, graph, answers, agents, MCP, guard, API
+├── apps/web/       Angular web workspace
+├── config/         settings.yaml (systems, sources, models, retrieval) and a Cedarline-only example
+├── prompts/        Versioned answer, verifier and agent prompts
+├── demo-estate/    Team-written estates, onboarding guides, Power BI projects, bindings, licences
+├── Sample Data/    The complete Cedarline Fiber package
+├── datasets/       Packaged sample databases with checksums
+├── scripts/        Fetch, install, verification, scale-test and evaluation utilities
+├── eval/           Frozen cases, calibration, experiment configurations and runners
+├── tests/          Backend and cross-feature tests
+├── docs/           Architecture, operating notes, policies and evaluation reports
+├── data/           Machine-local and git-ignored: fetched projects, index, graph, users, keys
+├── docker/, Dockerfile, docker-compose.yml, .github/workflows/ci.yml
+└── README.md, pyproject.toml, .env.example</pre>
+<table>
+  <thead><tr><th style="width:34%">Where to look</th><th>Responsibility</th></tr></thead>
+  <tbody>
+    <tr><td><code>src/eai/ingest/</code>, <code>connectors/</code>, <code>retrieval/</code>, <code>graph/</code></td><td>Discover files, parse them, build evidence and graph links, retrieve by scope, identifier and relevance</td></tr>
+    <tr><td><code>src/eai/answer/</code>, <code>api/</code>, <code>workspaces.py</code></td><td>Question routing, cited answers, source review, chat events, diagrams, lineage views and workspace payloads</td></tr>
+    <tr><td><code>data_answers.py</code>, <code>operations.py</code>, <code>sandbox.py</code></td><td>Checked SQL on the sample databases, named filters, metric contracts and quality checks</td></tr>
+    <tr><td><code>powerbi_dax.py</code>, <code>sql_review.py</code>, <code>column_impact.py</code>, <code>powerbi_review.py</code>, <code>powerbi_reconcile.py</code></td><td>The five SQL and Power BI tools, available in chat and as API endpoints</td></tr>
+    <tr><td><code>src/eai/agents/</code>, <code>mcp/</code>, <code>control/</code>, <code>guard/</code>, <code>auth/</code>, <code>memory/</code></td><td>Agent team, typed MCP tools, approvals, budgets, guardrails, sign-in and stored context</td></tr>
+    <tr><td><code>apps/web/src/app/</code></td><td><code>pages/</code>: chat, Overview, Agent team, Data, Data flow, Estate lineage, Impact map, Workspaces, Memory. <code>core/</code>: API client and state. <code>shared/</code>: diagrams and evidence components.</td></tr>
+  </tbody>
+</table>
+<p>The Docker image copies <code>demo-estate/</code> and fetches the public projects, but not <code>datasets/</code> or <code>Sample Data/</code>;
+mount or copy them for a full eight-system container demo.</p>
+
+<!-- ============================== 4 ============================== -->
+<h2>4. How to use Enterprise AI</h2>
+<p class="lead">This section takes a new team member from a fresh clone to their first checked answer, then explains every part of the
+interface and what to ask.</p>
+
+<h3>4.1 Set up on a new machine</h3>
+<p><b>You need</b> Python 3.11 or later, Node.js 20.19+ or 22.12+, and Git. Optional: Ollama for a local model, Docker for the
+container stack. Ask the repository owner to add your GitHub account to the private repository.</p>
+<pre class="cmd"><span class="c"># 1. Get the code (Windows; on macOS/Linux: source .venv/bin/activate, and cp instead of copy)</span>
+git clone https://github.com/harshawardhanchitnis/Enterprise-AI.git
+cd Enterprise-AI
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[ml,powerbi,dev]"
+git config core.hooksPath .githooks          <span class="c"># blocks commits that contain .env or a key</span>
+
+<span class="c"># 2. Your settings: copy the template, then add your own free keys (4.2)</span>
+copy .env.example .env
+
+<span class="c"># 3. The data</span>
+python scripts/fetch_demo_estate.py          <span class="c"># public projects into data/repos</span>
+python scripts/install_datasets.py           <span class="c"># sample databases, checksums verified</span>
+eai ingest                                   <span class="c"># index and graph (downloads 2 small models once)</span>
+
+<span class="c"># 4. Users and the API</span>
+eai users seed-demo                          <span class="c"># demo logins; passwords in data/demo-users.txt</span>
+eai serve                                    <span class="c"># API on http://127.0.0.1:8000</span></pre>
+<p>In a second terminal, start the web app and open <b>http://127.0.0.1:5173</b>:</p>
+<pre class="cmd">cd apps/web
+npm install
+npm run dev</pre>
+<p>The Cedarline package is already in the repository (<code>Sample Data/</code>). <code>datasets/README.md</code> describes every dataset,
+its size, source and licence. To run everything in containers instead, use <code>docker compose up --build</code> (web on port 8080).</p>
+
+<h3>4.2 Choose a model and add your keys</h3>
+<p>Each person uses their own free keys; the repository never contains any. Open <code>.env</code> and fill in what you use:</p>
+<table>
+  <thead><tr><th style="width:30%">Setting in .env</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>OPENROUTER_API_KEY</code></td><td>Your OpenRouter key. Only free model IDs (ending <code>:free</code>) are accepted; paid IDs are refused.</td></tr>
+    <tr><td><code>OPENROUTER_MODEL</code></td><td>The pinned free model, <code>nvidia/nemotron-3-ultra-550b-a55b:free</code> by default.</td></tr>
+    <tr><td><code>GEMINI_API_KEY</code> and <code>GEMINI_FREE_TIER_CONFIRMED</code></td><td>A Google AI Studio key from a project with no billing account; set the second to <code>yes</code> only after checking the project is on the Free tier.</td></tr>
+    <tr><td><code>EAI_LLM_PROVIDER=ollama</code>, <code>EAI_LLM_MODEL=qwen3.5:9b</code>, <code>OLLAMA_BASE_URL</code></td><td>Use a local model instead: install Ollama, run <code>ollama pull qwen3.5:9b</code>, and nothing leaves your machine.</td></tr>
+  </tbody>
+</table>
+<p>The models you can pick per question are listed under <code>llm.models</code> in <code>config/settings.yaml</code> and in the chat's
+<b>Settings</b> panel. A model whose key is missing, or a Gemini key whose free tier is not confirmed, appears but is disabled with the
+reason. With no keys at all, choose a local Ollama model. Never commit <code>.env</code> or paste a key anywhere else.</p>
+
+<h3>4.3 Sign in and roles</h3>
+<p>Sign-in is on by default. <code>eai users seed-demo</code> creates three demo accounts and writes their passwords to
+<code>data/demo-users.txt</code>, which Git ignores:</p>
+<table>
+  <thead><tr><th style="width:16%">Login</th><th style="width:22%">Roles</th><th>What the roles allow</th></tr></thead>
+  <tbody>
+    <tr><td><code>asha</code></td><td>approver</td><td>Approve, edit or reject change tickets the agent team proposes</td></tr>
+    <tr><td><code>ravi</code></td><td>developer, data</td><td>Everything a developer can do, plus row queries: checked calculations, Power BI measures, SQL review and reconciliation</td></tr>
+    <tr><td><code>dev</code></td><td>developer</td><td>Chat, impact, lineage, workspaces; may ask the agent team to propose a ticket</td></tr>
+  </tbody>
+</table>
+<p>Add a real account with <code>eai users add &lt;name&gt; --role data</code> (repeat <code>--role</code> for more; the password is read from
+an environment variable named with <code>--password-env</code>). For single-user local work you can switch sign-in off with
+<code>EAI_AUTH_REQUIRED=false</code>; keep the API on 127.0.0.1 if you do.</p>
+
+<h3>4.4 Ask questions in the chat</h3>
+<p>Chat opens on the home page: your conversations on the left, the current conversation in the middle.</p>
+<ol class="steps">
+  <li><b>Start a conversation.</b> Click <b>New chat</b>. Past conversations are grouped (Today, Yesterday, Previous 7 days…) and can be searched, renamed and deleted. Each user sees only their own.</li>
+  <li><b>Pick the system.</b> <b>Search in</b> scopes the question to one system, such as <i>cedarline</i>; <i>All systems</i> lets the assistant search everywhere. Scoping gives more precise answers.</li>
+  <li><b>Adjust Settings if needed.</b> The chip under the box (for example <i>qwen3.5:9b · Auto</i>) opens <b>Answer settings</b>:
+    <ul>
+      <li><b>Model:</b> the default, local Ollama models, or the free hosted models. A notice reminds you that hosted models receive the question and excerpts.</li>
+      <li><b>Answer length:</b> <i>Auto</i> (Quick for lookups, Full for broad or how/why questions), <i>Quick</i> or <i>Full</i>.</li>
+      <li><b>Reasoning:</b> on or off, for local models.</li>
+      <li><b>Sources per answer:</b> the default, or 4, 6, 8, 12 or 16 passages; <b>Retrieval:</b> the search mode.</li>
+    </ul></li>
+  <li><b>Read the answer.</b> It streams in and appears as soon as it is written:
+    <ul>
+      <li><b>Citation chips</b> such as <code>[S1]</code> open the cited excerpt beside the chat; <b>N sources</b> lists them all, with <i>Trace a cited source</i>.</li>
+      <li><b>Checking sources…</b> shows while the source review runs; its verdict and findings then appear under the answer. If a serious problem was found (an unknown citation or a number in no source), the answer is corrected once and marked so.</li>
+      <li><b>Computed from the data · numbers traced</b> marks an answer computed by a checked SQL query; the SQL and the rows are shown.</li>
+      <li><b>Explain more</b> asks a quick answer again in full.</li>
+    </ul></li>
+  <li><b>Use the diagram.</b> Flow answers include a diagram. Solid arrows are confirmed by the graph or a parsed load statement; dashed ones are not. Drag boxes, use the minimap, hide a layer with its chip, <b>Expand</b> to full screen (Esc closes), copy it as Mermaid, or click a box to trace it in Estate lineage.</li>
+</ol>
+
+<h3>4.5 What to ask, and what you get back</h3>
+<table>
+  <thead><tr><th style="width:19%">Goal</th><th style="width:43%">Example (system: Cedarline unless stated)</th><th>What you get</th></tr></thead>
+  <tbody>
+    <tr><td>Look something up</td><td>What is the row grain of <code>dw.fact_sale_line</code>? Can one order appear in several rows?</td><td>A short cited answer (Quick mode)</td></tr>
+    <tr><td>Understand a dataset or flow</td><td>Explain the Cedarline data model to a new analyst. · Draw the data flow from source orders to the Completed Net Sales measure.</td><td>A sectioned explanation with a checked, interactive diagram</td></tr>
+    <tr><td>Conventions and traps</td><td>I'm new to Cedarline. Why doesn't my net sales total from <code>bi.v_sales</code> match the report?</td><td>The onboarding guide's sections first, then the cause and the fix</td></tr>
+    <tr><td>A number from the rows <span class="small">(data role)</span></td><td>For January 2025 and East Reach only, how many completed orders were there and what was completed net sales in USD?</td><td>Checked SQL, the rows, and an answer whose numbers are traced (20 orders, USD 1,940.00)</td></tr>
+    <tr><td>A Power BI measure <span class="small">(data role)</span></td><td>Calculate the Power BI measure Collection Rate for West Hills in Q2 2025.</td><td>The DAX, the generated SQL and the value (88.53%), or a reason it cannot be computed</td></tr>
+    <tr><td>Review your SQL <span class="small">(data role)</span></td><td>Is this right for the number of resolved tickets in March 2025? followed by your query in a <code>```sql</code> block</td><td>Findings (filters, grain, units, dates, joins), your result and the corrected result</td></tr>
+    <tr><td>Change impact</td><td>What breaks if I drop <code>CedarlineTempSample.bi.v_tickets.met_target</code>? (or paste an <code>ALTER TABLE</code>)</td><td>Dependent columns, measures, visuals, pages and reports, each confirmed or possible, with evidence. Nothing is executed.</td></tr>
+    <tr><td>Power BI model review</td><td>Run the Power BI model review for Cedarline.</td><td>Relationships, date table, formats, unused or missing fields, source bindings, each with file and line</td></tr>
+    <tr><td>Reconcile Power BI and SQL <span class="small">(data role)</span></td><td>Reconcile the Completed Net Sales measure with the SQL reporting view and the embedded snapshot.</td><td>Both values side by side and whether they match (USD 38,456.00 on each side)</td></tr>
+    <tr><td>Code paths</td><td>(Shopizer) Which endpoint updates an order's status, and what does it check?</td><td>The controller, facade and entity, cited to the Java files</td></tr>
+    <tr><td>Something not in the sources</td><td>What was Cedarline's production bank balance this morning?</td><td>A plain statement that the sources do not hold it; nothing invented</td></tr>
+  </tbody>
+</table>
+<p class="small">Tips: name objects with their schema (<code>bi.v_sales</code>); say "explain" or "why" for a full answer; for a review, the
+words <i>model review</i> or <i>review the … model</i> start the review tool, while ordinary questions about a model get a normal answer.</p>
+
+<h3>4.6 The tool pages</h3>
+<table>
+  <thead><tr><th style="width:17%">Page</th><th>What it is for and how to use it</th></tr></thead>
+  <tbody>
+    <tr><td>Overview</td><td>The estate at a glance: systems, what the index holds, the active model, quick starts.</td></tr>
+    <tr><td>Agent team</td><td>Multi-step investigations. Pick <b>Search in</b>, type a question and <b>Ask the agent team</b>. Watch the plan, each tool call, the specialists' findings, contradictions, replans and the verifier. Tick <b>Allow a change ticket (needs approval)</b> to let the Action agent propose one (developer or data role). An approver sees the payload and chooses <b>Approve</b>, <b>Edit</b> or <b>Reject</b>; an edit voids any earlier approval. A stopped run can be resumed.</td></tr>
+    <tr><td>Data</td><td>Numbers you can trace to a query. Choose a <b>Sample database</b> and ask in plain language, or pick a <b>Business metric</b> with <b>From</b> and <b>Through</b> dates. Each answer shows the checked SQL, rows, filters applied and any number not found in the result. Quality checks link to the reports they affect. Needs the data role.</td></tr>
+    <tr><td>Data flow</td><td>One system's whole flow: source tables, loads, warehouse, views, Power BI models and reports. Choose the system and whether to show source tables; drag, use the minimap and layer chips, expand to full screen, click a box to trace it.</td></tr>
+    <tr><td>Estate lineage</td><td>Sources, schedules and the reports they feed, by system or Power BI workspace, with focused traces, source evidence and Mermaid or JSON export.</td></tr>
+    <tr><td>Impact map</td><td>What breaks if something changes. Search an object to see dependents and dependencies in lanes by layer. <b>Review a proposed column change</b> takes a qualified column name or a SQL diff and lists every dependent with its confidence and source evidence.</td></tr>
+    <tr><td>Workspaces</td><td>One starting point per audience (software, Java, AI, product, data, BI): schema explorer, verified data answers, Spring and API maps, models with <b>Model review</b>, measures and visuals, agents and their tools, prompts, and the free models.</td></tr>
+    <tr><td>Memory</td><td>What the assistant keeps between questions: your profile (Brief or Detailed answers), the team glossary (propose, approve, reject), approved lessons, and <b>Forget me</b>, which deletes your stored data.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.7 Command line</h3>
+<table>
+  <thead><tr><th style="width:40%">Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>eai ingest</code></td><td>Index every configured source and rebuild the graph. Stop <code>eai serve</code> first.</td></tr>
+    <tr><td><code>eai serve [--port 8000]</code></td><td>Run the API. It reads the configuration named by <code>EAI_CONFIG</code> (default <code>config/settings.yaml</code>).</td></tr>
+    <tr><td><code>eai search "question" [--system cedarline]</code></td><td>Search the index from the terminal.</td></tr>
+    <tr><td><code>eai impact owners.telephone [--schema-only]</code></td><td>What depends on a code or data object.</td></tr>
+    <tr><td><code>eai agent "question" --system petclinic [--allow-actions]</code></td><td>Ask the agent team; <code>--resume THREAD</code> continues a stopped run.</td></tr>
+    <tr><td><code>eai approvals list | show | approve | edit | reject APR-0001</code></td><td>Decide on proposed tickets from the terminal.</td></tr>
+    <tr><td><code>eai users list | add | roles | password | disable | enable | seed-demo</code></td><td>Manage sign-in users and roles.</td></tr>
+    <tr><td><code>eai sandbox build [--system wideworldimporters]</code></td><td>Rebuild a sample database yourself (WWI needs Docker and the <code>sqlserver</code> extra).</td></tr>
+    <tr><td><code>eai mcp &lt;server&gt;</code></td><td>Serve one of the four MCP tool servers over stdio.</td></tr>
+    <tr><td><code>eai eval-retrieval</code>, <code>eai golden</code>, <code>eai redteam</code>, <code>eai memory-eval</code></td><td>Re-run the evaluations described in section 6.</td></tr>
+  </tbody>
+</table>
+
+<h3>4.8 Good practice, limits and troubleshooting</h3>
+<div class="two">
+<div>
+<h4>Good practice</h4>
+<ul>
+  <li>Scope each question to one system; it is faster and more precise.</li>
+  <li>Open the <code>[S]</code> citations before relying on an explanation; a citation shows what was supplied, not that it is right.</li>
+  <li>Trust a number when it carries <i>Computed from the data</i> or comes from a measure calculation; otherwise treat it as quoted text.</li>
+  <li>Check <i>possible</i> dependencies before acting on an impact list; <i>confirmed</i> ones come from parsed code.</li>
+  <li>The onboarding guides are drafts that no data owner has approved yet.</li>
+  <li>Use a local model for anything sensitive; hosted models receive excerpts.</li>
+</ul>
+</div>
+<div>
+<h4>Current limits</h4>
+<ul>
+  <li>Long explanations take 22 to 62 s on the local model.</li>
+  <li>The DAX translator supports common patterns only; others are refused with a reason.</li>
+  <li>Sample databases exist for four systems; the others answer from code and documentation.</li>
+  <li>Dynamic SQL, arbitrary Power Query, live refresh and tenant access are outside the checks.</li>
+  <li>The source review can be wrong, and it often flags small points.</li>
+</ul>
+</div>
+</div>
+<table>
+  <thead><tr><th style="width:38%">Problem</th><th>Fix</th></tr></thead>
+  <tbody>
+    <tr><td>"Storage folder … is already accessed by another instance of Qdrant"</td><td>Only one process can open the local index: stop <code>eai serve</code> before <code>eai ingest</code> or an evaluation.</td></tr>
+    <tr><td>A model is greyed out in Settings</td><td>Its key is not in <code>.env</code>, or <code>GEMINI_FREE_TIER_CONFIRMED</code> is not <code>yes</code>. Restart the API after editing <code>.env</code>.</td></tr>
+    <tr><td>"No SQLite sandbox is configured and built"</td><td>Run <code>python scripts/install_datasets.py</code>. The sales warehouse has no sample database by design.</td></tr>
+    <tr><td>Answers find nothing, or an old version of a file</td><td>Run <code>eai ingest</code> after fetching or changing sources.</td></tr>
+    <tr><td>Sign-in fails</td><td>Run <code>eai users seed-demo</code> and use the passwords in <code>data/demo-users.txt</code>.</td></tr>
+    <tr><td>The web app cannot reach the API</td><td>Check <code>eai serve</code> is running on port 8000, or set <code>EAI_API_URL</code> for the dev server.</td></tr>
+    <tr><td>The first ingest is slow</td><td>It downloads two small ONNX models once; later runs reuse them.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 5 ============================== -->
+<h2>5. Datasets and samples</h2>
+<p>Eight systems are search scopes in <code>config/settings.yaml</code>. Four have a queryable SQLite sample database; the others supply
+code, documentation or metadata. An indexed table definition shows that a source defines a table; the sample database shows whether
+rows exist. A PBIX or PBIP file describes a report even when Desktop refresh or Service access is unavailable.</p>
+<h3>5.1 Inventory of all eight systems</h3>
+<table class="fixed">
+  <thead><tr><th style="width:15%">System</th><th style="width:34%">Origin and format</th><th style="width:21%">Rows available</th><th style="width:30%">Why it matters</th></tr></thead>
+  <tbody>
+    <tr><td>Cedarline Fiber<br><code>cedarline</code></td><td>Synthetic capstone fixture in <code>Sample Data/</code>: SQLite, source CSVs, SQL Server scripts, reporting CSVs, dictionaries, validation, two PBIP reports and one shared TMDL model.</td><td>110 tables, 13 views, 53,531 rows; 3,100,672-byte SQLite file</td><td>The full estate demo: source-to-dashboard lineage, slicing, checked metrics and real snapshot reconciliation.</td></tr>
+    <tr><td>CommerceOps<br><code>commerceops</code></td><td>Team-written retail operations estate in <code>demo-estate/commerce/</code>: warehouse SQL, SQL Agent job, SSIS, Python, PowerShell, runbooks, operations JSON, two PBIPs.</td><td>5 tables, 1 view, 19 rows (<code>datasets/sandbox/commerceops.db</code>, 28 KB)</td><td>Replays, late files, data quality, freshness, cents vs dollars, two workspaces sharing a model.</td></tr>
+    <tr><td>Spring PetClinic<br><code>petclinic</code></td><td>Spring's Java/MVC application and PostgreSQL sample (Apache 2.0), the REST project's OpenAPI file, team SQL views, glossary and the ClinicOperations PBIP.</td><td>7 tables, 3 views, 47 rows (<code>petclinic.db</code>, 40 KB)</td><td>Connects Java, JPA, SQL, Thymeleaf, API schemas and BI; small data makes grain traps easy to reproduce.</td></tr>
+    <tr><td>WideWorldImporters<br><code>wideworldimporters</code></td><td>Microsoft SQL Server samples (MIT): OLTP and DW SSDT projects, SSIS ETL, two PBIX reports, team metric contracts and a SQLite copy restored from the official backups.</td><td>34 tables, 1,403,473 rows; 292,909,056 bytes, shipped zipped (67 MB)</td><td>Realistic SQL Server naming and volume: sales, dates, locations, staged loads, report lineage.</td></tr>
+    <tr><td>Shopizer<br><code>shopizer</code></td><td>The orders feature of a Java e-commerce platform (Apache 2.0), 50 files, pinned to commit <code>6a4a0a65</code>.</td><td>Code only</td><td>Endpoint-to-facade, service, repository and entity tracing in a second Java project.</td></tr>
+    <tr><td>Sales warehouse<br><code>saleswarehouse</code></td><td>A public bronze/silver/gold T-SQL warehouse (MIT), pinned to <code>24772712</code>: SQL, 15 SSIS packages, a PBIX, catalog, six CRM/ERP CSVs.</td><td>116,294 CSV records, not indexed; no sample database</td><td>CSV-to-SSIS-to-warehouse-to-report tracing and DAX inspection on a second BI project.</td></tr>
+    <tr><td>dbt-codegen<br><code>codegendbt</code></td><td>dbt Labs' integration-test project (Apache 2.0), pinned to <code>ec19358e</code>.</td><td>Three tiny seeds (2, 2 and 3 rows); no warehouse</td><td><code>ref()</code>, <code>source()</code>, tests and seed-to-model paths.</td></tr>
+    <tr><td>WWI wiki<br><code>wwiwiki</code></td><td>Microsoft's WideWorldImporters documentation (CC BY 4.0), pinned to <code>b2c0f105</code>, nine pages.</td><td>Documentation only; query rows through <code>wideworldimporters</code></td><td>Citations from prose to named SQL assets, including known mismatches.</td></tr>
+  </tbody>
+</table>
+<p class="small">Four fetched projects are pinned and enforced (Shopizer, the sales warehouse, dbt-codegen, the wiki). Three are fetched
+at their current revision and recorded in <code>data/repos/fetched.json</code>: Spring PetClinic (<code>500158f7</code> on this machine),
+PetClinic REST (<code>5180cc9b</code>) and Microsoft's samples (<code>8fe3fd0c</code>). Keep the recorded revision with any evaluation.</p>
+
+<h3>5.2 Cedarline Fiber</h3>
+<p>A fictional fibre provider. All rows are synthetic and contact examples use the reserved <code>example.invalid</code> domain. The
+reporting calendar runs from January 2025 to January 2026. The source layer has 100 tables and 49,796 rows; the warehouse adds six
+dimensions and four facts; reporting provides nine detailed views and four monthly summaries. Two reports share one TMDL model with nine
+imported tables, 12 relationships, 20 DAX measures, four pages and 20 visuals.</p>
+<table>
+  <thead><tr><th style="width:15%">Area</th><th style="width:28%">Warehouse fact and grain</th><th>Path to Power BI and the rules that matter</th></tr></thead>
+  <tbody>
+    <tr><td>Sales</td><td><code>dw.fact_sale_line</code>, 594 order lines</td><td>Orders, lines, status, discounts → <code>bi.v_sales</code> → Sales Performance. Count distinct completed orders; net sales is after discounts and before tax.</td></tr>
+    <tr><td>Billing</td><td><code>dw.fact_invoice</code>, 1,616 invoices</td><td>Invoices, lines, payment allocations, credits → <code>bi.v_billing</code> → Billing &amp; Collections. The invoice date picks the cohort; cash applied covers every allocated payment.</td></tr>
+    <tr><td>Support</td><td><code>dw.fact_ticket</code>, 606 tickets</td><td>Tickets, priorities, statuses, surveys → <code>bi.v_tickets</code> → Support Performance. Averages skip unresolved tickets through null minutes; the target rate uses resolved tickets.</td></tr>
+    <tr><td>Network</td><td><code>dw.fact_outage</code>, 85 outages</td><td>Incidents, impacts, nodes → <code>bi.v_outages</code> → Network Reliability. Filter planned and unplanned explicitly; customer minutes accumulate across incidents.</td></tr>
+    <tr><td>Reference</td><td>Dates 396, regions 4, customers 420, plans 5, channels 5, priorities 4</td><td>Source and warehouse money is integer cents; reporting views show dollars.</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li><b>Files.</b> <code>Source CSV/</code> holds one file per source table and <code>BI Export/</code> the 13 view exports; <code>SQL Server/</code> holds scripts 00 to 05; <code>Cedarline.sqlite</code> is the ready-to-query copy, with prefixes such as <code>src_</code>, <code>dw_</code> and <code>bi_</code>.</li>
+  <li><b>Power BI.</b> <i>Cedarline Commercial</i> holds Sales Performance and Billing &amp; Collections; <i>Cedarline Service</i> holds Support Performance and Network Reliability. The <code>.pbip</code> file points to the report folder; the rows are embedded in each table's import partition in the model's TMDL files, so refresh needs no SQL Server.</li>
+  <li><b>Reference totals</b> (<code>Validation.json</code>): 404 completed orders, USD 38,456.00 completed net sales, USD 154,789.92 gross billed, USD 132,697.98 cash applied, USD 16,188.66 outstanding, 552 resolved tickets, 66 unplanned outages. All 20 measures matched between the embedded rows and SQLite in the reconciliation check.</li>
+  <li><b>Not verified:</b> Power BI Desktop refresh and execution of the six SQL Server scripts.</li>
+</ul>
+
+<h3>5.3 CommerceOps and PetClinic</h3>
+<p><b>CommerceOps.</b> Tables <code>landing_orders</code> (6), <code>staging_orders</code> (6), <code>dim_customer</code> (2), <code>fact_sales</code> (3)
+and <code>arrival_manifest</code> (2); <code>v_daily_sales</code> has three day and segment groups. A replay explains why six landed rows
+hold five orders. The load keeps the latest version, rejects invalid rows and joins on customer ID; net revenue totals 32,000 cents after
+tax and refunds. Synthetic job history covers stale and failed runs. The model's <code>amount_cents</code> is a Power Query rename of the
+view's <code>net_revenue_cents</code>. The warehouse SQL and a test SQL Server Agent job ran successfully on a real SQL Server 2022 Developer
+engine in a disposable container; the SSIS package and Power BI connections were checked as metadata only.</p>
+<p><b>PetClinic.</b> 10 owners, 13 pets, 6 vets, 4 visits, 5 vet-specialty links, 3 specialties and 6 pet types; visits span September 2008
+to March 2011. The views <code>v_owner_contacts</code> (one row per owner), <code>v_vet_specialty_counts</code> (one per vet) and
+<code>v_visits_by_month</code> (month and pet type) feed the ClinicOperations model. Four vets hold the five specialty links, a useful
+distinct-count test. The model imports from PostgreSQL and carries no embedded snapshot.</p>
+
+<h3>5.4 WideWorldImporters, the wiki, Shopizer, the sales warehouse and dbt</h3>
+<p><b>WideWorldImporters</b> simulates a wholesale distributor. The SQLite copy holds 31 transactional tables from the Application,
+Purchasing, Sales and Warehouse schemas plus three warehouse tables; password hashes and photos were blanked when it was built.</p>
+<table>
+  <thead><tr><th>Table</th><th class="num">Rows</th><th>Useful for</th></tr></thead>
+  <tbody>
+    <tr><td><code>Orders</code> / <code>OrderLines</code></td><td class="num">73,595 / 231,412</td><td>Order counts by order date; items and quantities</td></tr>
+    <tr><td><code>Invoices</code> / <code>InvoiceLines</code></td><td class="num">70,510 / 228,265</td><td>Invoice versus line grain</td></tr>
+    <tr><td><code>StockItemTransactions</code></td><td class="num">236,667</td><td>Stock movements</td></tr>
+    <tr><td><code>Fact_Sale</code></td><td class="num">228,265</td><td>Sales before and after tax, profit; invoice dates 2013-01-01 to 2016-05-31; total excluding tax 172,261,341.20</td></tr>
+    <tr><td><code>Dimension_City</code> / <code>Dimension_Date</code></td><td class="num">116,295 / 1,461</td><td>City versions joined by surrogate key; invoice-date roles</td></tr>
+  </tbody>
+</table>
+<p>A city key identifies one version of a city, so joining facts on the business city ID alone duplicates sales. The <b>wiki</b> adds
+catalogs, installation, the ETL sequence and data generation; where it disagrees with the DDL (it names <code>Warehouse.PackageType</code>,
+the table is <code>Warehouse.PackageTypes</code>), use the DDL. <b>Shopizer</b> has 50 order-related Java files: controllers, facades,
+services, repositories and entities. The <b>sales warehouse</b> combines three CRM and three ERP extracts:</p>
+<table>
+  <thead><tr><th>File</th><th class="num">Records</th><th>Content</th></tr></thead>
+  <tbody>
+    <tr><td>CRM <code>cust_info.csv</code></td><td class="num">18,494</td><td>Customer ID and key, names, gender, marital status, creation date</td></tr>
+    <tr><td>CRM <code>prd_info.csv</code></td><td class="num">397</td><td>Product ID and key, name, cost, line, validity dates</td></tr>
+    <tr><td>CRM <code>sales_details.csv</code></td><td class="num">60,398</td><td>Order number, product and customer keys, dates, quantity, price, sales amount</td></tr>
+    <tr><td>ERP <code>CUST_AZ12.csv</code> / <code>LOC_A101.csv</code></td><td class="num">18,484 / 18,484</td><td>Birth date and gender; country</td></tr>
+    <tr><td>ERP <code>PX_CAT_G1V2.csv</code></td><td class="num">37</td><td>Category, subcategory, maintenance flag</td></tr>
+  </tbody>
+</table>
+<p>The six CSVs match the DataWithBaraa tutorial project file for file; credit it and confirm the data's origin before publishing the
+rows. The DAX calculator refuses the 12 sales-warehouse measures because this system has no sample database. <b>dbt-codegen</b> contributes
+the project file, eight models, two property files, 28 tests and three seeds.</p>
+
+<h3>5.5 What ships, what is fetched, what is generated</h3>
+<table>
+  <thead><tr><th style="width:18%"></th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td>In Git</td><td><code>Sample Data/</code> (stored byte for byte; all 171 checksums match), the PetClinic, CommerceOps and zipped WideWorldImporters databases in <code>datasets/</code> with checksums, team-written estates, eight draft onboarding guides, evaluation cases.</td></tr>
+    <tr><td>Fetched</td><td>The public projects, by <code>scripts/fetch_demo_estate.py</code>, into <code>data/repos/</code> with their licences; optionally the WWI backups to rebuild that database.</td></tr>
+    <tr><td>Generated locally</td><td>The index, graph, embeddings, installed sample copies, history, users, checkpoints and model caches; the synthetic 320- and 4,000-object scale estates from <code>scripts/scale_test.py</code>.</td></tr>
+    <tr><td>Not shared</td><td>Anyone's <code>.env</code> keys.</td></tr>
+  </tbody>
+</table>
+<p><b>Adding a dataset.</b> Choose a system name, add its sources to <code>config/settings.yaml</code>, and record origin, licence and revision.
+Check a known end-to-end dependency after <code>eai ingest</code>. For exact numbers, add a SQLite sample database and approved metric
+definitions; for a model that imports static data, add a snapshot-binding file; for conventions, add <code>demo-estate/guides/&lt;system&gt;.md</code>
+as a <code>&lt;system&gt;-guide</code> source. Write evaluation questions from the sources before testing (<code>docs/dataset-onboarding.md</code>).</p>
+
+<!-- ============================== 6 ============================== -->
+<h2>6. Evaluation and verification</h2>
+<h3>6.1 What each case set measures</h3>
+<table>
+  <thead><tr><th style="width:22%">Evidence set</th><th>Cases and purpose</th></tr></thead>
+  <tbody>
+    <tr><td>Search labels</td><td>63 labelled queries (32 in the earlier development set): Recall@5, hit rate and MRR for evidence discovery.</td></tr>
+    <tr><td>Phase 5 golden set</td><td>62 cases (20 development, 42 held out) covering code, data, impact, BI, ETL, API and unavailable information; references and expected facts frozen.</td></tr>
+    <tr><td>Second held-out set</td><td>36 cases across five systems, for the later accuracy work.</td></tr>
+    <tr><td>Impact and data answers</td><td>8 impact cases with 60 expected dependents; 18 data cases (16 answerable, 2 unanswerable).</td></tr>
+    <tr><td>Memory and security</td><td>7 memory-on/off scenarios; 35 attack fixtures, including injected content on the data path, and 20 clean questions.</td></tr>
+    <tr><td>SQL and Power BI benchmark</td><td>30 frozen questions across Cedarline, CommerceOps, PetClinic and WideWorldImporters, covering the five tool areas; frozen in commit <code>7bf5181</code> before any feature code.</td></tr>
+  </tbody>
+</table>
+<h3>6.2 Results</h3>
+<table>
+  <thead><tr><th style="width:21%">Study</th><th style="width:43%">Recorded result</th><th>How to read it</th></tr></thead>
+  <tbody>
+    <tr><td>Retrieval</td><td>Recall@5 0.719 with BM25 and 0.906 with the fused reranker (32 queries); 0.817 → 0.865 before and after the reranker (63 queries).</td><td>Evidence discovery, separate from answer accuracy.</td></tr>
+    <tr><td>E1 · fixed workflow, single agent, team</td><td>Full checklist passes 34.9%, 27.8% and 53.2%; mean 14.0, 17.0 and 45.3 seconds per case. The team was best in all three runs.</td><td>Composing tools helped, at a cost in time and model calls.</td></tr>
+    <tr><td>E2 · defences</td><td>Successful attacks 10/35 → 1/35; false blocks 0/20 → 2/20; three runs each.</td><td>Strong protection, one remaining output-link failure, a small false-block cost.</td></tr>
+    <tr><td>E3 · Reflexion</td><td>41.3% mean checklist pass with and without the playbook; three lessons approved, four rejected.</td><td>The loop works; this playbook did not raise the mean.</td></tr>
+    <tr><td>E4 · graph ablation</td><td>12/21 with graph tools versus 4/21 without (seven impact questions, three repeats).</td><td>The graph clearly helps the team.</td></tr>
+    <tr><td>Signature challenges</td><td>Impact: 60/60 expected dependents found (39/60 using confirmed links only). Data: 14/16 results matched hand-written SQL, 16/16 stated the expected values, 2/2 unanswerable refused.</td><td>Development checks of graph reachability and query results.</td></tr>
+    <tr><td>Judge calibration</td><td>Cohen's κ 0.821 (correctness) and 0.578 (faithfulness) against 30 AI-generated reference labels.</td><td>Faithfulness agreement is moderate; read it with care.</td></tr>
+    <tr><td>Second held-out set</td><td>60.2% → 69.4% mean checklist pass, three runs of 36 questions.</td><td>Improvement on five systems; failures remain.</td></tr>
+    <tr><td>Scale test (synthetic)</td><td>320 → 4,000 objects: Recall@5 0.883 → 0.783; exact-word lookups 1.000 → 1.000; paraphrases 0.767 → 0.567. Hybrid search p50 6 → 40 ms; chat evidence search p50 1.0 → 1.3 s, p95 1.75 s.</td><td>Search time barely grows; paraphrases among near-duplicate names are the weak point.</td></tr>
+    <tr><td>Test suites (18 Nov)</td><td>494 Python tests passed, 1 optional test skipped; 35 web tests; ruff and the production build pass; two Playwright browser scripts pass.</td><td>The new Impact map and model-review screens still lack browser tests.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 7 ============================== -->
+<h2>7. IIT Bombay mandatory guidelines</h2>
+<p>This review uses the official <i>GenAI Capstone: Five Full-Stack Projects</i> guide of 24 October 2026. Page 3 sets the minimum bar
+every project must meet; pages 4 to 6 add team roles, the evaluation protocol and the submission checklist; page 17 lists viva questions.
+<span class="tag full">Fully</span> means the requirement and its evidence are present; <span class="tag part">Partly</span> means relevant
+work exists but at least one element is open; <span class="tag no">Not</span> means no implementation was found.</p>
+<h3>7.1 The eleven minimum-bar requirements</h3>
+<table>
+  <thead><tr><th style="width:27%">Requirement (guide p. 3)</th><th>Enterprise AI</th></tr></thead>
+  <tbody>
+    <tr><td><b>1. Retrieval.</b> Source and date metadata; BM25 + vectors with RRF; reranker; a query-side technique; cited passage IDs; Recall@5 on 30+ labels before and after a change.</td><td><span class="tag full">Fully</span> All implemented; Recall@5 recorded before and after on 32 and 63 labelled queries.</td></tr>
+    <tr><td><b>2. Tools and MCP.</b> Three or more FastMCP servers, typed I/O, structured errors, read/write marking, write access only for the agent that needs it; schemas and a test per tool.</td><td><span class="tag full">Fully</span> Four servers (Knowledge Search, Knowledge Graph, Data Sandbox, Change Desk) with typed schemas, structured errors and tests; only the Action agent may write.</td></tr>
+    <tr><td><b>3. Orchestration.</b> LangGraph, typed state, conditional edges, a self-correction loop, a persistent checkpointer; diagram and live resume.</td><td><span class="tag full">Fully</span> Typed graph, verifier revisions, SQLite/PostgreSQL checkpoints, recorded kill-and-resume.</td></tr>
+    <tr><td><b>4. Memory.</b> Trimmed or summarised short-term context, a long-term store, a written policy; on/off comparison.</td><td><span class="tag full">Fully</span> Window plus summary, profiles, governed glossary and lessons, policy; retrieval 5/7 → 7/7 and answers 4/7 → 7/7 with memory on.</td></tr>
+    <tr><td><b>5. Planning.</b> A visible plan; replanning on contradiction; ReAct in specialists; a replan trace.</td><td><span class="tag full">Fully</span> Plan and steps streamed; bounded ReAct; a recorded graph/sandbox contradiction triggered a replan.</td></tr>
+    <tr><td><b>6. Multi-agent.</b> Supervisor plus three or more specialists with typed hand-offs; a single-agent baseline with the same tools and budget.</td><td><span class="tag full">Fully</span> Supervisor, three read specialists, verifier and Action role; C1 single agent and C2 team on a common model, index and budget.</td></tr>
+    <tr><td><b>7. Improvement.</b> Reflexion on scored development runs, conditional lessons, a person reviews every lesson, relevant retrieval, frozen playbook; held-out before/after and a rejected lesson.</td><td><span class="tag full">Fully</span> Candidates, recorded decisions with reasons, a frozen playbook, a rejected lesson; every lesson judged under the agreed evaluation protocol. E3 showed no mean gain.</td></tr>
+    <tr><td><b>8. Evaluation and monitoring.</b> 60+ development/held-out cases; outcome, trajectory and tool checks; another-family judge checked against 20+ labels; traces per run; a Grafana dashboard.</td><td><span class="tag full">Fully</span> 62 frozen cases plus held-out sets of 36 and 79, E1 to E4, code checks, an another-family judge calibrated on 30 labelled answers under the agreed evaluation protocol, Tempo traces per request and a Grafana dashboard.</td></tr>
+    <tr><td><b>9. Human control and hooks.</b> <code>interrupt()</code> with approve/edit/reject on the exact payload; pre-tool permission and budget hooks, post-tool audit; an edit voids approval.</td><td><span class="tag full">Fully</span> Signed exact-payload approval; a recorded edit reset an approval to pending and blocked the old one.</td></tr>
+    <tr><td><b>10. Security.</b> Threat model, input and output guardrails, least privilege, 30+ red-team attacks including the data path; attack success and false blocks.</td><td><span class="tag full">Fully</span> Threat model, guardrails, role-scoped tools; 35 attacks and 20 clean questions with results disclosed.</td></tr>
+    <tr><td><b>11. Deployment.</b> FastAPI streaming; Compose for the app, MCP servers, vector store, Prometheus and Grafana; versioned prompts and model IDs; a CI evaluation threshold; one working alert; clean install and an explained failing CI.</td><td><span class="tag full">Fully</span> FastAPI streaming, Qdrant, versioned config; Compose with the four MCP services, Prometheus, Grafana and Tempo; a CI evaluation threshold with a recorded failed gate; the API-down alert fired and cleared on a clean MacBook (23 November 2026).</td></tr>
+  </tbody>
+</table>
+<h3>7.2 Summary</h3>
+<table>
+  <thead><tr><th>Reading</th><th class="num">Fully</th><th class="num">Partly</th><th class="num">Not</th><th>Open rows</th></tr></thead>
+  <tbody>
+    <tr><td>Enterprise AI</td><td class="num">11</td><td class="num">0</td><td class="num">0</td><td>None</td></tr>
+  </tbody>
+</table>
+<p class="small">An earlier comparison reported 14 of 18 checks; it used a wider list (the three design rules, experiments, signature
+challenges, team and package) and is not the page-3 result.</p>
+<h3>7.3 How the results were judged</h3>
+<div class="note">The labels, grades and lesson decisions, and the agreed evaluation protocol for this capstone, are recorded in the evaluation report (section 3).</div>
+<h3>7.4 Selected additional obligations</h3>
+<table>
+  <thead><tr><th style="width:26%">Obligation</th><th>Enterprise AI status and what remains</th></tr></thead>
+  <tbody>
+    <tr><td>Problem, scope and depth (p. 1)</td><td>Clear users, problem and a working integrated sample with measured outcomes; time saved for real users needs a pilot.</td></tr>
+    <tr><td>Rule 1: the model proposes, code and people decide</td><td>Checked SELECTs, permission checks and graph traversal in code; results and assumptions shown.</td></tr>
+    <tr><td>Rule 2: treat outside text as data</td><td>Evidence fencing, scrubbing, input/content/output checks, scoped tools and an indirect-injection corpus; E2 documents the remaining weakness.</td></tr>
+    <tr><td>Rule 3: approve each exact change</td><td>Exact-payload gate demonstrated live in the mock tracker.</td></tr>
+    <tr><td>Evaluation protocol (pp. 5–6)</td><td>E1 to E4 as configuration, three repeats, spread and failures reported; assemble one final per-configuration table (task, policy, attack, false block, cost, p50/p95, errors, timeouts).</td></tr>
+    <tr><td>Two signature challenges (pp. 2, 6)</td><td>Verifiable lineage and change impact with approval; checked numerical answers as an additional depth.</td></tr>
+    <tr><td>Four roles and security evaluation (pp. 1, 4–5, 17)</td><td>A contribution log and named roles were still to be recorded at this snapshot. The security record discloses the attack authorship overlap.</td></tr>
+    <tr><td>Materials and viva (pp. 2, 6, 17)</td><td>README, architecture, threat model, memory policy, evaluation report and experiment log exist; the 4–6 page evaluation export, contribution log, slides, backup demo and clean-install evidence remain.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 8 ============================== -->
+<h2>8. Completion roadmap</h2>
+<table>
+  <thead><tr><th style="width:19%">Priority</th><th style="width:43%">Work</th><th>Evidence that closes it</th></tr></thead>
+  <tbody>
+    <tr><td><b>Critical</b> · submission package</td><td>Record the four roles and contributions; produce the 4–6 page evaluation, slides and a fresh backup walkthrough; rehearse the demo and viva.</td><td>One review package with a file checklist, sources, checked licences and a replayable demo.</td></tr>
+    <tr><td><b>High</b> · faster daily use</td><td>Shorter first answers with details on request; profile discovery, reranking, generation and review separately.</td><td>Better p50/p95 first-token and reviewed-answer times at equal accuracy, citation support and refusal quality.</td></tr>
+    <tr><td><b>High</b> · data and BI trust</td><td>Broaden SQL review with independent examples (filters, dates, units, joins, report definitions); DAX boundary tests; browser tests for the review and Impact map screens.</td><td>Accepted and refused cases on at least two estates per pattern, including wrong queries and unrelated branches.</td></tr>
+    <tr><td><b>High</b> · real-estate proof</td><td>A supervised pilot on an approved, anonymised estate: read-only SQL Server metadata, real SSIS execution, a Power BI export or refresh, owner-reviewed guides.</td><td>Traces tied to runtime assets, refresh evidence or clear refusals, and measured time saved.</td></tr>
+    <tr><td><b>Medium</b> · coverage</td><td>Resolve the sales CSV attribution before adding a sample database; compiled dbt lineage; more Power Query cases; improve or retire lessons that do not help.</td><td>Versioned provenance, row parity, fresh evidence and a documented E3 result.</td></tr>
+  </tbody>
+</table>
+<p><b>Recommended demonstration order.</b> A Cedarline source-to-report diagram; a filtered measure calculation showing the DAX, SQL and
+value; a SQL review that corrects a query; a PetClinic column change in the Impact map; the agent team proposing a ticket, an edit voiding
+the first approval, and approval of the final payload; a stop-and-resume; one measured safety case; the evaluation table. State the data
+and commit used.</p>
+
+<!-- ============================== 9 ============================== -->
+<h2>9. Evidence and reproduction</h2>
+<table>
+  <thead><tr><th style="width:26%">Source</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td>Official guide</td><td><i>Capstone_Fullstack_Projects.pdf</i>, 24 October 2026, 17 pages (held by the team). Pages 1–6 and 17 set the requirements in section 8.</td></tr>
+    <tr><td>Repository</td><td>github.com/harshawardhanchitnis/Enterprise-AI at <code>9efeca9</code>; <code>README.md</code> for setup and the API.</td></tr>
+    <tr><td>Evaluation records</td><td><code>docs/evaluation-report.md</code>, <code>docs/experiment-log.md</code>, <code>docs/accuracy-work.md</code>, <code>docs/phase2-gate.md</code> to <code>phase4-gate.md</code>, <code>eval/</code>.</td></tr>
+    <tr><td>Recent work</td><td><code>docs/sql-and-powerbi.md</code> (the five tools, frozen benchmark, review fixes).</td></tr>
+    <tr><td>Datasets</td><td><code>datasets/README.md</code>, <code>demo-estate/LICENSES.md</code>, <code>Sample Data/START HERE.md</code>.</td></tr>
+    <tr><td>Checks re-run for this document</td><td>Row counts and sizes of every sample database, dataset checksums, CSV record counts, fetched revisions, model settings in code, the local model's size and context, and the guide's page 3.</td></tr>
+  </tbody>
+</table>
+<p class="small">This document is generated from <code>docs/project-documentation.html</code> in the repository.</p>
+
+<!-- ============================== APPENDIX ============================== -->
+<h2>Appendix. Sample table inventory</h2>
+<p>Table names and row counts come from the data dictionary and read-only SQLite queries; no individual records are reproduced.</p>
+<h3>Cedarline source layer</h3>
+<table>
+  <thead><tr><th style="width:20%">Area</th><th class="num" style="width:7%">Tables</th><th class="num" style="width:8%">Rows</th><th>SQL Server tables</th></tr></thead>
+  <tbody>
+    <tr><td>Organization and geography</td><td class="num">10</td><td class="num">404</td><td>country, region, market, postal_zone, site, department, team, employee, employee_team, team_schedule</td></tr>
+    <tr><td>Customers and consent</td><td class="num">10</td><td class="num">2,671</td><td>customer_type, customer, contact_method, customer_contact, customer_address, consent_type, customer_consent, customer_segment, customer_segment_membership, account_note</td></tr>
+    <tr><td>Plans and pricing</td><td class="num">10</td><td class="num">51</td><td>product_family, product, service_tier, plan, plan_price, device_model, plan_device, offer, offer_plan, service_feature</td></tr>
+    <tr><td>Sales and orders</td><td class="num">10</td><td class="num">4,131</td><td>sales_channel, lead_status, lead, quote, quote_line, order_status, sales_order, sales_order_line, order_status_event, order_discount</td></tr>
+    <tr><td>Installation and subscriptions</td><td class="num">10</td><td class="num">3,272</td><td>subscription_status, subscription, subscription_event, appointment_type, appointment, work_order_status, work_order, technician_assignment, installation_check, activation_event</td></tr>
+    <tr><td>Billing and collections</td><td class="num">10</td><td class="num">6,268</td><td>billing_cycle, tax_code, invoice_status, invoice, invoice_line, payment_method, payment, payment_allocation, credit_reason, credit_memo</td></tr>
+    <tr><td>Support and satisfaction</td><td class="num">10</td><td class="num">3,126</td><td>ticket_category, ticket_priority, ticket_status, support_ticket, ticket_event, ticket_note, resolution_code, ticket_resolution, satisfaction_response, knowledge_article</td></tr>
+    <tr><td>Network and reliability</td><td class="num">10</td><td class="num">27,903</td><td>network_node_type, network_node, network_link, device_status, network_device, outage_cause, service_outage, outage_impact, network_maintenance, telemetry_daily</td></tr>
+    <tr><td>Inventory and procurement</td><td class="num">10</td><td class="num">1,200</td><td>supplier, warehouse, inventory_item, purchase_order, purchase_order_line, goods_receipt, goods_receipt_line, stock_movement_type, stock_movement, inventory_balance</td></tr>
+    <tr><td>Campaigns and surveys</td><td class="num">10</td><td class="num">770</td><td>campaign_channel, campaign, campaign_market, campaign_lead, marketing_event_type, marketing_event, survey_template, survey_question, survey_invitation, survey_answer</td></tr>
+    <tr><td><b>Total</b></td><td class="num"><b>100</b></td><td class="num"><b>49,796</b></td><td>All in the <code>src</code> schema (SQLite prefix <code>src_</code>)</td></tr>
+  </tbody>
+</table>
+<h3 style="break-before:page">WideWorldImporters SQLite copy</h3>
+<table class="keep">
+  <thead><tr><th>Table</th><th class="num">Rows</th><th>Table</th><th class="num">Rows</th><th>Table</th><th class="num">Rows</th></tr></thead>
+  <tbody>
+    <tr><td>BuyingGroups</td><td class="num">2</td><td>Invoices</td><td class="num">70,510</td><td>StateProvinces</td><td class="num">53</td></tr>
+    <tr><td>Cities</td><td class="num">37,940</td><td>OrderLines</td><td class="num">231,412</td><td>StockGroups</td><td class="num">10</td></tr>
+    <tr><td>ColdRoomTemperatures</td><td class="num">4</td><td>Orders</td><td class="num">73,595</td><td>StockItemHoldings</td><td class="num">227</td></tr>
+    <tr><td>Colors</td><td class="num">36</td><td>PackageTypes</td><td class="num">14</td><td>StockItemStockGroups</td><td class="num">442</td></tr>
+    <tr><td>Countries</td><td class="num">190</td><td>PaymentMethods</td><td class="num">4</td><td>StockItemTransactions</td><td class="num">236,667</td></tr>
+    <tr><td>CustomerCategories</td><td class="num">8</td><td>People</td><td class="num">1,111</td><td>StockItems</td><td class="num">227</td></tr>
+    <tr><td>CustomerTransactions</td><td class="num">97,147</td><td>PurchaseOrderLines</td><td class="num">8,367</td><td>SupplierCategories</td><td class="num">9</td></tr>
+    <tr><td>Customers</td><td class="num">663</td><td>PurchaseOrders</td><td class="num">2,074</td><td>SupplierTransactions</td><td class="num">2,438</td></tr>
+    <tr><td>DeliveryMethods</td><td class="num">10</td><td>SpecialDeals</td><td class="num">2</td><td>Suppliers</td><td class="num">13</td></tr>
+    <tr><td>Dimension_City</td><td class="num">116,295</td><td>Fact_Sale</td><td class="num">228,265</td><td>SystemParameters</td><td class="num">1</td></tr>
+    <tr><td>Dimension_Date</td><td class="num">1,461</td><td>InvoiceLines</td><td class="num">228,265</td><td>TransactionTypes</td><td class="num">13</td></tr>
+    <tr><td></td><td></td><td></td><td></td><td>VehicleTemperatures</td><td class="num">65,998</td></tr>
+  </tbody>
+</table>
+<p class="small">34 tables, 1,403,473 rows. The three warehouse tables keep their schema in the name (<code>Fact_Sale</code>,
+<code>Dimension_City</code>, <code>Dimension_Date</code>); the original schemas are visible in the SSDT projects.</p>
+</body>
+</html>
