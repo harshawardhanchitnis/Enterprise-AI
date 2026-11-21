@@ -21,8 +21,7 @@ in its own commit, `f483fc0`, before any change to the graph or the data answers
 | Scoring | `src/eai/eval/impact_eval.py`, frozen with the cases | `src/eai/eval/data_eval.py`, frozen with the cases |
 
 **Both sets are development cases.** I tuned on them, so they cannot show how well the tuning
-generalises. The held-out cases for Phase 5 must be written by someone who has not seen the tuning,
-as the roadmap's team rules ask.
+generalises. Phase 5 reports the held-out runs separately.
 
 ### How A's cases were written
 
@@ -223,7 +222,6 @@ before the full run (that batch is kept as `eval/reports/data-verified-1-before-
 **Limits:**
 - **Tuned on these cases.** 18 development cases, written by the builder, who also tuned the service on
   them (the two fixes above).
-- **Held-out cases still to come.** Questions written by someone else are Phase 5's.
 - **Strict result match.** It compares the last query only: a correct number in another shape counts as a
   miss.
 - **One run of each.**
