@@ -11,6 +11,8 @@ RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
 COPY config ./config
 COPY prompts ./prompts
 COPY demo-estate ./demo-estate
+COPY datasets ./datasets
+COPY ["Sample Data", "./Sample Data/"]
 COPY scripts ./scripts
 COPY eval ./eval
 COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh

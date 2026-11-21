@@ -30,7 +30,7 @@ from eai.agents.checks import cite_contradictions, describe, find_contradictions
 from eai.agents.context import AgentContext, emit
 from eai.agents.prompts import load_prompts
 from eai.agents.specialists import work_step
-from eai.agents.state import SPECIALISTS, AgentState
+from eai.agents.state import SPECIALISTS, AgentState, SpecialistFinding
 from eai.agents.supervisor import DATA_WORDS, make_plan, make_replan, verify, write_answer
 from eai.agents.toolbox import ROLE_TOOLS, WRITE_TOOLS, Evidence, ToolBox
 from eai.answer.citations import handles_in
@@ -274,8 +274,8 @@ def build_graph(ctx: AgentContext, checkpointer=None):
                                              state.get("systems"), state.get("evidence", {}), state.get("thread_id"))
             handles = {e["handle"] for e in run.evidence.items.values()}
             cites = [h for h in handles_in(text) if h in handles]
-            finding = {"step": step["id"], "agent": role, "goal": step["goal"], "text": text, "cites": cites,
-                       "facts": run.facts(), "how": how}
+            finding = SpecialistFinding(step=step["id"], agent=role, goal=step["goal"], text=text, cites=cites,
+                                         facts=run.facts(), how=how).model_dump()
             emit("finding", step=step["id"], agent=role, text=text, cites=cites, how=how)
             plan = [dict(s, status="done") if s["id"] == step["id"] else s for s in state["plan"]]
             return {"findings": [finding], "evidence": run.evidence.new, "tool_events": run.events,
@@ -451,7 +451,7 @@ class AgentService:
         pre = [permission_hook(ROLE_TOOLS, WRITE_TOOLS),
                budget_hook(control, cfg.max_tool_calls_per_run, cfg.max_queries_per_run), data_role_hook(control)] if hooks else []
         guard = getattr(runtime, "guard", None)
-        servers = build_servers(settings, runtime)
+        servers = build_servers(settings, runtime, remote=use_knowledge_graph and hooks)
         knowledge_graph = runtime.graph
         if not use_knowledge_graph:
             from eai.graph import GraphStore

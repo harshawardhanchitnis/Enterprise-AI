@@ -3,6 +3,12 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      demonstrate_gate_failure:
+        description: "Use a 100% floor to demonstrate a failed gate"
+        type: boolean
+        default: false
 
 jobs:
   python:
@@ -15,7 +21,7 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]"
       - name: Lint
-        run: ruff check src tests
+        run: ruff check src tests scripts
       - name: Tests (offline: hash embedder, no model downloads)
         run: pytest
 
@@ -35,4 +41,41 @@ jobs:
     env:
       NG_CLI_ANALYTICS: "false"
 
-  # Phase 6 adds the evaluation gate here: run the development golden set and fail below a threshold.
+  development-evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EAI_LLM_PROVIDER: ollama
+      EAI_LLM_MODEL: qwen3.5:9b
+      EAI_LLM_CONTEXT_WINDOW: "16384"
+      OLLAMA_BASE_URL: http://127.0.0.1:11434/v1
+      EAI_GOLDEN_REPORTS: ${{ runner.temp }}/development-evaluation
+      EAI_DEVELOPMENT_MINIMUM: ${{ inputs.demonstrate_gate_failure && '1.0' || '0.25' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start the free local model
+        run: |
+          docker run --detach --name evaluation-model -p 127.0.0.1:11434:11434 \
+            -e OLLAMA_CONTEXT_LENGTH=16384 ollama/ollama:0.40.16
+          curl --fail --silent --show-error --retry-connrefused --retry 20 http://127.0.0.1:11434/api/version
+          docker exec evaluation-model ollama pull "$EAI_LLM_MODEL"
+          docker exec evaluation-model ollama list
+      - name: Install and index the sample estate
+        run: |
+          pip install -e ".[ml,powerbi]"
+          python scripts/install_datasets.py --fetch
+          eai ingest
+      - name: Run all development cases and enforce the pass floor
+        run: |
+          eai golden run --arm c0 --split dev
+          python scripts/check_development_gate.py eval/golden/cases.jsonl "$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl" \
+            --minimum "$EAI_DEVELOPMENT_MINIMUM" --model "$EAI_LLM_MODEL"
+      - name: Save the run even when the gate fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-evaluation
+          path: ${{ env.EAI_GOLDEN_REPORTS }}

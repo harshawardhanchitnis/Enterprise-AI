@@ -55,3 +55,11 @@ Passages identify the original file, line range, and revision. Both checkouts li
 The contracts, metric definitions, quality rules and notes in `demo-estate/wwi-operations/` are
 team-authored. Their queries run against the existing Microsoft sample; they add no third-party rows
 and do not create a live refresh or job-history claim.
+
+
+**Cedarline Fiber.** The `Sample Data/` package was generated for the IIT Bombay capstone. It
+contains synthetic source and reporting CSVs, a SQLite database, SQL Server scripts, dictionaries,
+validation checksums and two editable Power BI reports sharing a model. The team-authored mappings
+and metric checks are in `demo-estate/cedarline/`. No separate public licence is specified for these
+team materials. Confirm redistribution terms with the project team before reusing them outside the
+capstone. See [the sample guide](../Sample%20Data/START%20HERE.md) for the package inventory.

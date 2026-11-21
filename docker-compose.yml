@@ -1,14 +1,31 @@
-# `docker compose up` starts the stack: web app, API, Qdrant and PostgreSQL.
-# Phase 2: the agent team runs inside the API, with its four MCP tool servers in process, and saves its
-# checkpoints in PostgreSQL. For an IDE, `docker compose exec -T api eai mcp <server>` serves one over stdio.
-# Later phases add Langfuse, Prometheus and Grafana here, as the capstone requires.
+# Local capstone stack. MCP, vector, database and trace ingestion have no host port mappings.
+x-runtime: &runtime
+  image: enterprise-ai-capstone-runtime
+  environment: &runtime-env
+    EAI_QDRANT_URL: http://qdrant:6333
+    DATABASE_URL: postgresql+psycopg://eai:eai@postgres:5432/eai
+    EAI_CHECKPOINTS: postgresql://eai:eai@postgres:5432/eai
+    EAI_MEMORY_STORE: postgresql://eai:eai@postgres:5432/eai
+  volumes:
+    - eai-data:/app/data
+
+x-mcp: &mcp
+  <<: *runtime
+  entrypoint: [eai, mcp]
+  depends_on:
+    estate-init:
+      condition: service_completed_successfully
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
+    interval: 5s
+    timeout: 4s
+    retries: 20
+
 services:
   qdrant:
-    image: qdrant/qdrant:v1.20.0          # matches qdrant-client 1.20
+    image: qdrant/qdrant:v1.20.0
     volumes:
       - qdrant-data:/qdrant/storage
-    ports:
-      - "6333:6333"
     healthcheck:
       test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
       interval: 5s
@@ -27,45 +44,92 @@ services:
       interval: 5s
       retries: 10
 
-  api:
+  estate-init:
+    <<: *runtime
     build: .
-    env_file:
-      - path: .env
-        required: false
     environment:
-      EAI_QDRANT_URL: http://qdrant:6333
-      DATABASE_URL: postgresql+psycopg://eai:eai@postgres:5432/eai
-      EAI_CHECKPOINTS: postgresql://eai:eai@postgres:5432/eai   # agent runs resume after a restart
-      EAI_MEMORY_STORE: postgresql://eai:eai@postgres:5432/eai  # conversations, profiles, glossary, lessons
-    volumes:
-      - eai-data:/app/data
+      <<: *runtime-env
+      EAI_GUARD_DOWNLOAD: ${EAI_GUARD_DOWNLOAD:-1}
+      EAI_REINDEX: ${EAI_REINDEX:-0}
     depends_on:
       qdrant:
         condition: service_healthy
       postgres:
         condition: service_healthy
+
+  knowledge-search:
+    <<: *mcp
+    command: [knowledge-search, --transport, http, --host, 0.0.0.0]
+  knowledge-graph:
+    <<: *mcp
+    command: [knowledge-graph, --transport, http, --host, 0.0.0.0]
+  data-sandbox:
+    <<: *mcp
+    command: [data-sandbox, --transport, http, --host, 0.0.0.0]
+  change-desk:
+    <<: *mcp
+    command: [change-desk, --transport, http, --host, 0.0.0.0]
+
+  api:
+    <<: *runtime
+    entrypoint: [eai, serve, --host, 0.0.0.0, --port, "8000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      <<: *runtime-env
+      EAI_MCP_HTTP: "1"
+      EAI_TRACE_ENDPOINT: http://tempo:4318/v1/traces
+      EAI_APPROVAL_SECRET: "" # use the same generated volume key as Change Desk
+    depends_on:
+      knowledge-search: {condition: service_healthy}
+      knowledge-graph: {condition: service_healthy}
+      data-sandbox: {condition: service_healthy}
+      change-desk: {condition: service_healthy}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${EAI_API_PORT:-8000}:8000"
     healthcheck:
-      # the first start fetches the demo estate and builds the index, which takes several minutes
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 20m
+      interval: 5s
+      timeout: 4s
+      retries: 30
 
   web:
     build: ./apps/web
     depends_on:
-      - api
+      api: {condition: service_healthy}
     ports:
-      - "8080:80"
-    healthcheck:
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/"]
-      interval: 10s
-      retries: 6
+      - "127.0.0.1:${EAI_WEB_PORT:-8080}:80"
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./docker/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./docker/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:${EAI_PROMETHEUS_PORT:-9090}:9090"
+
+  tempo:
+    image: grafana/tempo:2.8.2
+    command: [-config.file=/etc/tempo.yml]
+    volumes:
+      - ./docker/monitoring/tempo.yml:/etc/tempo.yml:ro
+      - tempo-data:/var/tempo
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    depends_on: [prometheus, tempo]
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./docker/monitoring/grafana:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${EAI_GRAFANA_PORT:-3000}:3000"
 
 volumes:
   qdrant-data:
   pg-data:
   eai-data:
+  tempo-data:
+  grafana-data:

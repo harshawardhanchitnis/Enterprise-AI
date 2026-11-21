@@ -116,7 +116,8 @@ class ChangeDesk:
 
 def build(desk: ChangeDesk, signer: ApprovalSigner, actor: str = "action-agent",
           known_passage: Callable[[str], bool] | None = None,
-          known_node: Callable[[str], bool] | None = None) -> FastMCP:
+          known_node: Callable[[str], bool] | None = None,
+          current_approval: Callable[[str, str, str | None], bool] | None = None) -> FastMCP:
     mcp = FastMCP("change-desk", mask_error_details=True, instructions=(
         "A mock change tracker. file_ticket files a change ticket, and only with a person's approval token "
         "for exactly that payload; agents cannot approve. Cite the passages and graph nodes the change rests on."))
@@ -135,6 +136,8 @@ def build(desk: ChangeDesk, signer: ApprovalSigner, actor: str = "action-agent",
         payload = TicketPayload(title=title, summary=summary, priority=priority, affected=affected, evidence=evidence)
         try:
             claims = signer.verify(approval, payload.model_dump())
+            if current_approval and not current_approval(claims["req"], approval, idempotency_key):
+                raise ApprovalError("approval_voided", "This approval is no longer current for the request.")
         except ApprovalError as exc:
             fail(exc.code, str(exc), "Ask a person to approve the payload as it is now.")
         if known_passage is not None and (bad := [e for e in evidence if not known_passage(e)]):

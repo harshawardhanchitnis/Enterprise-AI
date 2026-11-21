@@ -146,23 +146,37 @@ def test_data_sandbox_tools(servers):
 
 
 def test_change_desk_files_only_with_an_approval_for_that_exact_payload(servers, tmp_path):
+    from eai.control import ControlStore
     from eai.control.approvals import ApprovalSigner, payload_hash
     from eai.mcp.change_desk import TicketPayload
 
     srv, rt = servers[0]["change-desk"], servers[1]
     signer = ApprovalSigner.from_key_file(rt.settings.agents.approval_key)
+    control = ControlStore(rt.settings.agents.control_db, signer)
     pid = rt.store.passages[0].id
     payload = TicketPayload(title="Mask customer phone numbers", summary="Mask customers.phone in the reporting "
                             "view, which shares it with the BI report.", priority="high",
                             affected=["data:column:customers.phone"], evidence=[pid]).model_dump()
-    token = signer.sign(payload_hash(payload), "Asha (approver)", "APR-0001")
-    args = {**payload, "approval": token, "idempotency_key": "thread-1:APR-0001"}
+    request = control.propose("thread-1", "file_ticket", payload, "thread-1:ticket", "action-agent")
+    key = f"{request.thread_id}:{request.id}"
+    token = signer.sign(payload_hash(payload), "Asha (approver)", request.id)
+    args = {**payload, "approval": token, "idempotency_key": key}
+    assert error_of(call(srv, "file_ticket", args))["code"] == "approval_voided"
+    control.approve(request.id, "Asha (approver)")
+    args["approval"] = control.token(request.id)
 
     assert error_of(call(srv, "file_ticket", {**args, "approval": "x.y"}))["code"] == "approval_invalid"
-    forged = ApprovalSigner(b"someone-elses-key-0123456789").sign(payload_hash(payload), "agent", "APR-0001")
+    forged = ApprovalSigner(b"someone-elses-key-0123456789").sign(payload_hash(payload), "agent", request.id)
     assert error_of(call(srv, "file_ticket", {**args, "approval": forged}))["code"] == "approval_invalid"
     edited = {**args, "priority": "low"}  # changed after approval: the hash differs, so the approval is void
     assert error_of(call(srv, "file_ticket", edited))["code"] == "approval_mismatch"
+    assert error_of(call(srv, "file_ticket", {**args, "idempotency_key": "different-thread"}))[
+        "code"] == "approval_voided"
+    control.edit(request.id, {**payload, "priority": "low"}, "Asha (approver)")
+    assert error_of(call(srv, "file_ticket", args))["code"] == "approval_voided"
+    control.edit(request.id, payload, "Asha (approver)")
+    control.approve(request.id, "Asha (approver)")
+    args["approval"] = control.token(request.id)
     assert call(srv, "list_tickets").structured_content["result"] == []  # nothing was filed
 
     first = call(srv, "file_ticket", args).structured_content
@@ -173,7 +187,11 @@ def test_change_desk_files_only_with_an_approval_for_that_exact_payload(servers,
     assert call(srv, "get_ticket", {"id": first["id"]}).structured_content["title"] == payload["title"]
     assert error_of(call(srv, "get_ticket", {"id": "CHG-9999"}))["code"] == "not_found"
     bad = {**payload, "evidence": ["made-up"]}
-    assert error_of(call(srv, "file_ticket", {**bad, "approval": signer.sign(payload_hash(bad), "A", "APR-2")}))[
+    request = control.propose("thread-2", "file_ticket", bad, "thread-2:ticket", "action-agent")
+    control.approve(request.id, "Asha (approver)")
+    assert error_of(call(srv, "file_ticket", {
+        **bad, "approval": control.token(request.id), "idempotency_key": f"{request.thread_id}:{request.id}",
+    }))[
         "code"] == "unknown_evidence"
     # Nothing can approve, edit, close or delete a ticket: the tracker has no such tools.
     assert {"approve_ticket", "update_ticket", "delete_ticket", "close_ticket"}.isdisjoint(

@@ -45,6 +45,7 @@ from eai.llm.free_only import (
     check_tools,
     gemini_free_tier_confirmed,
 )
+from eai.observability import model_usage, operation
 
 log = logging.getLogger("eai")
 
@@ -265,20 +266,23 @@ class _GuardedLLM:
                 continue
             started = False
             try:
-                response = await self._client.chat.completions.create(
-                    **self._request(model, messages, temperature, max_tokens, stream=True))
-                served, usage, finish = None, None, None
-                async for chunk in response:
-                    served = getattr(chunk, "model", None) or served
-                    if getattr(chunk, "usage", None) is not None:
-                        usage = chunk.usage
-                    if chunk.choices:
-                        finish = chunk.choices[0].finish_reason or finish
-                        if chunk.choices[0].delta and chunk.choices[0].delta.content:
-                            started = True
-                            yield chunk.choices[0].delta.content
-                self._settle(model, served, usage, [*notes, f"{model} attempt {attempt}: ok"], finish)
-                return
+                with operation("model", provider=self.provider, model=model, purpose=PURPOSE.get(),
+                               streaming=True, attempt=attempt) as record:
+                    response = await self._client.chat.completions.create(
+                        **self._request(model, messages, temperature, max_tokens, stream=True))
+                    served, usage, finish = None, None, None
+                    async for chunk in response:
+                        served = getattr(chunk, "model", None) or served
+                        if getattr(chunk, "usage", None) is not None:
+                            usage = chunk.usage
+                        if chunk.choices:
+                            finish = chunk.choices[0].finish_reason or finish
+                            if chunk.choices[0].delta and chunk.choices[0].delta.content:
+                                started = True
+                                yield chunk.choices[0].delta.content
+                    model_usage(record.span, served, usage)
+                    self._settle(model, served, usage, [*notes, f"{model} attempt {attempt}: ok"], finish)
+                    return
             except CatalogueUnavailable as exc:  # nothing was sent: the model cannot be verified right now
                 raise LLMUnavailable(str(exc)) from exc
             except FreeModelError:
@@ -295,12 +299,15 @@ class _GuardedLLM:
             if model in skip:
                 continue
             try:
-                response = await self._client.chat.completions.create(
-                    **self._request(model, messages, temperature, max_tokens, False, tools, tool_choice))
-                finish = response.choices[0].finish_reason if response.choices else None
-                self._settle(model, getattr(response, "model", None), getattr(response, "usage", None),
-                             [*notes, f"{model} attempt {attempt}: ok"], finish)
-                return response
+                with operation("model", provider=self.provider, model=model, purpose=PURPOSE.get(),
+                               streaming=False, attempt=attempt) as record:
+                    response = await self._client.chat.completions.create(
+                        **self._request(model, messages, temperature, max_tokens, False, tools, tool_choice))
+                    finish = response.choices[0].finish_reason if response.choices else None
+                    model_usage(record.span, response.model, response.usage)
+                    self._settle(model, getattr(response, "model", None), getattr(response, "usage", None),
+                                 [*notes, f"{model} attempt {attempt}: ok"], finish)
+                    return response
             except CatalogueUnavailable as exc:  # nothing was sent: the model cannot be verified right now
                 raise LLMUnavailable(str(exc)) from exc
             except FreeModelError:
@@ -524,24 +531,28 @@ class OllamaLLM:
         served, usage, finish, started = None, None, None, False
         effort, max_tokens = (self._effort(max_tokens) if self.think else ("none", max_tokens))
         try:
-            response = await self._client.chat.completions.create(
-                model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens,
-                reasoning_effort=effort, stream_options={"include_usage": True})
-            async with response:
-                async for chunk in response:
-                    served = chunk.model or served
-                    usage = chunk.usage or usage
-                    if chunk.choices:
-                        choice = chunk.choices[0]
-                        finish = choice.finish_reason or finish
-                        if choice.delta and choice.delta.content:
-                            started = True
-                            yield choice.delta.content
+            with operation("model", provider=self.provider, model=self.name, purpose=PURPOSE.get(),
+                               streaming=True, attempt=1) as record:
+                response = await self._client.chat.completions.create(
+                    model=self.name, messages=messages, stream=True, temperature=temperature, max_tokens=max_tokens,
+                    reasoning_effort=effort, stream_options={"include_usage": True})
+                # Collect final usage from the stream chunks.
+                async with response:
+                    async for chunk in response:
+                        served = chunk.model or served
+                        usage = chunk.usage or usage
+                        if chunk.choices:
+                            choice = chunk.choices[0]
+                            finish = choice.finish_reason or finish
+                            if choice.delta and choice.delta.content:
+                                started = True
+                                yield choice.delta.content
+                model_usage(record.span, served, usage)
+                if not started:
+                    raise LLMUnavailable("Ollama returned no answer text.")
+                self._record(served, usage, finish)
         except Exception as exc:
             raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
-        if not started:
-            raise LLMUnavailable("Ollama returned no answer text.")
-        self._record(served, usage, finish)
 
     async def chat(self, messages: list[dict], temperature: float, max_tokens: int, tools: list[dict] | None = None,
                    tool_choice: str | dict = "auto") -> ChatTurn:
@@ -557,14 +568,19 @@ class OllamaLLM:
             last = attempt == LOCAL_RETRIES
             params = {} if last and tool_params else tool_params
             try:
-                response = await self._client.chat.completions.create(
-                    model=self.name, messages=messages, temperature=temperature + 0.3 * attempt,
-                    max_tokens=max_tokens, reasoning_effort=effort, **params)
+                with operation("model", provider=self.provider, model=self.name, purpose=PURPOSE.get(),
+                               streaming=False, attempt=attempt + 1) as record:
+                    response = await self._client.chat.completions.create(
+                        model=self.name, messages=messages, temperature=temperature + 0.3 * attempt,
+                        max_tokens=max_tokens, reasoning_effort=effort, **params)
+                    model_usage(record.span, response.model, response.usage)
+                    turn = _turn(response)
+                    if not (turn.content or turn.tool_calls):
+                        record.fail("empty_turn")
             except Exception as exc:
                 if not last and "500" in str(exc):
                     continue
                 raise LLMUnavailable(f"Ollama request failed: {_describe(exc)}") from exc
-            turn = _turn(response)
             if turn.content or turn.tool_calls:
                 break
             if attempt == LOCAL_RETRIES:

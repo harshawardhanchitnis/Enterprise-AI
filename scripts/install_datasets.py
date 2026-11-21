@@ -14,6 +14,7 @@ import hashlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -44,15 +45,22 @@ def install(name: str, digest: str, force: bool, unzip: bool = False) -> str:
         return f"{name}: already installed"
     if target.exists() and not force:
         return f"{name}: a different copy exists; left alone (use --force to replace it)"
-    if unzip:
-        with zipfile.ZipFile(SOURCE / "sandbox" / f"{name}.zip") as archive, archive.open(name) as src, \
-                target.open("wb") as dst:
-            shutil.copyfileobj(src, dst, 1 << 20)
-    else:
-        shutil.copyfile(SOURCE / "sandbox" / name, target)
-    if sha256(target) != digest:
-        target.unlink()
-        raise SystemExit(f"{name}: checksum mismatch after install; the copy was removed.")
+    with tempfile.NamedTemporaryFile(prefix=f".{name}.", dir=TARGET, delete=False) as dst:
+        temporary = Path(dst.name)
+        try:
+            if unzip:
+                with zipfile.ZipFile(SOURCE / "sandbox" / f"{name}.zip") as archive, archive.open(name) as src:
+                    shutil.copyfileobj(src, dst, 1 << 20)
+            else:
+                with (SOURCE / "sandbox" / name).open("rb") as src:
+                    shutil.copyfileobj(src, dst, 1 << 20)
+            dst.close()
+            if sha256(temporary) != digest:
+                raise SystemExit(f"{name}: checksum mismatch. The existing copy was preserved.")
+            temporary.replace(target)
+        finally:
+            dst.close()
+            temporary.unlink(missing_ok=True)
     return f"{name}: installed"
 
 

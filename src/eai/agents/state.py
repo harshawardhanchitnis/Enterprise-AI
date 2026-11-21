@@ -48,6 +48,25 @@ class AgentState(TypedDict, total=False):
     trace: Annotated[list[dict], operator.add]  # one line per node, for the replan and resume demos
 
 
+class SpecialistFacts(BaseModel):
+    nodes: dict[str, str | None] = Field(default_factory=dict)
+    impacted: list[str] = Field(default_factory=list)
+    sandbox_used: list[str] = Field(default_factory=list)
+    not_found: list[dict] = Field(default_factory=list)
+
+
+class SpecialistFinding(BaseModel):
+    """Validate a specialist's hand-off before adding it to checkpointed state."""
+
+    step: str = Field(min_length=1)
+    agent: Specialist
+    goal: str
+    text: str
+    cites: list[str]
+    facts: SpecialistFacts
+    how: str
+
+
 class PlanStep(BaseModel):
     agent: Specialist
     goal: str = Field(min_length=5, max_length=400)

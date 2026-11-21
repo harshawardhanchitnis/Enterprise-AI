@@ -107,6 +107,15 @@ def fetch_backups() -> int:
     return 1 if failed else 0
 
 
+def allow_long_paths() -> None:
+    """Windows: Microsoft's sample has files deeper than the 260-character path limit, and git refuses to write
+    them ("Filename too long") unless core.longpaths is on. Turn it on for this script's git calls only, through
+    git's environment configuration, so nobody's global git settings change."""
+    if os.name != "nt" or "GIT_CONFIG_COUNT" in os.environ:
+        return
+    os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.longpaths", GIT_CONFIG_VALUE_0="true")
+
+
 def run(*args: str) -> None:
     subprocess.run(list(args), check=True)
 
@@ -171,6 +180,7 @@ def fetch(name: str, target_root: Path) -> dict | None:
 def main(names: list[str]) -> int:
     if names == ["--backups"]:
         return fetch_backups()
+    allow_long_paths()
     unknown = [n for n in names if n not in REPOS]
     if unknown:
         print(f"Unknown repository: {', '.join(unknown)}. Known: {', '.join(REPOS)}", file=sys.stderr)

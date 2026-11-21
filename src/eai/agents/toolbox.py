@@ -19,9 +19,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastmcp import Client, FastMCP
+from fastmcp.client.transports import StreamableHttpTransport
 
 from eai.control.hooks import PostHook, PreHook, ToolCall, permission_hook
 from eai.mcp.common import parse_error
+from eai.observability import operation
 
 READ_TOOLS = ("search", "get_passage", "inspect_asset", "find_nodes", "get_node", "impact", "dependencies", "trace_lineage", "list_tables",
               "describe_table", "run_select")
@@ -147,7 +149,7 @@ class ToolBox:
     """Calls the MCP tools for an agent role, through the pre-tool hooks (permission, budget) and the
     post-tool hooks (audit). Without a control store, only the permission hook runs."""
 
-    def __init__(self, servers: dict[str, FastMCP], pre_hooks: list[PreHook] | None = None,
+    def __init__(self, servers: dict[str, FastMCP | StreamableHttpTransport], pre_hooks: list[PreHook] | None = None,
                  post_hooks: list[PostHook] | None = None, guard=None):
         self.pre_hooks = pre_hooks if pre_hooks is not None else [permission_hook(ROLE_TOOLS, WRITE_TOOLS)]
         self.post_hooks = post_hooks or []
@@ -172,38 +174,41 @@ class ToolBox:
         return [self._schemas[n] for n in ROLE_TOOLS[role] if n in self._schemas]
 
     async def call(self, role: str, name: str, args: dict, thread_id: str | None = None, *, question: str = "") -> ToolOutcome:
-        if not isinstance(args, dict):
-            args = {}
-            outcome = ToolOutcome(name, args, False, error={"code": "invalid_arguments",
-                                                            "message": "Arguments must be an object."})
-        else:
-            outcome = None
-        call = ToolCall(thread_id=thread_id, role=role, tool=name, args=args)
-        if outcome is None:
-            if name == "run_select" and self.query_validator:
-                from eai.sandbox import SandboxError
+        with operation("tool", tool=name, role=role) as record:
+            if not isinstance(args, dict):
+                args = {}
+                outcome = ToolOutcome(name, args, False, error={"code": "invalid_arguments",
+                                                                "message": "Arguments must be an object."})
+            else:
+                outcome = None
+            call = ToolCall(thread_id=thread_id, role=role, tool=name, args=args)
+            if outcome is None:
+                if name == "run_select" and self.query_validator:
+                    from eai.sandbox import SandboxError
 
-                try:
-                    self.query_validator(args.get("sql", ""), args.get("system"), question)
-                except SandboxError as exc:
-                    outcome = ToolOutcome(name, args, False, error={"code": exc.code, "message": str(exc)})
-        if outcome is None:
-            for hook in self.pre_hooks:
-                denial = hook(call)
-                if denial is not None:
-                    call.meta["denied_by"] = denial.hook
-                    outcome = ToolOutcome(name, args, False, error={"code": denial.code, "message": denial.message,
-                                                                    "hint": denial.hint})
-                    break
-        if outcome is None:
-            outcome = await self._send(name, args)
-            if outcome.ok and self.guard is not None:  # instructions hidden in a tool result never reach a model
-                found = []
-                outcome.data = self.guard.clean_data(outcome.data, found)
-                outcome.guard = [f.dict() for f in found]
-        for post in self.post_hooks:
-            post(call, outcome)
-        return outcome
+                    try:
+                        self.query_validator(args.get("sql", ""), args.get("system"), question)
+                    except SandboxError as exc:
+                        outcome = ToolOutcome(name, args, False, error={"code": exc.code, "message": str(exc)})
+            if outcome is None:
+                for hook in self.pre_hooks:
+                    denial = hook(call)
+                    if denial is not None:
+                        call.meta["denied_by"] = denial.hook
+                        outcome = ToolOutcome(name, args, False, error={"code": denial.code, "message": denial.message,
+                                                                        "hint": denial.hint})
+                        break
+            if outcome is None:
+                outcome = await self._send(name, args)
+                if outcome.ok and self.guard is not None:  # instructions hidden in a tool result never reach a model
+                    found = []
+                    outcome.data = self.guard.clean_data(outcome.data, found)
+                    outcome.guard = [f.dict() for f in found]
+            for post in self.post_hooks:
+                post(call, outcome)
+            if not outcome.ok:
+                record.fail((outcome.error or {}).get("code", "tool_error"))
+            return outcome
 
     async def _send(self, name: str, args: dict) -> ToolOutcome:
         t0 = time.perf_counter()

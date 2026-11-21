@@ -217,7 +217,33 @@ def cmd_mcp(args) -> int:
     from eai.mcp import build_server
 
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
-    build_server(args.server, load_settings(args.config)).run(transport="stdio", show_banner=False)
+    settings = load_settings(args.config)
+    if args.transport == "stdio":
+        build_server(args.server, settings).run(transport="stdio", show_banner=False)
+        return 0
+
+    from fastmcp.server.auth import StaticTokenVerifier
+    from starlette.responses import JSONResponse
+
+    from eai.mcp.servers import service_token
+    from eai.runtime import build_runtime
+
+    # Change Desk must validate passage IDs against the same index as the caller.
+    runtime = build_runtime(settings, llm=None) if args.server in {"knowledge-search", "change-desk"} else None
+    try:
+        server = build_server(args.server, settings, runtime)
+        server.auth = StaticTokenVerifier(tokens={
+            service_token(settings): {"client_id": "enterprise-ai-api", "scopes": []},
+        })
+
+        @server.custom_route("/health", methods=["GET"])
+        async def health(request):
+            return JSONResponse({"status": "ok"})
+
+        server.run(transport="http", host=args.host, port=args.port, stateless_http=True, show_banner=False)
+    finally:
+        if runtime is not None:
+            runtime.close()
     return 0
 
 
@@ -795,6 +821,9 @@ def main(argv: list[str] | None = None) -> int:
 
     mc = sub.add_parser("mcp", help="serve one of the MCP tool servers over stdio")
     mc.add_argument("server", choices=SERVERS)
+    mc.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    mc.add_argument("--host", default="127.0.0.1")
+    mc.add_argument("--port", type=int, default=8100)
     mc.set_defaults(func=cmd_mcp)
 
     a = sub.add_parser("agent", help="Phase 2: ask the agent team (supervisor, specialists, verifier)")

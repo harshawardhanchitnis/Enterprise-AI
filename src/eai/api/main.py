@@ -235,7 +235,18 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             yield
         app.state.rt.close()
 
+    from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+    from starlette.responses import Response
+
+    from eai.observability import RequestTelemetry
+
     app = FastAPI(title="Enterprise AI Assistant API", version=__version__, lifespan=lifespan)
+    app.add_middleware(RequestTelemetry)
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics():
+        return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
+
     origins = runtime.settings.cors_origins if runtime else load_settings().cors_origins
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
 

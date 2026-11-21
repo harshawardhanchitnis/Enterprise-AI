@@ -1,0 +1,10 @@
+groups:
+  - name: enterprise-ai-availability
+    rules:
+      - alert: EnterpriseAIApiDown
+        expr: up{job="enterprise-ai"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: Enterprise AI API is not responding to metrics scrapes

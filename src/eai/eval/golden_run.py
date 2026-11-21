@@ -162,6 +162,7 @@ def run_arm(settings, arm_name: str, split: str, run: int = 1, ids: list[str] | 
     import asyncio
 
     from eai.agents import AgentService
+    from eai.observability import operation
     from eai.runtime import build_runtime
 
     arm = load_arms()[arm_name]
@@ -197,7 +198,10 @@ def run_arm(settings, arm_name: str, split: str, run: int = 1, ids: list[str] | 
                                      use_knowledge_graph=arm.get("knowledge_graph", True)) as svc:
             for c in todo:
                 try:
-                    ans = await answer_case(svc, rt, arm, c, background)
+                    with operation("evaluation", case=c["id"], arm=arm_name, split=split) as record:
+                        ans = await answer_case(svc, rt, arm, c, background)
+                        if ans.get("degraded"):
+                            record.fail("no_model_answer")
                     if settings.llm.provider == "ollama" and set(ans["served_by"]) - {settings.llm.model}:
                         raise ValueError(f"Unexpected model served the case: {ans['served_by']}")
                 except Exception as exc:  # the run file keeps only real answers
