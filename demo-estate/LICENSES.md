@@ -46,6 +46,11 @@ is pinned to `ec19358e76edf09db8ab1a11d69fa3140c6c08d4` under
 [Apache 2.0](https://github.com/dbt-labs/dbt-codegen/blob/ec19358e76edf09db8ab1a11d69fa3140c6c08d4/LICENSE).
 The fetch includes the project file, models, tests, and three seed CSVs. The index uses the seed headers.
 
+**Dagster assets + dbt + Python example.** The Dagster project's [assets_dbt_python example](https://github.com/dagster-io/dagster/tree/939bd1ea940e326044090aa4f25b79962c9c3fd4/examples/assets_dbt_python)
+is pinned to `939bd1ea940e326044090aa4f25b79962c9c3fd4` under
+[Apache 2.0](https://github.com/dagster-io/dagster/blob/939bd1ea940e326044090aa4f25b79962c9c3fd4/LICENSE).
+The fetch includes the example's Python assets, its dbt project and README, and the repository licence; the lock file is left out.
+
 **WideWorldImporters documentation.** Microsoft and contributors' [SQL documentation](https://github.com/MicrosoftDocs/sql-docs/tree/b2c0f105ac46c2886471d04548b55bdc2d7409e4/docs/samples)
 is pinned to `b2c0f105ac46c2886471d04548b55bdc2d7409e4` under
 [CC BY 4.0](https://github.com/MicrosoftDocs/sql-docs/blob/b2c0f105ac46c2886471d04548b55bdc2d7409e4/LICENSE).

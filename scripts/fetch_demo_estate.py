@@ -65,6 +65,15 @@ REPOS = {
          "integration_tests/tests"],
         "ec19358e76edf09db8ab1a11d69fa3140c6c08d4",
     ),
+    # Dagster's "assets + dbt + Python" example (Apache 2.0): Python orchestration that loads raw data, runs dbt
+    # models and fits a forecast. A kind of pipeline none of the other estates has. The lock file is left out.
+    "dagster-example": (
+        "https://github.com/dagster-io/dagster.git",
+        "LICENSE",
+        ["examples/assets_dbt_python/README.md", "examples/assets_dbt_python/assets_dbt_python",
+         "examples/assets_dbt_python/dbt_project", "examples/assets_dbt_python/pyproject.toml"],
+        "939bd1ea940e326044090aa4f25b79962c9c3fd4",
+    ),
     "wwi-docs": (
         "https://github.com/MicrosoftDocs/sql-docs.git",
         "LICENSE",

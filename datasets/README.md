@@ -36,6 +36,7 @@ copied into this repository. `data/repos/fetched.json` records what was fetched.
 | Shopizer | 0.8 MB | The orders feature of a Java e-commerce platform (50 files) | Apache 2.0 |
 | Sales warehouse (`sql_data_warehouse_project`) | 12 MB | Bronze/silver/gold T-SQL warehouse, 15 SSIS packages, a Power BI report, six source CSVs (116,297 lines) | MIT. The CSVs match DataWithBaraa/sql-data-warehouse-project (MIT); credit it before publishing them, and see `demo-estate/LICENSES.md` |
 | dbt-codegen integration tests | 0.2 MB | dbt models, seeds, sources and tests | Apache 2.0 |
+| Dagster orders example (`dagster-example`) | 0.03 MB | Python orchestration (Dagster assets, schedules, a freshness check) driving 10 dbt models in DuckDB, plus a forecast | Apache 2.0 |
 | WWI documentation wiki | 3.9 MB | Microsoft's WideWorldImporters documentation pages | CC BY 4.0 (MicrosoftDocs/sql-docs) |
 
 `python scripts/fetch_demo_estate.py --backups` also downloads Microsoft's WideWorldImporters backups (about

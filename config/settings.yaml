@@ -138,6 +138,22 @@ sources:
     system: codegendbt
     path: demo-estate/guides
     include: ["codegendbt.md"]
+  # Dagster's assets + dbt + Python example (Apache 2.0), fetched at a pinned commit: Python assets make raw
+  # orders and users, dbt models clean and aggregate them in DuckDB, and a Python asset fits an order forecast.
+  # Two sources, because the dbt reader starts at the folder that holds dbt_project.yml.
+  - name: dagster-example
+    system: dagster
+    path: data/repos/dagster-example/examples/assets_dbt_python
+    include: ["README.md", "pyproject.toml", "assets_dbt_python/**/*.py"]
+  - name: dagster-dbt
+    system: dagster
+    path: data/repos/dagster-example/examples/assets_dbt_python/dbt_project
+    include: ["dbt_project.yml", "README.md", "models/**/*.sql", "models/**/*.yml"]
+    sql_dialect: duckdb
+  - name: dagster-guide
+    system: dagster
+    path: demo-estate/guides
+    include: ["dagster.md"]
   - name: wwi-wiki
     system: wwiwiki
     path: data/repos/wwi-docs

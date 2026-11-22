@@ -36,6 +36,9 @@ const SUGGESTIONS: Record<string, { title: string; question: string }[]> = {
   saleswarehouse: [
     { title: 'Medallion layers', question: 'Explain the bronze, silver and gold layers of the sales data warehouse.' },
   ],
+  dagster: [
+    { title: 'Forecast pipeline', question: 'How does the Dagster example go from raw orders to the predicted_orders forecast?' },
+  ],
 };
 
 @Component({
