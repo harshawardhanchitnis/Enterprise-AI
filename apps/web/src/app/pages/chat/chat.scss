@@ -142,6 +142,9 @@
 .segmented button + button { border-left: 1px solid var(--line); }
 .segmented button.on { background: var(--navy-900); color: var(--white); }
 .act.gold { border-color: var(--gold-300); background: var(--gold-50); color: var(--gold-700); }
+.rate { display: inline-flex; gap: 4px; }
+.act.icon { width: 28px; padding: 0; justify-content: center; }
+.act.icon.on { border-color: var(--gold-500); background: var(--gold-50); color: var(--gold-700); }
 .act.gold:hover { border-color: var(--gold-500); color: var(--navy-950); }
 .review.pending { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); background: var(--canvas); }
 .review.pending .spin { width: 11px; height: 11px; }

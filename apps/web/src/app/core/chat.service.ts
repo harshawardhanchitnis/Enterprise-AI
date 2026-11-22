@@ -2,7 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 import {
   type AnswerCoverage, type AnswerMode, type Citations, type DataResult, type Diagram, type EvidenceDiscovery,
   type GuardReport, type HistoryItem, type MemoryUse, type ModelChoice, type PassageSummary, type Scope,
-  type StoredMessage, deleteChat, fetchChat, fetchHistory, fetchModels, renameChat, streamChat,
+  type StoredMessage, deleteChat, fetchChat, fetchHistory, fetchModels, rateAnswer, renameChat, streamChat,
 } from './api';
 
 /** The person's answer settings, kept in this browser (a convenience, never shared). */
@@ -48,6 +48,8 @@ export interface ChatMessage {
   corrected?: boolean; // the review found a serious problem and the answer was corrected once
   data?: DataResult;
   question?: string; // the question this answer replies to (for "Explain more")
+  feedback?: 'up' | 'down' | null; // the user's thumbs up or down on this answer
+  cached?: boolean; // a saved answer to the same first question, given again without model calls
 }
 
 export function newConversationId(): string {
@@ -64,6 +66,7 @@ export function fromStored(m: StoredMessage): ChatMessage {
     architecture: meta.architecture, model: meta.model, elapsedMs: meta.elapsed_ms, scope: meta.scope,
     mode: meta.mode, guard: meta.guard, memory: meta.memory, blocked: meta.blocked, stopped: meta.stopped,
     error: meta.error, answerMode: meta.answer_mode, data: meta.data, coverage: meta.coverage,
+    feedback: m.feedback ?? null, cached: !!meta.cached,
   };
 }
 
@@ -116,6 +119,27 @@ export class ChatService {
   }
 
   /** The quick answer at index i, asked again in full. */
+  /** Thumbs up or down on an answer; choosing the same thumb again clears it. Undone if saving fails. */
+  async rate(index: number, rating: 'up' | 'down'): Promise<void> {
+    const all = this.messages();
+    const m = all[index];
+    const conversation = this.conversation();
+    if (!m || m.role !== 'assistant' || !conversation) return;
+    const previous = m.feedback ?? null;
+    const next = previous === rating ? null : rating;
+    const turn = all.slice(0, index + 1).filter((x) => x.role === 'assistant').length;
+    const question = m.question ?? [...all.slice(0, index)].reverse().find((x) => x.role === 'user')?.content ?? '';
+    this.update(index, { feedback: next });
+    try {
+      await rateAnswer({
+        conversation_id: conversation, turn, rating: next, question: question || '(no question)', answer: m.content,
+        model: m.model, systems: m.scope?.systems ?? undefined,
+      });
+    } catch {
+      this.update(index, { feedback: previous });
+    }
+  }
+
   async explain(i: number, defaultMode: string): Promise<string | null> {
     const q = this.messages()[i]?.question;
     return q ? this.send(q, defaultMode, 'explain') : this.conversation();
@@ -224,7 +248,7 @@ export class ChatService {
               discovery: d.discovery ?? m.discovery, coverage: d.coverage ?? m.coverage,
               model: d.model, elapsedMs: d.elapsed_ms,
               streaming: false, guard: d.guard,
-              memory: d.memory, blocked: d.blocked, content: d.final_text ?? m.content,
+              memory: d.memory, blocked: d.blocked, content: d.final_text ?? m.content, cached: !!d.cached,
             }));
           },
           onError: (e) => this.update(idx, { error: e, streaming: false }),

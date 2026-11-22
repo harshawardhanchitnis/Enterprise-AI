@@ -322,3 +322,33 @@ def test_guides_of_other_systems_stay_out_of_an_unscoped_answer():
     engine.system_of_source = {'logistics': 'logistics', 'retail-guide': 'retail'}
     result = engine.search_evidence('What naming conventions do the depot tables follow?')
     assert all('guide' not in h.ranks for h in result.hits)
+
+
+def test_a_transformation_question_puts_the_statement_that_loads_the_table_first():
+    """'How is X cleaned?' is answered by the statement that writes X, not by a truncate step or a profile."""
+    from types import SimpleNamespace
+
+    import networkx as nx
+
+    from eai.models import Passage
+    from eai.retrieval.discovery import _TRANSFORM, _writers
+
+    def passage(pid, kind, text, start=1, end=5):
+        return Passage(id=pid, source="dwh", path=f"{pid}.sql", layer="data" if kind == "table" else "etl",
+                       language="sql", kind=kind, symbol=pid, start_line=start, end_line=end, text=text,
+                       node_id=f"n:{pid}")
+
+    table = passage("silver.customers", "table", "CREATE TABLE silver.customers (gender NVARCHAR(10))")
+    truncate = passage("truncate", "sql_task", "TRUNCATE TABLE silver.customers", 1, 2)
+    load = passage("load_silver", "procedure", "INSERT INTO silver.customers SELECT CASE WHEN g = 'F' THEN 'Female' END", 1, 40)
+    flow = passage("flow", "data_flow", "SSIS DATA FLOW 'Load customers'", 1, 90)
+    g = nx.DiGraph()
+    for p in (table, truncate, load, flow):
+        g.add_node(p.node_id, source="dwh")
+    for p in (truncate, load, flow):
+        g.add_edge(p.node_id, table.node_id, type="writes", evidence=p.id)
+    by_id = {p.id: p for p in (table, truncate, load, flow)}
+    assert _writers(table, SimpleNamespace(graph=g), by_id, None) == ["load_silver", "flow"]
+    assert _writers(table, SimpleNamespace(graph=g), by_id, {"other"}) == []  # another system's writers are not used
+    assert _TRANSFORM.search("How is the customer gender cleaned when it is loaded?")
+    assert not _TRANSFORM.search("What columns does silver.customers have?")

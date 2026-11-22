@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from eai.config import PROJECT_ROOT, load_settings
@@ -378,6 +379,46 @@ def cmd_approvals(args) -> int:
 
 DEMO_USERS = (("asha", "Asha (approver)", ["approver"]), ("ravi", "Ravi (developer, data)", ["developer", "data"]),
               ("dev", "Dev (developer)", ["developer"]))
+
+
+def cmd_feedback(args) -> int:
+    """List thumbs up/down ratings, or export thumbs-down answers as draft test cases to review and complete."""
+    from eai.history import HistoryStore
+
+    settings = load_settings(args.config)
+    store = HistoryStore(settings.data_dir / "history.db")
+    rows = store.feedback(None if args.rating == "all" else args.rating, args.limit)
+    if args.action == "list":
+        if not rows:
+            print("No feedback yet.")
+            return 0
+        _print_table([["rating", "user", "when", "question"]] + [
+            [r["rating"], r["user"], time.strftime("%Y-%m-%d %H:%M", time.localtime(r["created"])),
+             r["question"][:80]] for r in rows])
+        return 0
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    seen = set()
+    if out.exists():
+        seen = {json.loads(line)["question"] for line in out.read_text(encoding="utf-8").splitlines() if line.strip()}
+    added = 0
+    with out.open("a", encoding="utf-8") as f:
+        for r in rows:
+            if r["question"] in seen:
+                continue
+            seen.add(r["question"])
+            systems = (r["meta"] or {}).get("systems") or []
+            f.write(json.dumps({
+                "id": f"F{int(r['created'])}", "split": "candidate", "system": systems[0] if systems else None,
+                "kind": None, "question": r["question"], "must_mention": [], "numbers": [], "must_cite": [],
+                "refuse": None, "reference": None,
+                "from_feedback": {"rating": r["rating"], "comment": r["comment"], "answer": r["answer"][:4000],
+                                  "model": (r["meta"] or {}).get("model")},
+            }, ensure_ascii=False) + "\n")
+            added += 1
+    print(f"Added {added} draft case(s) to {out}. Fill in kind, must_mention, must_cite and reference by hand, "
+          "then move a finished case into a frozen set; never into a set that has already been scored.")
+    return 0
 
 
 def cmd_users(args) -> int:
@@ -857,6 +898,13 @@ def main(argv: list[str] | None = None) -> int:
     us.add_argument("--password-env", default=None, metavar="VAR",
                     help="read the password from this environment variable instead of prompting")
     us.set_defaults(func=cmd_users)
+
+    fb = sub.add_parser("feedback", help="thumbs up/down on answers: list them, or export thumbs-down as draft cases")
+    fb.add_argument("action", choices=["list", "export"])
+    fb.add_argument("--rating", choices=["down", "up", "all"], default="down")
+    fb.add_argument("--limit", type=int, default=500)
+    fb.add_argument("--out", default=str(PROJECT_ROOT / "eval" / "golden" / "candidates-from-feedback.jsonl"))
+    fb.set_defaults(func=cmd_feedback)
 
     ie = sub.add_parser("impact-eval", help="Phase 4: signature challenge A against hand-traced impact cases")
     ie.add_argument("--only", default="", help="comma-separated case IDs (default: all)")

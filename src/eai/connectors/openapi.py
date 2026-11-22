@@ -75,6 +75,16 @@ def _refs(obj) -> list[str]:
     return found
 
 
+def _headers(response: dict) -> str:
+    """A response's headers, named in the operation summary (e.g. an ETag a client must send back)."""
+    headers = response.get("headers") or {}
+    if not isinstance(headers, dict) or not headers:
+        return ""
+    named = [f"{name} ({_one_line(h.get('description'))})" if isinstance(h, dict) and h.get("description") else str(name)
+             for name, h in headers.items()]
+    return " Headers: " + ", ".join(named) + "."
+
+
 def _type_of(schema) -> str:
     if not isinstance(schema, dict):
         return "?"
@@ -153,7 +163,7 @@ class OpenApiConnector:
                 if responses:
                     head.append("Responses: " + "; ".join(
                         f"{code} {next((_type_of((c or {}).get('schema')) for c in (r.get('content') or {}).values()), '')}"
-                        f" {_one_line(r.get('description'))}".replace("  ", " ")
+                        f" {_one_line(r.get('description'))}{_headers(r)}".replace("  ", " ")
                         for code, r in responses.items() if isinstance(r, dict)))
                 if op.get("deprecated"):
                     head.append("Deprecated: yes")

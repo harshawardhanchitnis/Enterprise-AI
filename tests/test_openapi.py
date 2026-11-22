@@ -55,3 +55,30 @@ def test_json_specs_and_non_specs():
     assert sum(p.kind == "operation" for p in r.passages) == 3
     assert _parse("services:\n  web:\n    image: nginx\n").passages == []  # a YAML file that is not a spec
     assert connector_for("docker-compose.yml") is None  # only spec-named files are claimed
+
+
+def test_response_headers_are_named_in_the_operation_summary():
+    """A client-visible header (an ETag to send back) is stated where a reader looks first, not only in the YAML."""
+    spec = """openapi: 3.0.1
+info: {title: Clinic, version: '1.0'}
+paths:
+  /owners/{ownerId}:
+    delete:
+      operationId: deleteOwner
+      parameters:
+        - {name: ownerId, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Owner deleted.
+          headers:
+            ETag:
+              description: An ID for this version of the response.
+              schema: {type: string}
+            X-Trace: {schema: {type: string}}
+        '404':
+          description: Not found.
+"""
+    op = next(p for p in _parse(spec).passages if p.symbol.endswith("DELETE /owners/{ownerId}"))
+    summary = op.text.split("\n\n")[0]
+    assert ("200 Owner deleted. Headers: ETag (An ID for this version of the response.), X-Trace.; 404 Not found."
+            in summary)

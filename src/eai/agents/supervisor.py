@@ -55,6 +55,10 @@ async def make_plan(ctx: AgentContext, question: str, systems, allow_actions: bo
                     background: str = "", seed: str = "") -> tuple[Plan, str, list[dict]]:
     if ctx.llm is None:
         return rules_plan(question, allow_actions), "rules (no model configured)", []
+    if getattr(ctx.cfg, "plan_simple_by_rules", False) and systems and len(systems) == 1 and not allow_actions:
+        plan = rules_plan(question, allow_actions)
+        if len(plan.steps) == 1:  # one system, no ticket, one obvious specialist: no model needed to plan it
+            return plan, "rules (a simple question: the planning call was skipped)", []
     messages = [{"role": "system", "content": ctx.prompt("supervisor")},
                 {"role": "user", "content": (f"Background from memory (not evidence):\n{background}\n\n" if background else "")
                  + f"Question: {question}\nSystems chosen by the user: "
@@ -340,7 +344,11 @@ async def verify(ctx: AgentContext, state: dict) -> tuple[dict, list[dict]]:
             problems.append('These final-answer numbers are not in the cited query results: '
                             + ', '.join(f'{n:g}' for n in sorted(set(extra))) + '. Compute them in SQL or remove them.')
     checked_by, calls = ["code"], []
-    if ctx.llm is not None and cit["cited"] and not cit["unknown"]:
+    skip_model = (getattr(ctx.cfg, "model_verify", "always") == "when_needed" and not problems
+                  and cit["claims"] and cit["coverage"] >= 1.0 and not state.get("contradictions"))
+    if skip_model:
+        checked_by.append("model skipped (every code check passed; agents.model_verify: when_needed)")
+    elif ctx.llm is not None and cit["cited"] and not cit["unknown"]:
         cited = cited_evidence(ctx, handles, cit["cited"], state.get('question', ''))
         established = "\n".join(f"- {describe(c)}" for c in state.get("contradictions", []))
         messages = [{"role": "system", "content": ctx.prompt("verifier")},

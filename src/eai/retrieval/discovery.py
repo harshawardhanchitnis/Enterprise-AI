@@ -203,6 +203,31 @@ def _canonical_inventory(assets: list[Passage], graph, by_id: dict[str, Passage]
     return [p for p in assets if p.id not in hidden], support
 
 
+# "How is X cleaned / transformed / derived / calculated / loaded?": the answer is in the statement that writes X.
+_TRANSFORM = re.compile(r"\b(?:clean(?:s|ed|ing)?|transform\w*|deriv\w*|calculat\w*|comput\w*|repair\w*|fix(?:es|ed)?|"
+                        r"convert\w*|normali[sz]\w*|handl(?:e|es|ed|ing)|populat\w*|load(?:s|ed|ing)?|split\w*|"
+                        r"decod\w*|standardi[sz]\w*|dedup\w*|trim\w*|cast\w*)\b", re.I)
+
+
+_LOADS_ROWS = re.compile(r"\b(?:insert\s+into|merge\s+into|merge\s|select\s[\s\S]*?\binto\b|update\s+\S+\s+set\b)", re.I)
+
+
+def _writers(passage: Passage, graph, by_id: dict[str, Passage], sources, limit: int = 2) -> list[str]:
+    """The excerpts of the statements that write a table or view (its load), most specific first."""
+    if graph is None or not passage.node_id or passage.node_id not in graph.graph:
+        return []
+    g, found = graph.graph, []
+    for src, _dst, edge in g.in_edges(passage.node_id, data=True):
+        pid = edge.get("evidence")
+        if (edge.get("type") == "writes" and pid in by_id and pid != passage.id and pid not in found
+                and (sources is None or g.nodes[src].get("source") in sources)):
+            found.append(pid)
+    # A statement that inserts or merges rows holds the rules; one that only empties the table does not.
+    loads = [pid for pid in found if _LOADS_ROWS.search(by_id[pid].text) or by_id[pid].kind == "data_flow"]
+    return sorted(loads, key=lambda pid: (by_id[pid].kind == "data_flow", by_id[pid].end_line - by_id[pid].start_line,
+                                          pid))[:limit]
+
+
 def _related_evidence(passage: Passage, graph, by_id: dict[str, Passage], sources, limit: int = 3) -> list[str]:
     """Select actual edge-evidence excerpts, including writers, consumers and quality rules."""
     if graph is None or not passage.node_id or passage.node_id not in graph.graph:
@@ -384,8 +409,13 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
         named_ranked = sorted(named, key=lambda p: (
                 not bool(re.search(rf"(?<![\w.]){re.escape(_normal(p.symbol))}(?!\w)", normalized)),
                 p.kind in {"report_page", "relationship", "column"}, -len(_normal(p.symbol)), p.id))
+        transform_question = bool(_TRANSFORM.search(query))
         for p in named_ranked[:max(budget, 8)]:
             add(p, "named_asset")
+            if transform_question and p.layer == "data" and p.kind in {"table", "view"}:
+                # The statement that loads the table holds the cleaning rules; a profile only summarises them.
+                for pid in _writers(p, graph, by_id, sources):
+                    add(by_id[pid], "load_statement")
             if profile_of(p) is not None:
                 add(profile_of(p), "table_profile")
             if p.layer == "data":

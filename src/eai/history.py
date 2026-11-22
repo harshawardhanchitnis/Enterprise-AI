@@ -3,6 +3,10 @@
 Memory (eai/memory) keeps what the *model* should remember (the last turns and a running summary). History
 keeps what the *person* saw: each question and the full answer with its sources, citations and diagram, so
 an old conversation reopens exactly as it was. A user's history is theirs alone; "forget me" deletes it.
+
+Feedback (thumbs up or down on an answer) is kept beside it, with a copy of the question and the answer so a
+thumbs-down can become a candidate test case even after the conversation is deleted. "Forget me" deletes a
+user's feedback too.
 """
 
 from __future__ import annotations
@@ -36,6 +40,19 @@ CREATE TABLE IF NOT EXISTS messages (
     created REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, id);
+CREATE TABLE IF NOT EXISTS feedback (
+    user TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    turn INTEGER NOT NULL,
+    rating TEXT NOT NULL CHECK (rating IN ('up', 'down')),
+    comment TEXT,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    meta TEXT,
+    created REAL NOT NULL,
+    PRIMARY KEY (user, conversation_id, turn)
+);
+CREATE INDEX IF NOT EXISTS feedback_rating ON feedback(rating, created DESC);
 """
 
 
@@ -106,8 +123,17 @@ class HistoryStore:
                 return None
             rows = conn.execute("SELECT role, content, meta, created FROM messages WHERE conversation_id = ? ORDER BY id",
                                 (conv_id,)).fetchall()
-        return {**dict(conv), "messages": [{"role": r["role"], "content": r["content"], "created": r["created"],
-                                            "meta": json.loads(r["meta"]) if r["meta"] else None} for r in rows]}
+            rated = {r["turn"]: r["rating"] for r in conn.execute(
+                "SELECT turn, rating FROM feedback WHERE user = ? AND conversation_id = ?", (user, conv_id))}
+        messages, turn = [], 0
+        for r in rows:
+            m = {"role": r["role"], "content": r["content"], "created": r["created"],
+                 "meta": json.loads(r["meta"]) if r["meta"] else None}
+            if r["role"] == "assistant":
+                turn += 1
+                m["feedback"] = rated.get(turn)
+            messages.append(m)
+        return {**dict(conv), "messages": messages}
 
     def rename(self, user: str, conv_id: str, title: str) -> bool:
         with self._lock, closing(self._connect()) as conn, conn:
@@ -122,5 +148,33 @@ class HistoryStore:
 
     def forget(self, user: str) -> int:
         with self._lock, closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM feedback WHERE user = ?", (user,))
             cur = conn.execute("DELETE FROM conversations WHERE user = ?", (user,))
         return cur.rowcount
+
+    # ------------------------------------------------------------------ feedback on answers
+    def rate(self, user: str, conv_id: str, turn: int, rating: str | None, question: str, answer: str,
+             comment: str | None = None, meta: dict | None = None) -> None:
+        """Record (or with rating None, clear) the user's thumbs up or down on the turn-th answer of a conversation."""
+        with self._lock, closing(self._connect()) as conn, conn:
+            if rating is None:
+                conn.execute("DELETE FROM feedback WHERE user = ? AND conversation_id = ? AND turn = ?",
+                             (user, conv_id, turn))
+                return
+            conn.execute(
+                "INSERT INTO feedback (user, conversation_id, turn, rating, comment, question, answer, meta, created) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user, conversation_id, turn) DO UPDATE SET "
+                "rating = excluded.rating, comment = excluded.comment, question = excluded.question, "
+                "answer = excluded.answer, meta = excluded.meta, created = excluded.created",
+                (user, conv_id, turn, rating, (comment or "").strip() or None, question, answer,
+                 json.dumps(meta, ensure_ascii=False) if meta else None, time.time()))
+
+    def feedback(self, rating: str | None = None, limit: int = 500) -> list[dict]:
+        """Every rating, newest first (for approvers and for exporting candidate test cases)."""
+        sql, args = "SELECT * FROM feedback", []
+        if rating:
+            sql, args = sql + " WHERE rating = ?", [rating]
+        sql += " ORDER BY created DESC LIMIT ?"
+        with closing(self._connect()) as conn:
+            rows = conn.execute(sql, [*args, limit]).fetchall()
+        return [{**dict(r), "meta": json.loads(r["meta"]) if r["meta"] else None} for r in rows]

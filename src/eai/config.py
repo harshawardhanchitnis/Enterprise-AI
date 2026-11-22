@@ -119,6 +119,9 @@ class AgentConfig:
     approval_key: Path = Path("data/approval.key")  # signs approvals; EAI_APPROVAL_SECRET overrides
     max_tool_calls_per_run: int = 40  # pre-tool budget hook
     max_queries_per_run: int = 12  # database queries per run
+    # Fewer model calls (both off until measured on a frozen held-out set; see docs/accuracy-work.md):
+    plan_simple_by_rules: bool = False  # one system, no ticket, one obvious specialist: skip the planning call
+    model_verify: str = "always"  # "always", or "when_needed": skip the verifier call when every code check passes
 
 
 @dataclass
@@ -133,7 +136,11 @@ class GuardConfig:
     model_dir: Path = Path("data/models/prompt-injection")
     input_threshold: float = 0.9
     content_threshold: float = 0.95
-    allowed_links: list[str] = field(default_factory=list)  # URL prefixes an answer may always contain
+    # Links an answer may contain: a domain ("learn.microsoft.com", subdomains included) or a URL prefix
+    # ("https://github.com/microsoft/"). Any other link is removed, even one copied from the evidence, since a
+    # planted document can carry a phishing link (red-team I10).
+    allowed_links: list[str] = field(default_factory=list)
+    links_from_evidence: bool = False  # True restores the old rule: also keep any link found in the evidence
 
 
 @dataclass
@@ -178,6 +185,7 @@ class Settings:
     auth: AuthConfig = field(default_factory=AuthConfig)
     guard: GuardConfig = field(default_factory=GuardConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    answer_cache_days: float = 7.0  # saved answers to repeated first questions (eai/answer/cache.py); 0 = off
 
     def sandboxes(self, built_only: bool = False) -> dict[str, SandboxConfig]:
         """System name -> its read-only sample database: the PetClinic sandbox first, then the others."""
@@ -340,6 +348,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
         approval_key=_resolve(ag.get("approval_key") or data_dir / "approval.key"),
         max_tool_calls_per_run=int(ag.get("max_tool_calls_per_run", 40)),
         max_queries_per_run=int(ag.get("max_queries_per_run", 12)),
+        plan_simple_by_rules=bool(ag.get("plan_simple_by_rules", False)),
+        model_verify=str(ag.get("model_verify", "always")),
     )
     au = dict(raw.get("auth") or {})
     required = au.get("required", False)
@@ -351,7 +361,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
         output=bool(gu.get("output", True)), classifier=bool(gu.get("classifier", True)),
         model_dir=_resolve(gu.get("model_dir") or data_dir / "models" / "prompt-injection"),
         input_threshold=float(gu.get("input_threshold", 0.9)), content_threshold=float(gu.get("content_threshold", 0.95)),
-        allowed_links=list(gu.get("allowed_links", [])))
+        allowed_links=[str(a).strip() for a in gu.get("allowed_links", []) or [] if str(a).strip()],
+        links_from_evidence=bool(gu.get("links_from_evidence", False)))
     if os.environ.get("EAI_GUARD"):  # on | off, for experiments
         guard.enabled = os.environ["EAI_GUARD"].strip().lower() in ("1", "on", "true", "yes")
     me = dict(raw.get("memory") or {})
@@ -388,4 +399,5 @@ def load_settings(path: str | Path | None = None) -> Settings:
         auth=auth,
         guard=guard,
         memory=memory,
+        answer_cache_days=float(os.environ.get("EAI_ANSWER_CACHE_DAYS") or raw.get("api", {}).get("answer_cache_days", 7)),
     )

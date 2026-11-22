@@ -146,11 +146,12 @@ export interface StoredMessage {
   role: "user" | "assistant";
   content: string;
   created: number;
+  feedback?: "up" | "down" | null;
   meta: {
     model?: string; elapsed_ms?: number; citations?: Citations; diagram?: Diagram | null;
     architecture?: { system: string; target?: string } | null; guard?: GuardReport | null; memory?: MemoryUse | null;
     blocked?: boolean; stopped?: boolean; error?: string; passages?: PassageSummary[]; scope?: Scope; mode?: string;
-    answer_mode?: AnswerMode | "data" | null; data?: DataResult; coverage?: AnswerCoverage;
+    answer_mode?: AnswerMode | "data" | null; data?: DataResult; coverage?: AnswerCoverage; cached?: boolean;
   } | null;
 }
 export interface StoredConversation {
@@ -195,6 +196,7 @@ export interface ChatHandlers {
     guard?: GuardReport | null;
     conversation_id?: string | null;
     memory?: MemoryUse | null;
+    cached?: boolean; // a saved answer to the same first question, given again without model calls
   }) => void;
   onError: (message: string) => void;
 }
@@ -473,6 +475,12 @@ export interface TicketPayload {
   affected: string[];
   evidence: string[];
 }
+
+/** Thumbs up or down (or null to clear) on the turn-th answer of a conversation; turn 1 is the first answer. */
+export const rateAnswer = (body: {
+  conversation_id: string; turn: number; rating: "up" | "down" | null; question: string; answer: string;
+  comment?: string; model?: string; systems?: string[];
+}) => postJson<{ rating: "up" | "down" | null }>("/api/feedback", body);
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(body) });

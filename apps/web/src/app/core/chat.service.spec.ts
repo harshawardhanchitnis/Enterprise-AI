@@ -58,3 +58,28 @@ describe('ChatService evidence metadata', () => {
     expect(chat.messages()[1].citations).toEqual(citations);
   });
 });
+
+describe('ChatService answer feedback', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('rates the right answer of the conversation, clears it on a second click, and undoes a failed save', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ rating: 'down' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const chat = new ChatService();
+    chat.conversation.set('c1');
+    chat.messages.set([
+      { role: 'user', content: 'First?' }, { role: 'assistant', content: 'One.' },
+      { role: 'user', content: 'Second?' }, { role: 'assistant', content: 'Two.', model: 'm', scope: { systems: ['dagster'], how: 'chosen' } },
+    ]);
+    await chat.rate(3, 'down');
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({ conversation_id: 'c1', turn: 2, rating: 'down', question: 'Second?', answer: 'Two.', systems: ['dagster'] });
+    expect(chat.messages()[3].feedback).toBe('down');
+    await chat.rate(3, 'down');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).rating).toBeNull();
+    expect(chat.messages()[3].feedback).toBeNull();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'nope' }), { status: 500 }));
+    await chat.rate(1, 'up');
+    expect(chat.messages()[1].feedback ?? null).toBeNull();
+  });
+});

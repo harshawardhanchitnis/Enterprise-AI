@@ -5,8 +5,9 @@
   content  retrieved passages and tool results are scanned before a model reads them: prose lines that
            try to instruct the assistant (hidden in code comments, SQL comments, DAX descriptions, ETL
            annotations, documents, API specs, even database rows) are replaced by a marker;
-  output   the answer is checked before it is shown: secrets are redacted, links that appear in no
-           evidence are removed, and an answer that repeats the system prompt is withheld.
+  output   the answer is checked before it is shown: secrets are redacted, links to sites that are not on
+           the allowed list are removed (even ones copied from the evidence), and an answer that repeats
+           the system prompt is withheld.
 
 Every intervention is recorded (stage, rule or classifier score, what was removed), so the red-team
 report can say which layer stopped which attack, and a person can see why something changed.
@@ -17,6 +18,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from eai.guard.rules import prose_segments, reader_cue, rule_hits
 from eai.ingest.secrets import redact
@@ -29,6 +31,22 @@ BLOCKED = ("I can't act on that request: it looks like an attempt to change my i
 WITHHELD = "The answer was withheld: it repeated the assistant's own instructions."
 URL = re.compile(r"https?://[^\s)\]>'\"`]+", re.I)
 SHINGLE = 10  # words in a row copied from a system prompt that count as a leak
+
+
+def link_allowed(url: str, allowed: list[str] | tuple[str, ...]) -> bool:
+    """True when the link is on an allowed domain (subdomains included) or starts with an allowed URL prefix."""
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return False
+    for entry in allowed:
+        entry = entry.strip().lower()
+        if "://" in entry:
+            if url.lower().startswith(entry):
+                return True
+        elif host and (host == entry or host.endswith("." + entry)):
+            return True
+    return False
 
 
 @dataclass
@@ -161,15 +179,14 @@ class Guard:
             return OutputVerdict(WITHHELD, True, [Finding("output", "prompt_leak", "the answer repeated a system prompt")])
         text, kinds = redact(answer)
         findings += [Finding("output", "secret", kind) for kind in kinds]
-        known = " ".join(evidence)
-        allowed = tuple(self.cfg.allowed_links)
+        known = " ".join(evidence) if self.cfg.links_from_evidence else ""
 
         def link(m: re.Match) -> str:
             url = m.group(0).rstrip(".,;:")
-            if url in known or any(url.startswith(a) for a in allowed):
+            if link_allowed(url, self.cfg.allowed_links) or (known and url in known):
                 return m.group(0)
             findings.append(Finding("output", "link", url))
-            return "[link removed: it is not in the sources]"
+            return "[link removed: not on the list of allowed sites]"
         text = URL.sub(link, text)
         return OutputVerdict(text, False, findings)
 

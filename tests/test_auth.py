@@ -164,7 +164,7 @@ def test_roles_decide_who_may_request_approve_and_audit(secured):
     status, events = ask(client, h["lead"], TICKET, "auth-lead", allow_actions=True)
     assert status == 200 and events[-1][1]["waiting_for_approval"]
     rid = events[-1][1]["waiting_for_approval"]["request_id"]
-    assert client.get(f"/api/approvals/{rid}", headers=h["dev"]).json()["requested_by"] == "lead"
+    assert client.get(f"/api/approvals/{rid}", headers=h["asha"]).json()["requested_by"] == "lead"
 
     assert client.post(f"/api/approvals/{rid}/approve", headers=h["dev"], json={}).status_code == 403  # no role
     own = client.post(f"/api/approvals/{rid}/approve", headers=h["lead"], json={})
@@ -184,6 +184,24 @@ def test_roles_decide_who_may_request_approve_and_audit(secured):
     assert client.get("/api/audit", headers=h["dev"]).status_code == 403
     calls = client.get("/api/audit?thread_id=auth-lead", headers=h["asha"]).json()["calls"]
     assert any(c["tool"] == "file_ticket" and c["ok"] for c in calls)
+
+
+def test_a_run_and_its_requests_are_seen_only_by_their_owner_and_approvers(secured):
+    client, h, _ = secured
+    status, events = ask(client, h["ravi"], TICKET, "own-ravi", allow_actions=True)
+    assert status == 200
+    rid = events[-1][1]["waiting_for_approval"]["request_id"]
+    # someone else cannot open, continue or even find it: it answers like a run that does not exist
+    assert client.get("/api/agent/state?thread_id=own-ravi", headers=h["dev"]).status_code == 404
+    with client.stream("POST", "/api/agent/resume", headers=h["dev"], json={"thread_id": "own-ravi"}) as r:
+        assert r.status_code == 404
+    assert client.get(f"/api/approvals/{rid}", headers=h["dev"]).status_code == 404
+    assert rid not in [r["id"] for r in client.get("/api/approvals", headers=h["dev"]).json()["requests"]]
+    # the person who started it, and approvers, can
+    for user in ("ravi", "asha"):
+        assert client.get("/api/agent/state?thread_id=own-ravi", headers=h[user]).json()["thread_id"] == "own-ravi"
+        assert rid in [r["id"] for r in client.get("/api/approvals", headers=h[user]).json()["requests"]]
+        assert client.get(f"/api/approvals/{rid}", headers=h[user]).status_code == 200
 
 
 def test_rows_from_the_database_need_the_data_role(secured):

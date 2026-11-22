@@ -73,10 +73,20 @@
                       <a class="act" routerLink="/lineage" [queryParams]="lineageLink(m)">
                         <eai-icon name="lineage" [size]="13" />Open {{ a.system }} lineage</a>
                     }
+                    @if (chat.conversation()) {
+                      <span class="rate" role="group" aria-label="Rate this answer">
+                        <button type="button" class="act icon" [class.on]="m.feedback === 'up'" (click)="chat.rate(i, 'up')"
+                                [attr.aria-pressed]="m.feedback === 'up'" title="Good answer">
+                          <eai-icon name="thumbUp" [size]="13" /></button>
+                        <button type="button" class="act icon" [class.on]="m.feedback === 'down'" (click)="chat.rate(i, 'down')"
+                                [attr.aria-pressed]="m.feedback === 'down'" title="Wrong or unhelpful answer: it becomes a candidate test case">
+                          <eai-icon name="thumbDown" [size]="13" /></button>
+                      </span>
+                    }
                     <span class="grow"></span>
                     @if (m.reviewing) { <span class="review pending"><span class="spin"></span> Checking sources…</span> }
                     @else if (reviewText(m); as r) { <span class="review" [class]="'review ' + r.cls">{{ r.text }}</span> }
-                    @if (m.model) { <span class="model">{{ m.model }}@if (seconds(m)) { · {{ seconds(m) }} }</span> }
+                    @if (m.model) { <span class="model">{{ m.model }}@if (m.cached) { · saved answer } @else if (seconds(m)) { · {{ seconds(m) }} }</span> }
                   </div>
                   @if (m.corrected) { <p class="note">Corrected after the source check found a claim the excerpts do not support.</p> }
                   @if (m.citations?.support?.problems?.length) {

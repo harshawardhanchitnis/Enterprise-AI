@@ -17,11 +17,12 @@ Phase 2 (the agent team, see eai/agents):
                                         answer, done (and node_done after every checkpointed node)
   POST /api/agent/resume                continue a stopped run from its last checkpoint, by thread ID
   GET  /api/agent/state?thread_id=...   a run's saved state: plan, findings, trace, answer, next node
+                                        (a run is open only to the person who started it and to approvers)
 
 Phase 3 (approvals): a run that wants to write pauses until a person decides. Continue it afterwards
 with POST /api/agent/resume.
 
-  GET  /api/approvals?status=pending    action requests, newest first
+  GET  /api/approvals?status=pending    action requests, newest first (approvers see all; others their own)
   GET  /api/approvals/{id}              one request, its payload, its hash and its history
   POST /api/approvals/{id}/approve      approve the payload as it is now (the approval is bound to its hash)
   POST /api/approvals/{id}/edit         change the payload; this voids any approval
@@ -39,6 +40,11 @@ config and sign-in needs a session (Authorization: Bearer <token>). Roles: devel
   Requesting a change ticket (allow_actions) needs developer or data; approving, rejecting and the audit
   log need approver, and nobody approves a change their own run requested; editing a request needs
   approver or the person whose run requested it. Rows from the sample database need the data role.
+
+Feedback on answers:
+
+  POST /api/feedback                    thumbs up or down (or clear) on one answer of a conversation
+  GET  /api/feedback?rating=down        every rating, newest first (approvers): candidates for new test cases
 
 Streams stop when the browser disconnects: the generator is cancelled, which also cancels the
 model request.
@@ -174,6 +180,17 @@ class RenameRequest(BaseModel):
     title: str = Field(min_length=1, max_length=120)
 
 
+class FeedbackRequest(BaseModel):
+    conversation_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    turn: int = Field(ge=1, le=10_000)  # the answer's position in the conversation: 1 is the first answer
+    rating: Literal["up", "down"] | None = None  # None clears an earlier rating
+    comment: str | None = Field(default=None, max_length=1000)
+    question: str = Field(min_length=1, max_length=8000)
+    answer: str = Field(max_length=60_000)
+    model: str | None = Field(default=None, max_length=200)
+    systems: list[str] | None = Field(default=None, max_length=10)
+
+
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     conversation_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")  # memory: carry the conversation
@@ -229,6 +246,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         app.state.auth = AuthService(UserStore(a.users_db), a.key, a.token_hours, a.required, a.allow_signup,
                                      a.signup_roles)
         app.state.history = HistoryStore(app.state.rt.settings.data_dir / "history.db")
+        from eai.answer.cache import AnswerCache, fingerprint_files
+        from eai.config import PROJECT_ROOT
+
+        s = app.state.rt.settings
+        manifest = s.index_dir / "manifest.json"
+        version = fingerprint_files(*[p for p in (PROJECT_ROOT / "prompts", manifest) if p.exists()])
+        app.state.answer_cache = AnswerCache(s.data_dir / "answer_cache.db", s.answer_cache_days, version)
         async with AsyncExitStack() as stack:
             m = app.state.rt.settings.memory
             if m.enabled:
@@ -414,6 +438,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if req.conversation_id and await asyncio.to_thread(chats.taken, name, conv_id):
             raise HTTPException(403, "This conversation belongs to another user.")
         earlier = [m.content for m in req.history if m.role == "user"]
+        # A conversation that already has messages: its next question is a follow-up (never a saved answer).
+        continuing = bool(req.conversation_id) and await asyncio.to_thread(chats.get, name, conv_id) is not None
         systems = req.systems
         if memory is not None:  # the server keeps the conversation: its last turns and a running summary
             ctx = await asyncio.to_thread(memory.context, name, req.query, conv_id)
@@ -523,21 +549,46 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                         "model", "elapsed_ms", "citations", "prompt", "answer_mode", "data")})
                     yield {"event": "done", "data": json.dumps(payload)}
                 else:
-                    async for event, payload in runtime.answers.stream(
-                            req.query, history, req.top_k, req.mode, answer_sources, answer_scope, memory=ctx,
-                            verify_support=True, enhance_evidence=True, llm=llm, answer_mode=req.answer_mode):
-                        if event == "retrieval":
-                            retrieval = payload
-                        elif event == "token":
-                            streamed.append(payload.get("text", ""))
-                        elif event == "done":
-                            final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
-                            payload.update(conversation_id=conv_id, architecture=architecture)
-                            meta = {k: payload.get(k) for k in ("model", "elapsed_ms", "citations", "diagram", "architecture",
-                                                                "guard", "memory", "blocked", "prompt", "answer_mode",
-                                                                "coverage")}
-                            await asyncio.to_thread(save_answer, final, meta)
-                        yield {"event": event, "data": json.dumps(payload)}
+                    # A repeated first question whose answer was saved: give it again, with no model calls.
+                    cache = app.state.answer_cache
+                    first = not continuing and not earlier and not req.history and (ctx is None or not ctx.history)
+                    key = cache.key(req.query, sources=sorted(answer_sources or []), model=req.model, think=req.think,
+                                    top_k=req.top_k, mode=req.mode, answer_mode=req.answer_mode,
+                                    background=ctx.background() if ctx is not None else "",
+                                    architecture=architecture) if first and cache.enabled else None
+                    hit = await asyncio.to_thread(cache.get, key) if key else None
+                    if hit is not None and (runtime.guard is None or
+                                            (await asyncio.to_thread(runtime.guard.check_input, req.query)).allowed):
+                        retrieval, saved_payload, saved_at = hit
+                        yield {"event": "retrieval", "data": json.dumps(retrieval)}
+                        final = saved_payload.get("final_text") or ""
+                        streamed.append(final)
+                        yield {"event": "token", "data": json.dumps({"text": final})}
+                        payload = {**saved_payload, "conversation_id": conv_id, "architecture": architecture,
+                                   "reviewing": False, "cached": True, "cached_at": saved_at,
+                                   "elapsed_ms": int((time.perf_counter() - t_data) * 1000)}
+                        meta = {k: payload.get(k) for k in ("model", "elapsed_ms", "citations", "diagram", "architecture",
+                                                            "prompt", "answer_mode", "coverage", "cached")}
+                        await asyncio.to_thread(save_answer, final, meta)
+                        yield {"event": "done", "data": json.dumps(payload)}
+                    else:
+                        async for event, payload in runtime.answers.stream(
+                                req.query, history, req.top_k, req.mode, answer_sources, answer_scope, memory=ctx,
+                                verify_support=True, enhance_evidence=True, llm=llm, answer_mode=req.answer_mode):
+                            if event == "retrieval":
+                                retrieval = payload
+                            elif event == "token":
+                                streamed.append(payload.get("text", ""))
+                            elif event == "done":
+                                final, blocked = payload.get("final_text") or "", bool(payload.get("blocked"))
+                                payload.update(conversation_id=conv_id, architecture=architecture)
+                                meta = {k: payload.get(k) for k in ("model", "elapsed_ms", "citations", "diagram",
+                                                                    "architecture", "guard", "memory", "blocked",
+                                                                    "prompt", "answer_mode", "coverage")}
+                                await asyncio.to_thread(save_answer, final, meta)
+                                if key:
+                                    await asyncio.to_thread(cache.put, key, retrieval, payload)
+                            yield {"event": event, "data": json.dumps(payload)}
                 if memory is not None and final and not blocked:
                     await asyncio.to_thread(memory.remember_turn, name, conv_id, req.query, final)
             except Exception as exc:  # surface model or index errors to the UI instead of a dead stream
@@ -580,6 +631,21 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if app.state.memory is not None:  # the model's memory of it goes too
             app.state.memory.delete_conversation(name, conv_id)
         return {"deleted": conv_id}
+
+    # ------------------------------------------------------------------ feedback on answers
+    @app.post("/api/feedback")
+    def feedback(body: FeedbackRequest, user: CurrentUser):
+        name = me_name(user)
+        if app.state.history.taken(name, body.conversation_id):
+            raise HTTPException(404, "No such conversation.")
+        meta = {k: v for k, v in (("model", body.model), ("systems", body.systems)) if v}
+        app.state.history.rate(name, body.conversation_id, body.turn, body.rating, body.question, body.answer,
+                               body.comment, meta or None)
+        return {"conversation_id": body.conversation_id, "turn": body.turn, "rating": body.rating}
+
+    @app.get("/api/feedback", dependencies=[Depends(approver_user)])
+    def feedback_list(rating: str | None = Query(None, pattern="^(up|down)$"), limit: int = Query(200, ge=1, le=2000)):
+        return {"feedback": app.state.history.feedback(rating, limit)}
 
     # ------------------------------------------------------------------ memory (Phase 3)
     def mem():
@@ -917,12 +983,26 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         return agent_events(app.state.agents.stream(req.question, req.systems, req.allow_actions, req.thread_id,
                                                     user=user, background=background))
 
+    def may_open_run(user: User | None, thread_id: str) -> bool:
+        """A run is opened or continued only by the person who started it, or by an approver.
+
+        With logins off there is no one to tell apart. Someone else's run answers 404, like a run that does not
+        exist, so thread IDs cannot be probed."""
+        if user is None or user.has("approver"):
+            return True
+        owner = control().run_user(thread_id)
+        return owner is not None and owner[0] == user.username
+
     @app.post("/api/agent/resume", dependencies=signed_in)
-    async def agent_resume(req: ResumeRequest):
+    async def agent_resume(req: ResumeRequest, user: CurrentUser):
+        if not may_open_run(user, req.thread_id):
+            raise HTTPException(404, "no run with that thread ID")
         return agent_events(app.state.agents.stream(thread_id=req.thread_id, resume=True))
 
     @app.get("/api/agent/state", dependencies=signed_in)
-    async def agent_state(thread_id: str = Query(..., pattern=r"^[A-Za-z0-9_.-]{1,64}$")):
+    async def agent_state(user: CurrentUser, thread_id: str = Query(..., pattern=r"^[A-Za-z0-9_.-]{1,64}$")):
+        if not may_open_run(user, thread_id):
+            raise HTTPException(404, "no run with that thread ID")
         values = await app.state.agents.values(thread_id)
         if not values.get("question"):
             raise HTTPException(404, "no run with that thread ID")
@@ -934,11 +1014,15 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def control():
         return app.state.agents.ctx.control
 
-    def request_view(rid: str) -> dict:
+    def request_view(rid: str, user: User | None = None) -> dict:
         req = control().get(rid)
-        if req is None:
+        if req is None or not may_see_request(user, req):
             raise HTTPException(404, f"No request {rid}.")
         return {**req.public(), "history": control().history(rid)}
+
+    def may_see_request(user: User | None, req) -> bool:
+        """Approvers see every change request; anyone else only the requests their own runs made."""
+        return user is None or user.has("approver") or req.requested_by == user.username
 
     def decide(fn):
         from eai.control import NotAllowed, RequestStateError
@@ -957,13 +1041,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         return user.username if user else d.by
 
     @app.get("/api/approvals", dependencies=signed_in)
-    def approvals(status: str | None = Query(None, pattern="^(pending|approved|rejected|applied)$"),
+    def approvals(user: CurrentUser, status: str | None = Query(None, pattern="^(pending|approved|rejected|applied)$"),
                   thread_id: str | None = Query(None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")):
-        return {"requests": [r.public() for r in control().list(status, thread_id)]}
+        return {"requests": [r.public() for r in control().list(status, thread_id) if may_see_request(user, r)]}
 
     @app.get("/api/approvals/{rid}", dependencies=signed_in)
-    def approval(rid: str):
-        return request_view(rid)
+    def approval(rid: str, user: CurrentUser):
+        return request_view(rid, user)
 
     @app.post("/api/approvals/{rid}/approve")
     def approve(rid: str, d: Decision, user: ApproverUser):

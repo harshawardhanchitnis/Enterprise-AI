@@ -187,6 +187,36 @@ def test_history_store_keeps_each_users_conversations(tmp_path):
     assert store.forget("asha") == 1 and store.list("asha") == []
 
 
+def test_feedback_is_kept_with_a_copy_of_the_answer_and_exports_as_draft_cases(tmp_path, monkeypatch):
+    import argparse
+
+    from eai import cli
+
+    store = HistoryStore(tmp_path / "history.db")
+    store.add("ravi", "c1", "user", "Which job loads sales?")
+    store.add("ravi", "c1", "assistant", "The nightly job [S1].")
+    store.rate("ravi", "c1", 1, "down", "Which job loads sales?", "The nightly job [S1].", "wrong job",
+               {"systems": ["cedarline"], "model": "m"})
+    store.rate("ravi", "c1", 1, "up", "Which job loads sales?", "The nightly job [S1].")  # changing one's mind
+    assert [r["rating"] for r in store.feedback()] == ["up"] and store.feedback("down") == []
+    store.rate("ravi", "c1", 1, "down", "Which job loads sales?", "The nightly job [S1].", "wrong job",
+               {"systems": ["cedarline"]})
+    assert store.get("ravi", "c1")["messages"][1]["feedback"] == "down"
+    assert store.delete("ravi", "c1") and store.feedback("down")[0]["answer"] == "The nightly job [S1]."  # kept
+
+    class Settings:
+        data_dir = tmp_path
+    monkeypatch.setattr(cli, "load_settings", lambda _config: Settings)
+    out = tmp_path / "candidates.jsonl"
+    args = argparse.Namespace(config=None, action="export", rating="down", limit=50, out=str(out))
+    assert cli.cmd_feedback(args) == 0 and cli.cmd_feedback(args) == 0  # a second export adds no duplicate
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 1 and rows[0]["system"] == "cedarline" and rows[0]["split"] == "candidate"
+    assert rows[0]["from_feedback"]["comment"] == "wrong job"
+    store.forget("ravi")
+    assert store.feedback() == []
+
+
 def test_chat_saves_history_that_reopens(indexed):
     from eai.api.main import create_app
     from eai.runtime import build_runtime
@@ -202,6 +232,16 @@ def test_chat_saves_history_that_reopens(indexed):
         conv = client.get("/api/history/abc123").json()
         assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
         assert conv["messages"][1]["content"] == done["final_text"] and conv["messages"][1]["meta"]["passages"]
+        # thumbs down on the answer: kept with the question, shown when the conversation reopens, and listed
+        rate = {"conversation_id": "abc123", "turn": 1, "rating": "down", "question": "Where are orders stored?",
+                "answer": done["final_text"], "comment": "missed the archive table", "systems": ["shop"]}
+        assert client.post("/api/feedback", json=rate).json()["rating"] == "down"
+        assert client.get("/api/history/abc123").json()["messages"][1]["feedback"] == "down"
+        listed = client.get("/api/feedback?rating=down").json()["feedback"]
+        assert listed[0]["question"] == "Where are orders stored?" and listed[0]["comment"] == "missed the archive table"
+        assert client.post("/api/feedback", json={**rate, "rating": None}).json()["rating"] is None  # cleared
+        assert client.get("/api/history/abc123").json()["messages"][1]["feedback"] is None
+        assert client.post("/api/feedback", json={**rate, "rating": "sideways"}).status_code == 422
         assert client.patch("/api/history/abc123", json={"title": "Orders"}).json()["title"] == "Orders"
         assert client.delete("/api/history/abc123").status_code == 200
         assert client.get("/api/history/abc123").status_code == 404

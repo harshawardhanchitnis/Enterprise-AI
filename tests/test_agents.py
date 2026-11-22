@@ -698,3 +698,40 @@ def test_numbers_no_query_produced_are_removed_with_their_sentence():
     text, removed = keep_confirmed("Item 187 has 1,034,169 units [S1]. The query ran on StockItemHoldings [S1].",
                                    problems, {"S1"})
     assert removed == 1 and "1,034,169" not in text and "StockItemHoldings" in text
+
+
+def test_call_saving_options_are_off_by_default_and_skip_only_what_they_say():
+    """agents.plan_simple_by_rules and agents.model_verify: when_needed save model calls; both default off."""
+    from types import SimpleNamespace
+
+    from eai.agents.supervisor import make_plan, verify
+    from eai.config import AgentConfig
+
+    assert AgentConfig().plan_simple_by_rules is False and AgentConfig().model_verify == "always"
+
+    class NoModel:
+        def __getattr__(self, name):
+            raise AssertionError("the model was called")
+
+    async def no_call(*args, **kwargs):
+        raise AssertionError("the model was called")
+
+    ctx = SimpleNamespace(llm=NoModel(), cfg=AgentConfig(plan_simple_by_rules=True, model_verify="when_needed"),
+                          ask=no_call, prompt=lambda name: "prompt")
+    question = "Which class validates a new pet?"
+    plan, how, calls = asyncio.run(make_plan(ctx, question, ["petclinic"], False))
+    assert how.startswith("rules (a simple question") and calls == [] and len(plan.steps) == 1
+    ev = {"S1": {"handle": "S1", "id": "p1", "path": "owner/PetValidator.java", "kind": "class", "text": "class PetValidator"}}
+    state = {"draft": "PetValidator checks a new pet's name, type and birth date [S1].", "evidence": ev,
+             "question": question, "contradictions": []}
+    verdict, calls = asyncio.run(verify(ctx, state))
+    assert verdict["passed"] and calls == [] and "model skipped" in verdict["checked_by"][-1]
+
+    # what is not simple still goes to the model: several systems, a ticket, or a two-specialist question
+    for systems, actions, q in ((None, False, question), (["petclinic"], True, question),
+                                (["petclinic"], False, "What breaks if I rename the class that validates pets?")):
+        try:
+            asyncio.run(make_plan(ctx, q, systems, actions))
+            raise AssertionError("expected a model call")
+        except AssertionError as exc:
+            assert "model was called" in str(exc)

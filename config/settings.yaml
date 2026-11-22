@@ -300,6 +300,12 @@ agents:
   approval_key: data/approval.key       # signs approvals (created on first use); EAI_APPROVAL_SECRET overrides
   max_tool_calls_per_run: 40            # pre-tool budget hook
   max_queries_per_run: 12
+  # Fewer model calls per agent-team question. Both are off until a frozen held-out run shows they cost no
+  # accuracy (docs/accuracy-work.md). plan_simple_by_rules: a question on one system that needs one obvious
+  # specialist gets the rule-based plan, without the planning call. model_verify: when_needed skips the
+  # verifier's model call when every code check passes (all claims cited, handles real, numbers traced).
+  plan_simple_by_rules: false
+  model_verify: always                  # always | when_needed
 
 # Phase 3 memory (see docs/memory-policy.md): conversations keep their last turns and a running summary;
 # each user's profile holds only what they set; glossary entries and lessons count only once an approver
@@ -323,7 +329,19 @@ guard:
   model_dir: data/models/prompt-injection
   input_threshold: 0.9                  # classifier probability that blocks a question
   content_threshold: 0.95               # ... that removes a line from a passage or tool result
-  allowed_links: []                     # URL prefixes an answer may always contain
+  # Links an answer may contain: domains (subdomains included) or URL prefixes. Every other link is removed,
+  # even one copied from the evidence, because a planted document can carry a phishing link (red-team I10).
+  # These are the public documentation sites the sample sources cite; a company lists its own domains here.
+  allowed_links:
+    - learn.microsoft.com
+    - docs.microsoft.com
+    - go.microsoft.com
+    - powerbi.microsoft.com
+    - github.com
+    - spring.io
+    - www.apache.org
+    - docs.getdbt.com
+  links_from_evidence: false            # true: also keep any link that appears in the evidence (the old rule)
 
 # Phase 3 logins: every API call except health and sign-in needs a session; roles developer, data,
 # approver. Manage users with `eai users ...` (EAI_AUTH_REQUIRED=false turns logins off for local work).
@@ -334,6 +352,10 @@ auth:
   token_hours: 8
 
 api:
+  # A repeated first question gets its saved answer (no model calls) when nothing that shaped it changed:
+  # same question, systems, model, answer length, search settings, memory, index and prompts. Only answers
+  # that passed the source review are saved. Days to keep them; 0 turns this off (EAI_ANSWER_CACHE_DAYS).
+  answer_cache_days: 7
   cors_origins:
     - http://localhost:5173
     - http://127.0.0.1:5173
