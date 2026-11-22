@@ -1,0 +1,71 @@
+{
+  // Ctrl+Shift+B starts the whole project: it prepares anything missing, then runs the API and the web app,
+  // each in its own terminal. Stop with the trash-can icon on those terminals (or Ctrl+C in them).
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Enterprise AI",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Prepare Enterprise AI", "Run API and web app"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Start Enterprise AI (stop other copies first)",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Stop anything on ports 8000 and 5173", "Run API and web app"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Stop anything on ports 8000 and 5173",
+      "type": "shell",
+      "windows": {
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -Restart -PrepareOnly"
+      },
+      "command": "sh scripts/start.sh --prepare-only",
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Prepare Enterprise AI",
+      "type": "shell",
+      "windows": {
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -PrepareOnly"
+      },
+      "command": "sh scripts/start.sh --prepare-only",
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run API and web app",
+      "dependsOn": ["API", "Web app"],
+      "problemMatcher": []
+    },
+    {
+      "label": "API",
+      "type": "shell",
+      "windows": { "command": ".venv\\Scripts\\eai.exe serve" },
+      "command": ".venv/bin/eai serve",
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "enterprise-ai" },
+      "problemMatcher": {
+        "owner": "eai",
+        "pattern": { "regexp": "^__never__$" },
+        "background": { "beginsPattern": "Started server process|Waiting for application startup", "endsPattern": "Uvicorn running on" }
+      }
+    },
+    {
+      "label": "Web app",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/apps/web" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "enterprise-ai" },
+      "problemMatcher": {
+        "owner": "eai-web",
+        "pattern": { "regexp": "^__never__$" },
+        "background": { "beginsPattern": "Building|Initial chunk", "endsPattern": "Local:|localhost:5173" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enterprise AI Assistant: Team Setup and User Guide</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  @page :first { margin: 0; }
+  :root { --navy:#0a1f47; --navy2:#12305f; --gold:#c9971f; --gold-soft:#fbf3dc; --ink:#1c2433; --muted:#5b6b86;
+          --line:#d7dce5; --paper:#f4f6fa; --red:#b42318; --red-soft:#fdecea; --green:#1f7a45; --green-soft:#e8f5ee; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1, h2, h3 { color: var(--navy); line-height: 1.25; }
+  h2 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 5pt; border-bottom: 2.5pt solid var(--gold); page-break-after: avoid; }
+  h3 { font-size: 12.5pt; margin: 16pt 0 5pt; page-break-after: avoid; }
+  section { margin-top: 18pt; }
+  section.brk { page-break-before: always; margin-top: 0; }
+  figure.wide img { width: 82%; display: block; margin: 0 auto; }
+  figure.wide figcaption { text-align: center; }
+  p { margin: 5pt 0; }
+  code, pre, .mono { font-family: "Cascadia Code", Consolas, "Courier New", monospace; }
+  code { background: var(--paper); border: 0.5pt solid var(--line); border-radius: 3pt; padding: 0 3pt; font-size: 9.3pt; }
+  pre { background: #0f1b33; color: #e8edf7; border-radius: 6pt; padding: 8pt 10pt; font-size: 9pt; line-height: 1.45;
+        white-space: pre-wrap; word-break: break-word; margin: 6pt 0 8pt; page-break-inside: avoid; }
+  pre .c { color: #8fa1c2; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.4pt; page-break-inside: auto; }
+  th { background: var(--navy); color: #fff; text-align: left; padding: 5pt 6pt; font-weight: 600; }
+  td { border-bottom: 0.5pt solid var(--line); padding: 5pt 6pt; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  tr:nth-child(even) td { background: #fafbfd; }
+  ol, ul { margin: 4pt 0 6pt 16pt; padding: 0; }
+  li { margin: 2.5pt 0; }
+  .steps > li { margin: 7pt 0; }
+  .box { border-radius: 6pt; padding: 9pt 11pt; margin: 8pt 0; page-break-inside: avoid; }
+  .warn { background: var(--red-soft); border-left: 4pt solid var(--red); }
+  .warn h4 { color: var(--red); }
+  .key { background: var(--gold-soft); border-left: 4pt solid var(--gold); }
+  .ok { background: var(--green-soft); border-left: 4pt solid var(--green); }
+  .note { background: var(--paper); border-left: 4pt solid var(--navy2); }
+  .box h4 { margin: 0 0 4pt; font-size: 10.5pt; color: var(--navy); }
+  figure { margin: 8pt 0 10pt; page-break-inside: avoid; }
+  figure img { width: 100%; border: 0.5pt solid var(--line); border-radius: 4pt; }
+  figcaption { font-size: 8.8pt; color: var(--muted); margin-top: 3pt; }
+  .two { display: flex; gap: 10pt; }
+  .two > * { flex: 1; }
+  .tag { display: inline-block; font-size: 8pt; font-weight: 700; letter-spacing: .5pt; padding: 1pt 5pt; border-radius: 8pt; }
+  .tag.must { background: var(--red-soft); color: var(--red); }
+  .tag.opt { background: var(--paper); color: var(--muted); }
+  .muted { color: var(--muted); }
+  /* cover */
+  .cover { height: 297mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always;
+           background: var(--navy); color: #fff; margin: 0; padding: 34mm 24mm 22mm; }
+  .cover .mark { width: 22mm; height: 22mm; background: var(--gold); transform: rotate(45deg); border-radius: 3mm; position: relative; margin: 4mm 0 12mm 4mm; }
+  .cover .mark::after { content: ""; position: absolute; inset: 7mm; background: var(--navy); border-radius: 1mm; }
+  .cover h1 { color: #fff; font-size: 30pt; margin: 0 0 4mm; }
+  .cover .sub { font-size: 15pt; color: #f2d77e; margin: 0 0 10mm; }
+  .cover .lead { font-size: 11pt; color: #c9d5ea; max-width: 150mm; }
+  .cover .meta { font-size: 10pt; color: #c9d5ea; border-top: 0.6pt solid #2a4a85; padding-top: 5mm; }
+  .cover .meta b { color: #fff; }
+  .toc { columns: 2; column-gap: 12mm; margin-top: 6pt; }
+  .toc div { break-inside: avoid; margin: 0 0 4pt; }
+  .toc b { color: var(--navy); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div>
+    <div class="mark"></div>
+    <h1>Enterprise AI Assistant</h1>
+    <p class="sub">Team setup and user guide</p>
+    <p class="lead">Everything a teammate needs to go from the GitHub repository to a running assistant on their own
+      laptop: the ready-made Docker image, the full development setup, datasets, VS Code, your own free API keys, and how to use each screen.</p>
+  </div>
+  <div class="meta">
+    <b>Repository:</b> github.com/harshawardhanchitnis/Enterprise-AI (branch <b>main</b>)<br>
+    <b>For:</b> the capstone team, IIT Bombay e-PGDCSAI &nbsp;·&nbsp; <b>Edition:</b> 22 November 2026<br>
+    <b>Rule that matters most:</b> every teammate uses <b>their own</b> API keys, on the <b>free tier only</b> (section 1).
+  </div>
+</div>
+
+<h2>Contents</h2>
+<div class="toc">
+  <div><b>1.</b> Your API keys: your own, free tier only</div>
+  <div><b>2.</b> Fastest start: the ready-made Docker image</div>
+  <div><b>3.</b> What to install first</div>
+  <div><b>4.</b> Set up from the repository</div>
+  <div><b>5.</b> Where the datasets are, and how to add them</div>
+  <div><b>6.</b> Start it in VS Code</div>
+  <div><b>7.</b> How to use the assistant</div>
+  <div><b>8.</b> Troubleshooting</div>
+  <div><b>9.</b> Working together safely</div>
+</div>
+
+<div class="box note" style="margin-top:14pt">
+  <h4>The short version</h4>
+  <p><b>To use the assistant (recommended):</b> get your own free keys (section 1), install Docker Desktop, sign Docker in
+  to GitHub once, then run <code>docker compose -f docker/team/compose.yaml up -d</code> and open
+  <code>http://localhost:8080</code> (section 2). The same command updates you to the latest version.</p>
+  <p><b>To work on the code:</b></p>
+  <ol>
+    <li>Install Git, Python 3.11+, Node 22 and VS Code (section 3).</li>
+    <li>Clone the repository, create <code>.venv</code>, install the package (section 4).</li>
+    <li>Copy <code>.env.example</code> to <code>.env</code> and paste <b>your own free</b> OpenRouter and/or Gemini key (section 1).</li>
+    <li>Fetch the public sources, install the sample databases, build the index, create the demo logins (sections 4 and 5).</li>
+    <li>In VS Code, run the API in one terminal and the web app in another; open <code>http://127.0.0.1:5173</code> (section 6).</li>
+  </ol>
+</div>
+
+<!-- ============================================================ 1 -->
+<section class="brk">
+<h2>1. Your API keys: your own, free tier only</h2>
+
+<div class="box warn">
+  <h4>Read this before anything else</h4>
+  <ul>
+    <li><b>Use your own keys.</b> Do not borrow a teammate's key, and never share yours (not in WhatsApp, email, Teams,
+      screenshots or a commit). A shared key also shares one daily limit and one account.</li>
+    <li><b>Free tier only.</b> Create keys on accounts with <b>no payment method, no billing account and no auto
+      top-up</b>. The project's rule is that inference never costs money.</li>
+    <li><b>Keys go only in <code>.env</code></b>, in the project folder. <code>.env</code> is ignored by Git; never
+      rename it, never <code>git add -f</code> it.</li>
+  </ul>
+</div>
+
+<p>The assistant writes answers with free hosted models. Which ones each person can choose is listed in
+<code>config/settings.yaml</code> (<code>llm.models</code>); a model whose key is missing is shown but disabled. You need
+<b>at least one</b> of the two keys below, or a local model (section 6.5). With no key at all the app still runs, but
+answers are extracts from the sources instead of written explanations.</p>
+
+<h3>1.1 OpenRouter key (default model: NVIDIA Nemotron 3 Ultra, free)</h3>
+<ol class="steps">
+  <li>Sign up at <b>openrouter.ai</b> with your own email.</li>
+  <li><b>Do not add a payment method and do not buy credits.</b> Free models (IDs ending in <code>:free</code>) cost
+    nothing.</li>
+  <li>Open <b>Settings → Keys → Create key</b>, name it <code>enterprise-ai-&lt;yourname&gt;</code>, and copy it once.</li>
+  <li>Paste it into <code>.env</code> (section 1.3).</li>
+</ol>
+<div class="box note">
+  <h4>Daily limit on the free tier</h4>
+  <p>Without credits, OpenRouter allows <b>50 free-model requests a day</b> (reset 05:30 IST) and 20 a minute. One question
+  takes about 6–8 model calls, so that is roughly <b>8 questions a day</b> on the default model. After that the app moves on to
+  the Gemini models automatically. If the team needs more, the account owner may choose to add 10 USD of credits, which
+  raises the limit to 1,000 free requests a day; free models still cost 0, and the credits are not spent. That is a
+  personal decision, not a requirement: keep auto top-up off either way.</p>
+</div>
+
+<h3>1.2 Google Gemini key (free tier)</h3>
+<ol class="steps">
+  <li>Open <b>Google AI Studio</b> (aistudio.google.com) with your own Google account and choose <b>Get API key</b>.</li>
+  <li>Create the key in a project with <b>no billing account</b>. Do not click "Set up billing" or upgrade the plan.</li>
+  <li>On the API keys page, check that the key's project shows the <b>Free</b> tier.</li>
+  <li>Only then set <code>GEMINI_FREE_TIER_CONFIRMED=yes</code> in <code>.env</code>. Until you do, the app will not use
+    Gemini at all, because Gemini reports no cost the app could check per request.</li>
+</ol>
+<p class="muted">Free-tier prompts may be used by Google to improve its products, which is why only the public and
+synthetic demo data is ever sent.</p>
+
+<h3>1.3 Put the keys in <code>.env</code></h3>
+<pre><span class="c"># in the project folder (PowerShell)</span>
+Copy-Item .env.example .env
+<span class="c"># macOS/Linux:  cp .env.example .env</span></pre>
+<p>Open <code>.env</code> in VS Code and fill in only these lines; leave the rest as they are:</p>
+<pre>OPENROUTER_API_KEY=&lt;your own OpenRouter key&gt;
+OPENROUTER_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
+GEMINI_API_KEY=&lt;your own Gemini key&gt;
+GEMINI_FREE_TIER_CONFIRMED=yes        <span class="c"># only after checking the Free tier (1.2)</span></pre>
+
+<div class="box key">
+  <h4>How the app keeps it free, and how you check</h4>
+  <ul>
+    <li><b>In code</b> (<code>src/eai/llm/free_only.py</code>): only exact <code>:free</code> IDs are accepted; OpenRouter's
+      catalogue must list every price as 0; every request carries a zero price ceiling; any reported cost above 0 stops the
+      answer. Paid models are refused even if someone selects them.</li>
+    <li><b>You check, once a week:</b> OpenRouter → <b>Activity</b> shows cost 0.00 and Settings → Credits shows no
+      purchases; in Google AI Studio the key's project still shows the Free tier with no billing account.</li>
+    <li>If anything ever shows a charge, stop the API, delete the key, and tell the team.</li>
+  </ul>
+</div>
+</section>
+
+<!-- ============================================================ docker -->
+<section class="brk">
+<h2>2. Fastest start: the ready-made Docker image (recommended)</h2>
+<p>One container holds the whole assistant: the web app, the API, all eight systems' data, the sample databases, the
+prebuilt search index and graph, and the two embedding models. You do not install Python or Node, fetch datasets or
+build the index. You still use <b>your own free API keys</b> (section 1).</p>
+
+<p>GitHub builds this image automatically from the latest code every time the project owner updates <code>main</code>, tests that it
+starts, and publishes it as a <b>private</b> package. You download it; you do not build it.</p>
+
+<h3>2.1 What you need</h3>
+<ul>
+  <li><b>Docker Desktop</b> (Windows or macOS) or Docker Engine with Compose (Linux), running. On an Apple Silicon Mac,
+    turn on <i>Settings → General → Use Rosetta for x86_64/amd64 emulation</i>.</li>
+  <li><b>Git</b>, to clone the repository (or download it as a ZIP from GitHub).</li>
+  <li>Access to the repository and to the <code>enterprise-ai-team</code> package (the project owner adds you).</li>
+  <li>About <b>5 GB</b> free disk, and 4 GB of memory for Docker.</li>
+</ul>
+
+<h3>2.2 Sign Docker in to GitHub (once)</h3>
+<ol class="steps">
+  <li>On GitHub, open <i>Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token
+    (classic)</i>. Name it <code>enterprise-ai-docker</code>, pick an expiry, and tick <b>only</b> <code>read:packages</code>.
+    This token can download packages you have access to and nothing else. Keep it like a password; never put it in the
+    repository or share it.</li>
+  <li>Sign Docker in with your GitHub username and paste the token when asked for the password:
+<pre>docker login ghcr.io -u YOUR-GITHUB-USERNAME</pre></li>
+</ol>
+
+<h3>2.3 Start it</h3>
+<pre>git clone https://github.com/harshawardhanchitnis/Enterprise-AI.git
+cd Enterprise-AI
+Copy-Item .env.example .env                 <span class="c"># macOS/Linux: cp .env.example .env</span>
+<span class="c"># open .env and paste your own free keys (section 1.3)</span>
+
+docker compose -f docker/team/compose.yaml up -d</pre>
+<p>The first start downloads about <b>2 GB</b>. After that the assistant <b>starts in about 10 seconds</b>, and each start
+first checks GitHub for a newer image.</p>
+<ol class="steps">
+  <li>Open <b>http://localhost:8080</b>.</li>
+  <li>Get your demo passwords (made on your machine, never printed in the logs):
+<pre>docker compose -f docker/team/compose.yaml exec app cat /app/state/demo-users.txt</pre></li>
+  <li>Sign in as <code>ravi</code> and follow section 7 (how to use).</li>
+</ol>
+
+<h3>2.4 Everyday commands</h3>
+<p>Run these from the repository folder. <code>-f docker/team/compose.yaml</code> is shortened to <code>…</code> in the table.</p>
+<table>
+  <tr><th style="width:44%">Command</th><th>What it does</th></tr>
+  <tr><td><code>docker compose … stop</code></td><td>Stop the assistant (your logins and chats are kept)</td></tr>
+  <tr><td><code>docker compose … up -d</code></td><td>Start it again, <b>updating to the latest version first</b> if there is one (only the changed parts download, usually a few hundred MB)</td></tr>
+  <tr><td><code>docker compose … logs -f</code></td><td>Watch what it is doing; Ctrl+C stops watching</td></tr>
+  <tr><td><code>docker compose … -f docker/team/compose.build.yaml up -d --build</code></td><td>Build the image from your own checkout instead (no GitHub sign-in; about 10 minutes)</td></tr>
+  <tr><td><code>docker compose … up -d --force-recreate</code></td><td>Reload after you change keys in <code>.env</code></td></tr>
+  <tr><td><code>docker compose … down -v</code></td><td>Remove it and delete your logins, chats and memory (a fresh start)</td></tr>
+</table>
+
+<div class="box note">
+  <h4>How the image keeps your work and your keys separate</h4>
+  <ul>
+    <li><b>Keys</b> are read from your <code>.env</code> when the container starts. They are never built into the image.</li>
+    <li><b>Your logins, chat history, memory and approvals</b> live in a Docker volume (<code>/app/state</code>) that survives
+      restarts and updates. The index and sample data come from the image, so a new image brings the latest data.</li>
+    <li><b>Updates</b> arrive when you run <code>up -d</code>; a running assistant is never swapped under you mid-chat. Your
+      Docker sign-in token only reads packages; the image itself contains no keys or passwords.</li>
+    <li><b>Local model (optional):</b> if Ollama runs on your computer, the container reaches it automatically; choose
+      <code>qwen3.5:9b · local</code> in the app.</li>
+    <li>The 750 MB prompt-injection classifier is not included; the guardrails use their code rules. To include it, build with
+      <code>docker build -f docker/team/Dockerfile --build-arg INCLUDE_GUARD=1 -t enterprise-ai-team .</code></li>
+    <li>Port 8080 in use? Start with <code>EAI_TEAM_PORT=8090</code> set in your shell, then open port 8090.</li>
+  </ul>
+</div>
+<p class="muted">Use sections 3 to 6 when you will change the code: they set up the development environment in VS Code. The
+full production-style stack (separate tool servers, Qdrant, PostgreSQL, Prometheus, Grafana, Tempo) is the root
+<code>docker-compose.yml</code>; see <code>docs/deployment.md</code>.</p>
+</section>
+
+<!-- ============================================================ 2 -->
+<section>
+<h2>3. What to install first</h2>
+<table>
+  <tr><th style="width:22%">Tool</th><th style="width:20%">Version</th><th>Why, and how to check</th></tr>
+  <tr><td><b>Git</b> <span class="tag must">REQUIRED</span></td><td>any recent</td><td>Clone the repository and fetch the public sample projects. Check: <code>git --version</code></td></tr>
+  <tr><td><b>Python</b> <span class="tag must">REQUIRED</span></td><td>3.11 or newer (tested on 3.13)</td><td>The API, ingestion and command line (<code>eai</code>). Tick "Add python.exe to PATH" in the Windows installer. Check: <code>python --version</code></td></tr>
+  <tr><td><b>Node.js</b> <span class="tag must">REQUIRED</span></td><td>22.12+ (or 20.19+)</td><td>The Angular web app. Check: <code>node --version</code></td></tr>
+  <tr><td><b>VS Code</b> <span class="tag must">REQUIRED</span></td><td>current</td><td>Editor and terminals (section 6). Extensions: Python, Pylance, Angular Language Service.</td></tr>
+  <tr><td><b>Ollama</b> <span class="tag opt">OPTIONAL</span></td><td>current</td><td>A local model (Qwen 3.5 9B) that needs no key and sends nothing out. Needs a GPU with about 8 GB, or it runs slowly.</td></tr>
+  <tr><td><b>Docker Desktop</b> <span class="tag opt">OPTIONAL</span></td><td>current</td><td>Not needed for development. It runs the ready-made image (section 2) and rebuilds the WideWorldImporters database.</td></tr>
+</table>
+<p>Disk: about 1.5 GB after setup (Python packages, the sample databases unzipped, the public projects and the index). Internet
+is needed for setup; after that the app runs offline except for calls to the free models.</p>
+</section>
+
+<!-- ============================================================ 3 -->
+<section class="brk">
+<h2>4. Set up from the repository</h2>
+<p>Open a terminal (in VS Code: <b>Terminal → New Terminal</b>, PowerShell on Windows) in the folder where you keep projects,
+then run each block in order. Times are from a clean clone on a Windows laptop on 20 November 2026.</p>
+
+<h3>4.1 Clone and install</h3>
+<pre>git clone https://github.com/harshawardhanchitnis/Enterprise-AI.git
+cd Enterprise-AI
+git config core.hooksPath .githooks     <span class="c"># blocks any .env or key-shaped line from being committed</span>
+
+python -m venv .venv
+.venv\Scripts\activate                  <span class="c"># macOS/Linux: source .venv/bin/activate</span>
+pip install -e ".[ml,powerbi,dev]"      <span class="c"># CLONE_PIP_TIME</span></pre>
+<p class="muted">Checked on a fresh clone on 20 November 2026: every step below ran cleanly and built the same index as the project owner's (2,379 passages, 4,438 graph nodes).</p>
+<p>After activation your prompt starts with <code>(.venv)</code>. Run <code>eai --help</code> to check the command line is installed.</p>
+<div class="box note">
+  <h4>Keep the folder path short on Windows</h4>
+  <p>Clone into a short folder such as <code>C:\dev\Enterprise-AI</code> or <code>D:\Projects\Enterprise-AI</code>: keep the
+  folder's own path <b>under 60 characters</b>, and not inside Downloads, OneDrive or a long user folder. Microsoft's sample
+  project has files 166 characters deep inside the project, and Windows stops at 260 characters for the whole path unless
+  "long paths" is enabled on the PC. In testing, a clone in a 115-character folder could download the sample but
+  <code>eai ingest</code> could not read it.</p>
+</div>
+
+<h3>4.2 Add your keys</h3>
+<p>Do section 1.3 now: copy <code>.env.example</code> to <code>.env</code> and paste your own free keys.</p>
+
+<h3>4.3 Datasets, index and logins</h3>
+<pre>python scripts/fetch_demo_estate.py     <span class="c"># public source projects at pinned commits -> data/repos (CLONE_FETCH_TIME)</span>
+python scripts/install_datasets.py      <span class="c"># sample databases -> data/sandbox, checksums verified (CLONE_INSTALL_TIME)</span>
+eai ingest                              <span class="c"># builds the search index and graph (about 3 minutes);</span>
+                                        <span class="c"># downloads two small ONNX models on the first run</span>
+eai users seed-demo                     <span class="c"># demo logins; passwords written to data/demo-users.txt</span></pre>
+<div class="box note">
+  <h4>About the demo logins</h4>
+  <p><code>seed-demo</code> creates three users on <b>your</b> machine with new random passwords, saved in
+  <code>data/demo-users.txt</code> (git-ignored, so each teammate has their own):</p>
+  <table>
+    <tr><th>User</th><th>Roles</th><th>Can do</th></tr>
+    <tr><td><code>ravi</code></td><td>developer, data</td><td>Chat, impact, agent team, and the Data page (rows from the sample databases). Use this one for normal work.</td></tr>
+    <tr><td><code>dev</code></td><td>developer</td><td>Everything except reading data rows.</td></tr>
+    <tr><td><code>asha</code></td><td>approver</td><td>Approves, edits or rejects the change tickets the agent team proposes.</td></tr>
+  </table>
+  <p>Easier: use <b>Create account</b> on the sign-in page (section 7.1). From the command line:
+  <code>eai users add yourname --role developer --role data --role approver</code>.</p>
+</div>
+
+<h3>4.4 Prefer Docker?</h3>
+<p>To use the assistant without this setup, follow section 2: the ready-made image needs only Docker. Keep this
+section for working on the code.</p>
+</section>
+
+<!-- ============================================================ 4 -->
+<section>
+<h2>5. Where the datasets are, and how to add them</h2>
+<p>The assistant is indexed on <b>eight systems</b>. All data is public or synthetic; no real company data is used. There are
+three kinds of location:</p>
+
+<h3>5.1 Already in the repository (nothing to download)</h3>
+<table>
+  <tr><th style="width:24%">Dataset</th><th style="width:30%">Folder</th><th>What it is</th></tr>
+  <tr><td><b>Cedarline Fiber</b> (main showcase)</td><td><code>Sample Data/</code></td><td>Synthetic internet provider: 100 source tables, warehouse, 13 reporting views, Power BI model with 20 DAX measures; <code>Cedarline.sqlite</code> holds 53,531 rows. Needs no install.</td></tr>
+  <tr><td>PetClinic database</td><td><code>datasets/sandbox/petclinic.db</code></td><td>Spring PetClinic's sample rows and the team's analytics views.</td></tr>
+  <tr><td>CommerceOps database</td><td><code>datasets/sandbox/commerceops.db</code></td><td>Team-written retail operations estate (late files, replays, data quality).</td></tr>
+  <tr><td>WideWorldImporters database</td><td><code>datasets/sandbox/wideworldimporters.db.zip</code></td><td>Microsoft's sample, 34 tables, 1.4 million rows (67 MB zipped, 293 MB unzipped).</td></tr>
+  <tr><td>Guides and team files</td><td><code>demo-estate/</code></td><td>Onboarding guides per system, PetClinic analytics and Power BI project, CommerceOps, WWI contracts.</td></tr>
+</table>
+
+<h3>5.2 Fetched from public GitHub projects</h3>
+<p><code>python scripts/fetch_demo_estate.py</code> clones these at pinned commits into <code>data/repos/</code> (git-ignored)
+and checks each licence:</p>
+<table>
+  <tr><th style="width:30%">Project</th><th style="width:16%">System</th><th>What it adds</th></tr>
+  <tr><td>Spring PetClinic + REST API spec</td><td><code>petclinic</code></td><td>Java Spring Boot code and OpenAPI definition</td></tr>
+  <tr><td>Microsoft sql-server-samples (WWI)</td><td><code>wideworldimporters</code></td><td>SQL Server and warehouse projects, the SSIS ETL package, two Power BI reports</td></tr>
+  <tr><td>Shopizer</td><td><code>shopizer</code></td><td>Order code of a Java e-commerce platform</td></tr>
+  <tr><td>sql_data_warehouse_project</td><td><code>saleswarehouse</code></td><td>Bronze/silver/gold warehouse, SSIS packages, Power BI report, 116,294 CSV records</td></tr>
+  <tr><td>dbt-codegen</td><td><code>codegendbt</code></td><td>dbt models, seeds, sources and tests</td></tr>
+  <tr><td>MicrosoftDocs (WWI pages)</td><td><code>wwiwiki</code></td><td>WideWorldImporters documentation</td></tr>
+</table>
+
+<h3>5.3 Steps to add (or re-add) the datasets</h3>
+<ol class="steps">
+  <li><b>Fetch the public projects:</b> <code>python scripts/fetch_demo_estate.py</code>. Safe to run again; it updates to the pinned commits.</li>
+  <li><b>Install the sample databases:</b> <code>python scripts/install_datasets.py</code>. It copies them to
+    <code>data/sandbox/</code>, unzips WideWorldImporters and verifies every checksum against
+    <code>datasets/SHA256SUMS.txt</code>. If it reports a different checksum for a copy you changed, rerun with
+    <code>--force</code> to replace it. <code>--fetch</code> runs step 1 as well.</li>
+  <li><b>Rebuild the index:</b> stop the API first (Ctrl+C in its terminal), then run <code>eai ingest</code>. Do this after
+    any dataset or source change, and after pulling commits that change <code>demo-estate/</code>, <code>Sample Data/</code> or
+    <code>config/settings.yaml</code>.</li>
+  <li><b>Optional, WWI from Microsoft's backup:</b> <code>python scripts/fetch_demo_estate.py --backups</code> (about 170 MB),
+    then <code>eai sandbox build --system wideworldimporters</code> (needs Docker and <code>pip install -e ".[sqlserver]"</code>).
+    Not needed: the ready-made database in 4.1 is the same data.</li>
+</ol>
+<div class="box note">
+  <h4>Adding a new dataset of your own</h4>
+  <p>Put its files under <code>demo-estate/</code> (or point to a folder), add a source entry in
+  <code>config/settings.yaml</code> under <code>sources:</code> with a <code>name</code>, <code>path</code>,
+  <code>system</code> and file patterns (copy an existing entry), then run <code>eai ingest</code>. The step-by-step version,
+  including writing an onboarding guide, is in <code>docs/dataset-onboarding.md</code>. Only add public or synthetic data,
+  and record its licence in <code>datasets/README.md</code>.</p>
+</div>
+<p class="muted">Generated locally and never shared: the index (<code>data/index/</code>), the graph (<code>data/graph.db</code>),
+chat history, users and secrets under <code>data/</code>.</p>
+</section>
+
+<!-- ============================================================ 5 -->
+<section class="brk">
+<h2>6. Start it in VS Code</h2>
+
+<h3>6.1 Open the project</h3>
+<ol class="steps">
+  <li><b>File → Open Folder…</b> and choose the cloned <code>Enterprise-AI</code> folder. Trust the authors when asked.</li>
+  <li>Install the recommended extensions if VS Code offers them: <b>Python</b>, <b>Pylance</b>, <b>Angular Language Service</b>.</li>
+  <li>Press <b>Ctrl+Shift+P → Python: Select Interpreter</b> and pick <code>.venv</code> (it shows
+    <code>.\.venv\Scripts\python.exe</code>). New terminals then activate it automatically.</li>
+</ol>
+
+<h3>6.2 Start everything with one command</h3>
+<p>Press <b>Ctrl+Shift+B</b> in VS Code (task <b>Start Enterprise AI</b>). It checks and prepares anything missing (Python
+environment, <code>.env</code>, public projects, sample databases, index, logins, web packages), then runs the API and the web
+app in a terminal each. Open <b>http://localhost:5173</b>. Without VS Code, run the same from a PowerShell terminal in the project
+folder:</p>
+<pre>powershell -ExecutionPolicy Bypass -File scripts\start.ps1          <span class="c"># macOS/Linux: sh scripts/start.sh</span></pre>
+<div class="box warn">
+  <h4>"Port 8000 is used by another program"</h4>
+  <p>Another copy of the project (or an old run) is still serving. Starting this folder next to it gives old pages and 500
+  errors, so the script stops and names the program. Close it, or use the VS Code task <b>Start Enterprise AI (stop other
+  copies first)</b>, or run <code>scripts\start.ps1 -Restart</code>.</p>
+</div>
+
+<h3>6.3 Or run the two servers yourself (two terminals)</h3>
+<div class="two">
+  <div>
+    <p><b>Terminal 1: the API</b></p>
+<pre><span class="c"># (.venv) active</span>
+eai serve
+<span class="c"># ready when it prints</span>
+<span class="c"># "Uvicorn running on http://127.0.0.1:8000"</span></pre>
+  </div>
+  <div>
+    <p><b>Terminal 2: the web app</b> (click <b>+</b> in the terminal panel)</p>
+<pre>cd apps/web
+npm install        <span class="c"># first time only</span>
+npm run dev
+<span class="c"># open http://127.0.0.1:5173</span></pre>
+  </div>
+</div>
+<p>Open <b>http://127.0.0.1:5173</b> in your browser and sign in (section 7.1). The web app sends <code>/api</code> calls to port
+8000, so both terminals must stay open. To stop, press <b>Ctrl+C</b> in each terminal.</p>
+
+<div class="box note">
+  <h4>One rule for the index</h4>
+  <p>The built-in vector store allows one process at a time. Stop <code>eai serve</code> before running <code>eai ingest</code>,
+  <code>eai eval-retrieval</code> or any evaluation, then start it again.</p>
+</div>
+
+<h3>6.4 Useful commands from the VS Code terminal</h3>
+<table>
+  <tr><th style="width:42%">Command</th><th>What it does</th></tr>
+  <tr><td><code>eai search "where are owners validated?"</code></td><td>Search the index without a model</td></tr>
+  <tr><td><code>eai impact owners.telephone</code></td><td>Everything that depends on a column, table, procedure or report field</td></tr>
+  <tr><td><code>eai agent "what breaks if owners.telephone is renamed?"</code></td><td>Ask the agent team from the command line</td></tr>
+  <tr><td><code>pytest</code></td><td>Run the test suite offline (no keys, no network)</td></tr>
+  <tr><td><code>cd apps/web; npm test -- --watch=false</code></td><td>Web unit tests</td></tr>
+</table>
+
+<h3>6.5 Optional: a local model (no key, nothing leaves your laptop)</h3>
+<ol class="steps">
+  <li>Install Ollama, then in a terminal: <code>ollama pull qwen3.5:9b</code>.</li>
+  <li>Start it with a 16K context: in PowerShell <code>$env:OLLAMA_CONTEXT_LENGTH="16384"; ollama serve</code>.</li>
+  <li>In the app, choose <b>qwen3.5:9b · local</b> in the settings chip under the question box (6.3). No <code>.env</code>
+    change is needed for picking it per question.</li>
+</ol>
+<p class="muted"><code>scripts/start_local_model.ps1</code> is the project owner's version of step 2 with his install paths; pass
+<code>-Ollama</code> and <code>-Models</code> to use it with yours.</p>
+</section>
+
+<!-- ============================================================ 6 -->
+<section class="brk">
+<h2>7. How to use the assistant</h2>
+
+<h3>7.1 Sign in</h3>
+<div class="two">
+  <div>
+    <p><b>First time:</b> choose <b>Create account</b>, enter your name, a username and a password of at least 10 characters.
+    Your account can do everything (ask, see data rows, approve changes); nobody can approve a change their own run
+    proposed, so approvals still need a teammate. Or sign in as <code>ravi</code> with the password from
+    <code>data/demo-users.txt</code>.</p>
+    <p>The chat opens as the home page. The sidebar holds <b>New chat</b>, the <b>Tools</b>, and under <b>Recents</b> your
+    conversation history with <b>Search chats</b>.</p>
+  </div>
+  <div><figure><img src="IMG:signin"><figcaption>Create account on the sign-in page.</figcaption></figure></div>
+</div>
+
+<h3>7.2 Ask a question</h3>
+<ol class="steps">
+  <li>Click <b>New chat</b>.</li>
+  <li>Click <b>Search in</b> under the question box and choose a system, for example <code>cedarline</code>. The assistant
+    then searches only that system, which gives the most precise answers. <i>All systems</i> searches everything.</li>
+  <li>Type a question in plain English and press <b>Enter</b>.</li>
+</ol>
+<figure class="wide"><img src="IMG:new-chat"><figcaption>New chat: the tools, then your history under Recents; Search in (cedarline) and the model sit under the question box.</figcaption></figure>
+
+<p><b>Good first questions</b> (Search in: cedarline):</p>
+<ul>
+  <li>What is the row grain of dw.fact_sale_line? Can one order appear in several rows?</li>
+  <li>Explain the reporting view bi.v_sales: its grain, columns, where its data comes from and what it feeds.</li>
+  <li>What breaks if I drop CedarlineTempSample.bi.v_tickets.met_target?</li>
+  <li>For January 2025 and East Reach only, how many completed orders were there and what was completed net sales in USD?</li>
+</ul>
+
+<h3>7.3 Read the answer and check its evidence</h3>
+<figure class="wide"><img src="IMG:citation"><figcaption>An answer with citation chips. Clicking a chip opens the exact excerpt with its file and line numbers.</figcaption></figure>
+<ul>
+  <li><b>Citation chips</b> (S1, S4…) mark where each claim comes from. Click one to read the excerpt, file and lines.</li>
+  <li><b>Sources checked</b> means a second review compared the claims with the cited text. It can itself be wrong.</li>
+  <li>The line under the answer shows <b>which model wrote it</b> and how long it took.</li>
+  <li><b>Explain more</b> asks for the full version; <b>Copy</b> copies the answer.</li>
+  <li>Words like <i>explain</i> give a full answer with sections and a diagram; lookups give a short answer. Solid diagram
+    arrows are confirmed by parsed code, dashed ones are not.</li>
+</ul>
+
+<h3>7.4 Choose the model and answer length</h3>
+<div class="two">
+  <div>
+    <p>Click the <b>settings chip</b> (it shows the current model) under the question box. In <b>Answer settings</b> pick:</p>
+    <ul>
+      <li><b>Model:</b> the free default (Nemotron), <code>qwen3.5:9b · local</code>, or a free Gemini model. Models
+        without a key are disabled; paid models are refused.</li>
+      <li><b>Answer length:</b> Auto, Quick or Full.</li>
+    </ul>
+    <p>Use the local model for anything sensitive; the hosted free models for harder reasoning.</p>
+  </div>
+  <div><figure><img src="IMG:model-settings"><figcaption>Answer settings: model, answer length, sources and retrieval.</figcaption></figure></div>
+</div>
+</section>
+
+<section>
+<h3 style="margin-top:0">7.5 Numbers: business metrics and the Data page</h3>
+<p>Questions that need a number ("how many", totals, averages) are answered from the sample database, not guessed. The
+answer shows the checked read-only SQL, the result table and the badge <b>Computed from the data · numbers traced</b>.</p>
+<figure class="wide"><img src="IMG:data-answer"><figcaption>A calculation in chat: the SQL that ran, the result, and the traced-number badge.</figcaption></figure>
+<p>For the full trail, open <b>Data</b> in the sidebar (needs the data role, so use <code>ravi</code>): pick the <b>sample
+database</b>, a <b>business metric</b> and a date range, then <b>Run metric</b>. You see the versioned metric definition, the
+filters, the SQL and the result. Always read the SQL: a valid query can still answer the wrong question.</p>
+<figure class="wide"><img src="IMG:data-page"><figcaption>The Data page: metric, filters, SQL and result.</figcaption></figure>
+
+<h3>7.6 Dependencies and impact</h3>
+<ul>
+  <li><b>In chat:</b> ask "What breaks if I drop/rename &lt;table.column&gt;?" The answer comes straight from the dependency
+    graph in under a second: views, Power BI columns, measures, visuals and report pages, each marked confirmed or possible.</li>
+  <li><b>Data flow:</b> a whole system's flow from source tables to reports. Drag boxes; switch layers with the chips.</li>
+  <li><b>Impact map</b> and <b>Estate lineage:</b> explore one object's neighbours and lineage by layer.</li>
+</ul>
+<figure class="wide"><img src="IMG:data-flow"><figcaption>Data flow for cedarline.</figcaption></figure>
+</section>
+
+<section>
+<h3 style="margin-top:0">7.7 The agent team</h3>
+<p>Open <b>Agent team</b>, choose <b>Search in</b>, type a question and click <b>Ask the team</b>. A supervisor plans, three
+specialists (code, data, impact) use their tools, and a verifier checks the result; you watch each step live. Runs take a few
+minutes on the free models. Tick <b>Allow a change ticket</b> only when you want it to propose one: it then waits for an
+approver (<code>asha</code>) to approve, edit or reject the exact ticket.</p>
+<figure class="wide"><img src="IMG:agent-team"><figcaption>A verified agent-team answer with its evidence panel.</figcaption></figure>
+
+<h3>7.8 History, memory and workspaces</h3>
+<ul>
+  <li><b>History:</b> every chat is saved to your account. Type in <b>Search chats</b> to find one, click to reopen, and keep
+    asking follow-ups with the same context.</li>
+  <li><b>Memory:</b> your profile (default system, brief or detailed answers) and team glossary; <i>Forget me</i> deletes your memory.</li>
+  <li><b>Workspaces:</b> views for each audience (software, Java, AI, product, data, BI) over the same graph.</li>
+  <li><b>Overview:</b> what is indexed: passages, graph nodes and the eight systems.</li>
+</ul>
+
+<div class="box key">
+  <h4>What the indicators prove, and what they do not</h4>
+  <table>
+    <tr><th>Indicator</th><th>Proves</th><th>Does not prove</th></tr>
+    <tr><td>Citation chip</td><td>Which source was used</td><td>That the source is right</td></tr>
+    <tr><td>Sources checked</td><td>Claims were compared with the cited text</td><td>The review can be wrong</td></tr>
+    <tr><td>Computed from the data</td><td>Numbers came from returned rows</td><td>That the query answered the right question: read the SQL</td></tr>
+  </table>
+</div>
+</section>
+
+<!-- ============================================================ 7 -->
+<section class="brk">
+<h2>8. Troubleshooting</h2>
+<table>
+  <tr><th style="width:36%">You see</th><th>Cause and fix</th></tr>
+  <tr><td>Answers are short extracts, not explanations</td><td>No working model. Check <code>.env</code> has your key, restart <code>eai serve</code>, or pick the local model.</td></tr>
+  <tr><td>The model picker shows a model as disabled</td><td>Its key is missing in <code>.env</code>, or (Gemini) <code>GEMINI_FREE_TIER_CONFIRMED</code> is not <code>yes</code>.</td></tr>
+  <tr><td>Answers suddenly come from Gemini, or are slow</td><td>OpenRouter's 50-a-day free limit is used up (section 1.1); it resets at 05:30 IST. The app falls back automatically.</td></tr>
+  <tr><td>"Rate limit exceeded: free-models-per-day"</td><td>Same as above. Wait for the reset; do not add a payment method to get around it.</td></tr>
+  <tr><td><code>eai ingest</code> fails with a storage or lock error</td><td>The API is still running. Stop <code>eai serve</code> (Ctrl+C) and run it again.</td></tr>
+  <tr><td>Port 8000 or 5173 already in use</td><td>Another copy is running. Close the old terminal, or stop the process in Task Manager.</td></tr>
+  <tr><td>Sign-in fails</td><td>Use the password from <i>your</i> <code>data/demo-users.txt</code>; teammates' passwords differ. Rerun <code>eai users seed-demo</code> if the file is missing.</td></tr>
+  <tr><td>Data page says you lack the data role</td><td>Sign in as <code>ravi</code>, or add the role: <code>eai users roles yourname --role developer --role data</code>.</td></tr>
+  <tr><td><code>npm run dev</code> errors about the Node version</td><td>Install Node 22.12+ (or 20.19+) and reopen VS Code.</td></tr>
+  <tr><td>"Filename too long" while fetching, or "The system cannot find the path specified" during <code>eai ingest</code></td><td>The clone folder's path is too long for Windows (section 4.1). Clone again into a short folder such as <code>C:\dev\Enterprise-AI</code> and repeat the setup there.</td></tr>
+  <tr><td><code>install_datasets.py</code> reports a checksum difference</td><td>A local copy was modified. Rerun with <code>--force</code> to restore the original.</td></tr>
+  <tr><td><code>eai</code> is not recognised</td><td>The virtual environment is not active: run <code>.venv\Scripts\activate</code>, or select the <code>.venv</code> interpreter in VS Code and open a new terminal.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================ 8 -->
+<section>
+<h2>9. Working together safely</h2>
+<ol class="steps">
+  <li><b>Start of each session:</b> <code>git pull</code>. If the pull changed sources, datasets or <code>config/settings.yaml</code>,
+    stop the API and run <code>eai ingest</code>.</li>
+  <li><b>Make changes on a branch:</b> <code>git switch -c yourname/short-topic</code>, commit there, push the branch and open a
+    pull request on GitHub. Do not push straight to <code>main</code>.</li>
+  <li><b>Before committing:</b> run <code>pytest</code> (and the web tests if you changed the web app).</li>
+  <li><b>Never commit</b> <code>.env</code>, anything under <code>data/</code> (index, users, history, passwords) or
+    <code>eval/reports/</code>. They are git-ignored; the pre-commit hook from section 4.1 also refuses <code>.env</code> files and
+    key-shaped lines.</li>
+  <li><b>Never paste a key</b> into code, a document, an issue, a pull request or a chat. If one leaks, delete it on OpenRouter
+    or in Google AI Studio at once and create a new one.</li>
+  <li><b>Keep the free-tier rule:</b> no payment methods, no billing accounts, no paid model IDs in <code>config/settings.yaml</code>.</li>
+</ol>
+
+<div class="box ok">
+  <h4>Where to read more</h4>
+  <ul>
+    <li><code>README.md</code>: features, commands and API.</li>
+    <li><code>datasets/README.md</code>: every dataset, its size, source and licence.</li>
+    <li><code>docs/dataset-onboarding.md</code>: adding a new system.</li>
+    <li><code>docs/Enterprise_AI_Assistant_Project_Documentation.pdf</code>: architecture, evaluation, IIT Bombay compliance.</li>
+    <li><code>docs/accuracy-work.md</code>: accuracy results, including the model comparison of 20 November.</li>
+  </ul>
+</div>
+</section>
+
+</body>
+</html>

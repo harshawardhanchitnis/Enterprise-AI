@@ -1,0 +1,38 @@
+# Team image as one service, using the ready-made image GitHub builds from main. From the repository root:
+#
+#   docker login ghcr.io -u <your-github-username>    # once; password = your own token with only read:packages
+#   docker compose -f docker/team/compose.yaml up -d  # first start downloads about 2 GB; also how you update
+#
+# Every "up -d" checks for a newer image and downloads only the parts that changed (usually a few hundred MB).
+# Your logins, chat history and memory are in the eai-team-state volume, so updates keep them.
+#
+# Then open http://localhost:8080 and sign in or create an account. Demo-login passwords:
+#   docker compose -f docker/team/compose.yaml exec app cat /app/state/demo-users.txt
+#
+# Your own free API keys are read from .env in the repository root (copy .env.example; see the setup guide).
+# To build the image from this checkout instead of downloading it, add the build file:
+#   docker compose -f docker/team/compose.yaml -f docker/team/compose.build.yaml up -d --build
+name: enterprise-ai-team
+
+services:
+  app:
+    image: ghcr.io/harshawardhanchitnis/enterprise-ai-team:latest
+    platform: linux/amd64        # the published image is built for Intel/AMD; Apple Silicon Macs run it via Rosetta
+    pull_policy: always          # each start fetches the newest image if there is one
+    container_name: enterprise-ai
+    env_file:
+      - path: ../../.env
+        required: false
+    environment:
+      # A local Ollama on this computer, reachable from inside the container (optional).
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${EAI_TEAM_PORT:-8080}:8080"
+    volumes:
+      - eai-team-state:/app/state   # logins, chat history and memory survive restarts and image updates
+    restart: unless-stopped
+
+volumes:
+  eai-team-state:

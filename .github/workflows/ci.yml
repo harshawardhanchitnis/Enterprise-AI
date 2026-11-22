@@ -46,7 +46,8 @@ jobs:
       NG_CLI_ANALYTICS: "false"
 
   development-evaluation:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.scored_run_id
+    # Scored runs need the team repository's free-tier Gemini key, so copies (such as a backup) skip them.
+    if: github.repository == 'harshawardhanchitnis/Enterprise-AI' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.scored_run_id
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
@@ -92,7 +93,7 @@ jobs:
           path: ${{ runner.temp }}/development-evaluation
 
   development-evaluation-replay:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.scored_run_id
+    if: github.repository == 'harshawardhanchitnis/Enterprise-AI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.scored_run_id
     runs-on: ubuntu-latest
     permissions:
       actions: read

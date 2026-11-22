@@ -1,0 +1,12 @@
+# Build the team image from this checkout instead of downloading it (no GitHub login needed; about 10 minutes
+# the first time, a few minutes after a code change). Use it together with compose.yaml:
+#
+#   docker compose -f docker/team/compose.yaml -f docker/team/compose.build.yaml up -d --build
+services:
+  app:
+    image: enterprise-ai-team:latest
+    platform: !reset null        # build for this computer's own processor
+    pull_policy: build
+    build:
+      context: ../..
+      dockerfile: docker/team/Dockerfile
