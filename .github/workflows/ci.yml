@@ -9,6 +9,10 @@ on:
         description: "Use a 100% floor to demonstrate a failed gate"
         type: boolean
         default: false
+      scored_run_id:
+        description: "Optional completed run ID for checking the gate on its saved answers"
+        type: string
+        default: ""
 
 jobs:
   python:
@@ -42,35 +46,41 @@ jobs:
       NG_CLI_ANALYTICS: "false"
 
   development-evaluation:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.scored_run_id
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      EAI_LLM_PROVIDER: ollama
-      EAI_LLM_MODEL: qwen3.5:9b
-      EAI_LLM_CONTEXT_WINDOW: "16384"
-      OLLAMA_BASE_URL: http://127.0.0.1:11434/v1
+      EAI_LLM_PROVIDER: free
+      EAI_LLM_MODEL: gemini-3.5-flash-lite
+      EAI_LLM_CHAIN: gemini:gemini-3.5-flash-lite
       EAI_DEVELOPMENT_MINIMUM: ${{ inputs.demonstrate_gate_failure && '1.0' || '0.25' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Start the free local model
+      - name: Cache public embedding and reranking models
+        uses: actions/cache@v4
+        with:
+          path: data/models
+          key: models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('config/settings.yaml', 'pyproject.toml') }}
+      - name: Install dependencies and fetch the sample estate
         run: |
-          docker run --detach --name evaluation-model -p 127.0.0.1:11434:11434 \
-            -e OLLAMA_CONTEXT_LENGTH=16384 ollama/ollama:0.40.16
-          curl --fail --silent --show-error --retry-connrefused --retry 20 http://127.0.0.1:11434/api/version
-          docker exec evaluation-model ollama pull "$EAI_LLM_MODEL"
-          docker exec evaluation-model ollama list
-      - name: Install and index the sample estate
-        run: |
-          pip install -e ".[ml,powerbi]"
+          pip install --no-cache-dir -e ".[ml,powerbi]"
           python scripts/install_datasets.py --fetch
+      - name: Build the sample index
+        run: |
           eai ingest
       - name: Run all development cases and enforce the pass floor
         env:
           EAI_GOLDEN_REPORTS: ${{ runner.temp }}/development-evaluation
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_TIER_CONFIRMED: "yes"
         run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::The free-tier Gemini key is missing from GitHub Actions secrets."
+            exit 1
+          fi
           eai golden run --arm c0 --split dev
           python scripts/check_development_gate.py eval/golden/cases.jsonl "$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl" \
             --minimum "$EAI_DEVELOPMENT_MINIMUM" --model "$EAI_LLM_MODEL"
@@ -80,3 +90,37 @@ jobs:
         with:
           name: development-evaluation
           path: ${{ runner.temp }}/development-evaluation
+
+  development-evaluation-replay:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.scored_run_id
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify the source is a completed CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCORED_RUN_ID: ${{ inputs.scored_run_id }}
+        run: |
+          [[ "$SCORED_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SCORED_RUN_ID" |
+            jq -e '.path == ".github/workflows/ci.yml" and .head_branch == "main" and .status == "completed"'
+      - name: Download its scored Gemini answers
+        uses: actions/download-artifact@v4
+        with:
+          name: development-evaluation
+          run-id: ${{ inputs.scored_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/development-evaluation-replay
+      - name: Replay the threshold against those answers
+        env:
+          EAI_GOLDEN_REPORTS: ${{ runner.temp }}/development-evaluation-replay
+          EAI_DEVELOPMENT_MINIMUM: ${{ inputs.demonstrate_gate_failure && '1.0' || '0.25' }}
+        run: |
+          python scripts/check_development_gate.py eval/golden/cases.jsonl "$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl" \
+            --minimum "$EAI_DEVELOPMENT_MINIMUM" --model gemini-3.5-flash-lite
