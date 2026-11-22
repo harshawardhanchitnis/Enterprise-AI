@@ -27,7 +27,7 @@ export class DataPage {
   protected readonly examples = [
     'What is net revenue?',
     'How many customers does Wide World Importers have?',
-    'Which salesperson took the most orders in 2015, and how many?',
+    'Which Wide World Importers salesperson took the most orders in 2015, and how many?',
     'How many pets does each owner who lives in Madison have?',
   ];
 

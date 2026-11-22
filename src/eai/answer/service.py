@@ -87,18 +87,22 @@ class AnswerService:
     def _diagram(self, question: str, answer: str, sources: set[str] | None, discovery: dict) -> dict | None:
         """The answer's diagram block checked against the graph, or one from the graph when a diagram was asked for."""
         from eai.answer import diagram as diagrams
-        from eai.answer.architecture import requested
+        from eai.answer.architecture import requested, wants_picture
 
         if self._lineage is None:  # load statements: which tables fill which (parsed once per index)
             self._lineage = diagrams.statement_lineage(self.retriever.store.passages)
         drawn = diagrams.parse(answer)
         if drawn is not None:
             return diagrams.check(drawn, self.graph, sources, self._lineage)
-        if not requested(question, []):
-            return None
         named = [c["node_id"] for c in discovery.get("matched_candidates", []) if c.get("node_id")]
         target = named[0] if len(set(named)) == 1 else None
-        return diagrams.from_graph(self.graph, sources, self._lineage, target)
+        if requested(question, []):
+            return diagrams.from_graph(self.graph, sources, self._lineage, target)
+        # Not asked for, but the question is about how one named object connects: draw its graph neighbourhood.
+        if target is not None and wants_picture(question):
+            picture = diagrams.from_graph(self.graph, sources, self._lineage, target)
+            return picture if picture and len(picture.get("edges", [])) >= 2 else None
+        return None
 
     async def stream(self, question: str, history: list[dict] | None = None, top_k: int | None = None,
                      mode: str | None = None, sources: set[str] | None = None,

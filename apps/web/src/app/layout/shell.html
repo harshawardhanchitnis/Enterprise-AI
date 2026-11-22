@@ -16,7 +16,26 @@
       <eai-icon name="sparkle" [size]="16" />@if (!collapsed()) { <span>New chat</span> }
     </button>
 
+    <div class="tools" [class.closed]="!toolsOpen()">
+      @if (!collapsed()) {
+        <button class="tools-head" (click)="toolsOpen.set(!toolsOpen())" [attr.aria-expanded]="toolsOpen()">
+          <span>Tools</span><eai-icon name="back" [size]="12" [class.down]="toolsOpen()" />
+        </button>
+      }
+      @if (toolsOpen() || collapsed()) {
+        <nav aria-label="Tools">
+          @for (item of nav(); track item.path) {
+            <a [routerLink]="item.path" routerLinkActive="on" ariaCurrentWhenActive="page"
+               [attr.title]="collapsed() ? item.label : item.hint">
+              <eai-icon [name]="item.icon" [size]="17" />@if (!collapsed()) { <span>{{ item.label }}</span> }
+            </a>
+          }
+        </nav>
+      }
+    </div>
+
     @if (!collapsed()) {
+      <p class="recents">Recents</p>
       <label class="search">
         <eai-icon name="search" [size]="14" />
         <input type="search" placeholder="Search chats" aria-label="Search chats" [ngModel]="chat.query()"
@@ -58,23 +77,6 @@
       <div class="grow"></div>
     }
 
-    <div class="tools" [class.closed]="!toolsOpen()">
-      @if (!collapsed()) {
-        <button class="tools-head" (click)="toolsOpen.set(!toolsOpen())" [attr.aria-expanded]="toolsOpen()">
-          <span>Tools</span><eai-icon name="back" [size]="12" [class.down]="toolsOpen()" />
-        </button>
-      }
-      @if (toolsOpen() || collapsed()) {
-        <nav aria-label="Tools">
-          @for (item of nav(); track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="on" ariaCurrentWhenActive="page"
-               [attr.title]="collapsed() ? item.label : item.hint">
-              <eai-icon [name]="item.icon" [size]="17" />@if (!collapsed()) { <span>{{ item.label }}</span> }
-            </a>
-          }
-        </nav>
-      }
-    </div>
 
     <div class="side-foot">
       <span class="avatar" [attr.title]="session.user()?.roles?.join(', ') ?? 'Local session'">{{ initials() }}</span>

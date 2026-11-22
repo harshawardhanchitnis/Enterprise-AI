@@ -33,6 +33,7 @@ config and sign-in needs a session (Authorization: Bearer <token>). Roles: devel
 
   GET  /api/auth/config                 whether sign-in is required
   POST /api/auth/login                  username and password -> session token and the user's roles
+  POST /api/auth/signup                 create an account (auth.signup_roles: every role by default) and sign in
   GET  /api/auth/me                     the signed-in user
 
   Requesting a change ticket (allow_actions) needs developer or data; approving, rejecting and the audit
@@ -85,6 +86,12 @@ class ChatMessage(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
+
+
+class SignupRequest(BaseModel):
+    username: str = Field(min_length=2, max_length=32)
+    password: str = Field(min_length=1, max_length=256)
+    display_name: str | None = Field(default=None, max_length=80)
 
 
 class AgentRequest(BaseModel):
@@ -219,7 +226,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             app.state.rt = runtime
         app.state.rt.enhanced_search = True
         a = app.state.rt.settings.auth
-        app.state.auth = AuthService(UserStore(a.users_db), a.key, a.token_hours, a.required)
+        app.state.auth = AuthService(UserStore(a.users_db), a.key, a.token_hours, a.required, a.allow_signup,
+                                     a.signup_roles)
         app.state.history = HistoryStore(app.state.rt.settings.data_dir / "history.db")
         async with AsyncExitStack() as stack:
             m = app.state.rt.settings.memory
@@ -257,7 +265,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
     @app.get("/api/auth/config")
     def auth_config():
-        return {"required": app.state.auth.required, "roles": ["developer", "data", "approver"]}
+        return {"required": app.state.auth.required, "roles": ["developer", "data", "approver"],
+                "allow_signup": app.state.auth.allow_signup, "signup_roles": app.state.auth.signup_roles}
 
     @app.post("/api/auth/login")
     def login(req: LoginRequest):
@@ -265,6 +274,16 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(404, "Sign-in is turned off (auth.required is false).")
         try:
             token, user = app.state.auth.login(req.username.strip().lower(), req.password)
+        except AuthError as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        return {"token": token, "user": user.model_dump(), "expires_in": app.state.auth.token_seconds}
+
+    @app.post("/api/auth/signup")
+    def signup(req: SignupRequest):
+        if not app.state.auth.required:
+            raise HTTPException(404, "Sign-in is turned off (auth.required is false).")
+        try:
+            token, user = app.state.auth.signup(req.username.strip().lower(), req.password, req.display_name)
         except AuthError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
         return {"token": token, "user": user.model_dump(), "expires_in": app.state.auth.token_seconds}

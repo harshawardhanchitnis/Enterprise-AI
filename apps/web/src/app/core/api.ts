@@ -255,6 +255,24 @@ export async function signIn(username: string, password: string): Promise<User> 
   return body.user as User;
 }
 
+export async function signUp(username: string, password: string, displayName: string): Promise<User> {
+  const res = await fetch("/api/auth/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, display_name: displayName || null }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = body.detail;
+    const message = typeof detail === "string" ? detail
+      : Array.isArray(detail) && detail[0]?.msg ? `${detail[0].loc?.slice(-1)[0] ?? "Field"}: ${detail[0].msg}`
+      : `Creating the account failed (${res.status})`;
+    throw new Error(message);
+  }
+  setToken(body.token);
+  return body.user as User;
+}
+
 export function signOut() {
   setToken(null);
 }
@@ -268,7 +286,8 @@ async function getJson<T>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const fetchAuthConfig = () => getJson<{ required: boolean; roles: string[] }>("/api/auth/config");
+export const fetchAuthConfig = () =>
+  getJson<{ required: boolean; roles: string[]; allow_signup?: boolean; signup_roles?: string[] }>("/api/auth/config");
 export const fetchMe = () => getJson<{ required: boolean; user: User | null }>("/api/auth/me");
 
 export const fetchStatus = () => getJson<Status>("/api/status");

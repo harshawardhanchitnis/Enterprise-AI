@@ -7,6 +7,18 @@ _FOLLOWUP = re.compile(r"(?:can|could|would) you (?:generate|draw|show|make) (?:
                        r"(?:generate|draw|show|make) (?:one|it|that)[.!]?", re.I)
 
 
+# Questions whose answer is a set of connected objects: a diagram helps even when nobody asked for one.
+_CONNECTED = re.compile(
+    r"\b(?:flows?|lineage|pipelines?|depend\w*|feeds?|fed|upstream|downstream|comes? from|sources? of|loads?|loaded|"
+    r"populat\w+|consum\w+|reads? from|writes? to|relationships?|related|joins?|what breaks|impact\w*|"
+    r"end[- ]to[- ]end|architecture|connect\w*|uses?|used by|data from)\b", re.I)
+
+
+def wants_picture(question: str) -> bool:
+    """True when the question is about how objects connect, so a checked diagram is drawn without being asked."""
+    return bool(_CONNECTED.search(question))
+
+
 def requested(question: str, earlier: list[str]) -> bool:
     return bool(_DIAGRAM.search(question) or (
         earlier and _FOLLOWUP.fullmatch(question.strip()) and _DIAGRAM.search(earlier[-1])))

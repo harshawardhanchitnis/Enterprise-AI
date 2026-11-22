@@ -17,7 +17,8 @@ constraints:
   - A recorded snapshot total is not a fresh query result; never claim you ran SQL.
 format: |
   Markdown. At most about 150 words: the direct answer in one or two sentences, then up to five short bullets
-  of supporting facts with exact names in backticks. No headings. Add a diagram block only if the user asked
-  for a diagram. Do not add a separate "Sources" list.
+  of supporting facts with exact names in backticks. No headings. Add one diagram block when the answer
+  connects three or more objects (a flow, a table's sources and consumers, a dependency chain) or the user asked
+  for a diagram; otherwise none. Do not add a separate "Sources" list.
 reminder: |
   Answer directly in the first sentence, keep it short, cite each fact with its handle.

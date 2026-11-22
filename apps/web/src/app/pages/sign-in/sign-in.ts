@@ -23,20 +23,43 @@ import { Icon, Mark } from '../../shared/icon';
         </ul>
       </section>
       <form class="card" (ngSubmit)="submit()">
-        <span class="eyebrow">Welcome back</span>
-        <h2>Sign in</h2>
+        @if (session.allowSignup()) {
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" [class.on]="mode() === 'in'" [attr.aria-selected]="mode() === 'in'" (click)="switchTo('in')">Sign in</button>
+            <button type="button" role="tab" [class.on]="mode() === 'up'" [attr.aria-selected]="mode() === 'up'" (click)="switchTo('up')">Create account</button>
+          </div>
+        }
+        <h2>{{ mode() === 'in' ? 'Welcome back' : 'Create your account' }}</h2>
+        <p class="lead">{{ mode() === 'in' ? 'Sign in to continue to your workspace.' : 'It takes a few seconds. You can sign in straight away.' }}</p>
+        @if (mode() === 'up') {
+          <label class="field">Your name
+            <input name="displayName" autocomplete="name" placeholder="e.g. Asha Kulkarni" [ngModel]="displayName()" (ngModelChange)="displayName.set($event)" />
+          </label>
+        }
         <label class="field">Username
-          <input name="username" autocomplete="username" [ngModel]="username()" (ngModelChange)="username.set($event)" autofocus />
+          <input name="username" autocomplete="username" [placeholder]="mode() === 'up' ? 'lower-case letters and digits, e.g. asha' : ''"
+                 [ngModel]="username()" (ngModelChange)="username.set($event)" autofocus />
         </label>
         <label class="field">Password
-          <input name="password" type="password" autocomplete="current-password" [ngModel]="password()" (ngModelChange)="password.set($event)" />
+          <input name="password" type="password" [attr.autocomplete]="mode() === 'up' ? 'new-password' : 'current-password'"
+                 [placeholder]="mode() === 'up' ? 'at least 10 characters' : ''" [ngModel]="password()" (ngModelChange)="password.set($event)" />
         </label>
+        @if (mode() === 'up') {
+          <label class="field">Confirm password
+            <input name="confirm" type="password" autocomplete="new-password" [ngModel]="confirm()" (ngModelChange)="confirm.set($event)" />
+          </label>
+        }
         @if (error()) { <p class="note error">{{ error() }}</p> }
-        <button class="btn gold" type="submit" [disabled]="busy() || !username().trim() || !password()">
-          @if (busy()) { <span class="spin"></span> Signing in… } @else { Sign in <eai-icon name="arrow" [size]="16" /> }
+        <button class="btn gold" type="submit" [disabled]="busy() || !canSubmit()">
+          @if (busy()) { <span class="spin"></span> {{ mode() === 'in' ? 'Signing in…' : 'Creating account…' }} }
+          @else { {{ mode() === 'in' ? 'Sign in' : 'Create account' }} <eai-icon name="arrow" [size]="16" /> }
         </button>
-        <p class="hint roles"><b>developer</b> asks and requests changes · <b>data</b> also sees rows from the sample
-          databases · <b>approver</b> approves changes. Accounts are created with <code>eai users</code>.</p>
+        @if (session.allowSignup()) {
+          <p class="switch">
+            @if (mode() === 'in') { New here? <button type="button" class="link" (click)="switchTo('up')">Create an account</button> }
+            @else { Already have an account? <button type="button" class="link" (click)="switchTo('in')">Sign in</button> }
+          </p>
+        }
       </form>
     </div>
   `,
@@ -61,28 +84,58 @@ import { Icon, Mark } from '../../shared/icon';
       box-shadow: var(--shadow-lg); border-top: 3px solid var(--gold-500); }
     form h2 { font-size: 24px; margin-top: -6px; margin-bottom: 4px; }
     .btn { height: 42px; margin-top: 4px; }
-    .roles { font-size: 12px; line-height: 1.55; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px;
+      background: #eef1f7; margin-bottom: 6px; }
+    .tabs button { height: 34px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 13.5px;
+      font-weight: 600; color: var(--muted); cursor: pointer; }
+    .tabs button.on { background: var(--white); color: var(--navy-900); box-shadow: 0 1px 3px rgba(10, 31, 71, .12); }
+    .lead { margin: -8px 0 4px; font-size: 13.5px; color: var(--muted); }
+    .switch { margin: 2px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+    .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--navy-700);
+      cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
     @media (max-width: 860px) { .page { grid-template-columns: 1fr; gap: 28px; } h1 { font-size: 30px; } }
   `],
 })
 export class SignIn {
-  private readonly session = inject(SessionService);
+  protected readonly session = inject(SessionService);
   private readonly router = inject(Router);
   protected readonly username = signal('');
   protected readonly password = signal('');
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  protected readonly mode = signal<'in' | 'up'>('in');
+  protected readonly displayName = signal('');
+  protected readonly confirm = signal('');
+
+  protected canSubmit(): boolean {
+    if (!this.username().trim() || !this.password()) return false;
+    return this.mode() === 'in' || !!this.confirm();
+  }
+
+  protected switchTo(mode: 'in' | 'up'): void {
+    this.mode.set(mode);
+    this.error.set(null);
+    this.password.set('');
+    this.confirm.set('');
+  }
 
   protected async submit(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || !this.canSubmit()) return;
+    const username = this.username().trim().toLowerCase();
+    if (this.mode() === 'up') {
+      if (this.password().length < 10) return this.error.set('Use a password of at least 10 characters.');
+      if (this.password() !== this.confirm()) return this.error.set('The two passwords do not match.');
+    }
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.session.signIn(this.username().trim().toLowerCase(), this.password());
+      if (this.mode() === 'up') await this.session.signUp(username, this.password(), this.displayName().trim());
+      else await this.session.signIn(username, this.password());
       await this.router.navigate(['/']);
     } catch (err) {
       this.error.set((err as Error).message);
       this.password.set('');
+      this.confirm.set('');
     } finally {
       this.busy.set(false);
     }

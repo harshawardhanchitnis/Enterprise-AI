@@ -132,6 +132,30 @@ def test_sign_in_is_required_except_for_health_and_login(secured):
     assert client.get("/api/status", headers=h["dev"]).status_code == 200
 
 
+def test_people_can_create_their_own_account_and_sign_in(secured):
+    client, _, _ = secured
+    cfg = client.get("/api/auth/config").json()
+    assert cfg["allow_signup"] is True and cfg["signup_roles"] == ["developer", "data", "approver"]
+    made = client.post("/api/auth/signup", json={"username": "Neha", "password": PW, "display_name": "Neha S"})
+    assert made.status_code == 200
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {made.json()['token']}"}).json()["user"]
+    assert me["username"] == "neha" and me["display_name"] == "Neha S"
+    assert me["roles"] == ["developer", "data", "approver"] and "password" not in me
+    assert client.post("/api/auth/login", json={"username": "neha", "password": PW}).status_code == 200
+    assert client.post("/api/auth/signup", json={"username": "neha", "password": PW}).status_code == 409
+    assert client.post("/api/auth/signup", json={"username": "kiran", "password": "short"}).status_code == 422
+    assert client.post("/api/auth/signup", json={"username": "Bad Name!", "password": PW}).status_code == 422
+
+
+def test_sign_up_can_be_turned_off(tmp_path):
+    from eai.auth import AuthError, AuthService
+
+    auth = AuthService(UserStore(tmp_path / "users.db"), tmp_path / "auth.key", allow_signup=False)
+    with pytest.raises(AuthError) as exc:
+        auth.signup("neha", PW)
+    assert exc.value.status == 403
+
+
 def test_roles_decide_who_may_request_approve_and_audit(secured):
     client, h, settings = secured
     status, body = ask(client, h["asha"], TICKET, "auth-asha", allow_actions=True)

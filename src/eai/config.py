@@ -154,6 +154,10 @@ class AuthConfig:
     users_db: Path = Path("data/users.db")
     key: Path = Path("data/auth.key")  # signs session tokens; EAI_AUTH_SECRET overrides
     token_hours: float = 8.0
+    # People may create their own account on the sign-in page, with signup_roles. The team uses every role; the
+    # approval gate still stops anyone approving a change their own run proposed.
+    allow_signup: bool = True
+    signup_roles: tuple[str, ...] = ("developer", "data", "approver")
 
 
 @dataclass
@@ -362,7 +366,10 @@ def load_settings(path: str | Path | None = None) -> Settings:
         memory.enabled = os.environ["EAI_MEMORY"].strip().lower() in ("1", "on", "true", "yes")
     auth = AuthConfig(required=bool(required), users_db=_resolve(au.get("users_db") or data_dir / "users.db"),
                       key=_resolve(au.get("key") or data_dir / "auth.key"),
-                      token_hours=float(au.get("token_hours", 8)))
+                      token_hours=float(au.get("token_hours", 8)), allow_signup=bool(au.get("allow_signup", True)),
+                      signup_roles=tuple(au.get("signup_roles", ["developer", "data", "approver"])))
+    if os.environ.get("EAI_ALLOW_SIGNUP"):
+        auth.allow_signup = os.environ["EAI_ALLOW_SIGNUP"].strip().lower() in ("1", "true", "yes")
 
     return Settings(
         config_path=config_path,

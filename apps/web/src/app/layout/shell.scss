@@ -56,7 +56,8 @@
 .rename { flex: 1; margin: 3px 4px; height: 30px; font-size: 13px; color: var(--navy-950); }
 .grow { flex: 1; }
 
-.tools { border-top: 1px solid rgba(255, 255, 255, .07); padding: 6px 8px 6px; flex: none; }
+.tools { border-bottom: 1px solid rgba(255, 255, 255, .07); padding: 0 8px 8px; margin-bottom: 8px; flex: none; }
+.recents { margin: 0 20px 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #8797b8; }
 .tools-head { width: 100%; display: flex; align-items: center; justify-content: space-between; border: 0; background: none;
   color: #7f90b3; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: 8px 8px 6px; cursor: pointer; }
 .tools-head eai-icon { transform: rotate(90deg); transition: transform .15s; }

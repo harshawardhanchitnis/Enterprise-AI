@@ -16,7 +16,7 @@ from pathlib import Path
 
 import jwt
 
-from eai.auth.users import User, UserStore
+from eai.auth.users import User, UserError, UserStore
 
 ISSUER = "enterprise-ai-assistant"
 FAILED_LIMIT = 5  # failed logins per username ...
@@ -42,9 +42,12 @@ def _key(path: Path) -> bytes:
 
 
 class AuthService:
-    def __init__(self, users: UserStore, key_path: Path, token_hours: float = 8.0, required: bool = True):
+    def __init__(self, users: UserStore, key_path: Path, token_hours: float = 8.0, required: bool = True,
+                 allow_signup: bool = False, signup_roles: tuple[str, ...] = ("developer", "data", "approver")):
         self.users = users
         self.required = required
+        self.allow_signup = allow_signup and required
+        self.signup_roles = list(signup_roles) or ["developer"]
         self.token_seconds = int(token_hours * 3600)
         self._secret = _key(key_path)
         self._failed: dict[str, deque] = defaultdict(deque)
@@ -66,6 +69,16 @@ class AuthService:
             recent.append(now)
             raise AuthError(401, "Wrong username or password.")
         recent.clear()
+        return self.issue(user), user
+
+    def signup(self, username: str, password: str, display_name: str | None = None) -> tuple[str, User]:
+        """Create an account with the sign-up roles and sign it in."""
+        if not self.allow_signup:
+            raise AuthError(403, "Creating accounts here is turned off; ask the admin to run `eai users add`.")
+        try:
+            user = self.users.add(username, password, self.signup_roles, (display_name or "").strip() or None)
+        except UserError as exc:
+            raise AuthError(409 if "already exists" in str(exc) else 422, str(exc)) from exc
         return self.issue(user), user
 
     def user_from_token(self, token: str) -> User:

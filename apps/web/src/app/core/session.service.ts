@@ -8,6 +8,7 @@ import {
   hasSession,
   signIn,
   signOut,
+  signUp,
   whenSignedOut,
 } from './api';
 
@@ -20,6 +21,8 @@ export class SessionService {
   readonly auth = signal<{ required: boolean; user: User | null } | null>(null);
   readonly status = signal<Status | null>(null);
   readonly unreachable = signal(false);
+  /** Whether people may create their own account on the sign-in page. */
+  readonly allowSignup = signal(false);
 
   readonly user = computed(() => this.auth()?.user ?? null);
   readonly ready = computed(() => {
@@ -46,6 +49,7 @@ export class SessionService {
   private async load(): Promise<void> {
     try {
       const cfg = await fetchAuthConfig();
+      this.allowSignup.set(!!cfg.allow_signup);
       if (!cfg.required) this.auth.set({ required: false, user: null });
       else if (!hasSession()) this.auth.set({ required: true, user: null });
       else {
@@ -75,6 +79,13 @@ export class SessionService {
 
   async signIn(username: string, password: string): Promise<User> {
     const user = await signIn(username, password);
+    this.auth.set({ required: true, user });
+    await this.refreshStatus();
+    return user;
+  }
+
+  async signUp(username: string, password: string, displayName: string): Promise<User> {
+    const user = await signUp(username, password, displayName);
     this.auth.set({ required: true, user });
     await this.refreshStatus();
     return user;

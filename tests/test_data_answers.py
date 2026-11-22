@@ -140,6 +140,21 @@ def test_queries_go_to_the_database_whose_schema_the_model_saw(shop):
     assert "e.g." not in llm.seen[0][1]["content"]  # with a caller's runner, no sample rows reach the model
 
 
+def test_a_database_the_question_names_is_picked_over_table_name_overlap(shop, tmp_path):
+    crm = tmp_path / "crm.db"
+    conn = sqlite3.connect(crm)
+    for table in ("src_customer", "dw_dim_customer", "src_customer_contact"):  # more "customer" tables than shop
+        conn.execute(f"CREATE TABLE {table} (id INTEGER)")
+    conn.commit()
+    conn.close()
+    settings = replace(shop, extra_sandboxes=[replace(shop.sandbox, database=crm, system="crmdemo")])
+    service = DataAnswerService(settings, ScriptedLLM([]))
+    assert service.pick_system("How many customers are there?", None) == "crmdemo"  # overlap alone
+    assert service.pick_system("How many customers does Shop have?", None) == "shop"  # the name wins
+    assert service.pick_system("How many customers does CRM Demo have?", None) == "crmdemo"  # spaces ignored
+    assert service.pick_system("How many customers does Shop have?", None, ["crmdemo"]) == "crmdemo"  # scope rules
+
+
 def test_no_sample_database_is_a_clear_error(shop, tmp_path):
     from dataclasses import replace
 

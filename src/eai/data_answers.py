@@ -252,8 +252,9 @@ class DataAnswerService:
         return cache[system]
 
     def pick_system(self, question: str, system: str | None, candidates: list[str] | None = None) -> str:
-        """The system asked for; else, of the built sample databases (within candidates, if given), the one
-        whose table names the question mentions most. KeyError when there is none to pick."""
+        """The system asked for; else the one sample database the question names ("Wide World Importers" names
+        wideworldimporters); else, of the built sample databases (within candidates, if given), the one whose
+        table names the question mentions most. KeyError when there is none to pick."""
         boxes = {k: v for k, v in self.boxes().items() if not candidates or k in candidates}
         if system:
             if system not in boxes:
@@ -261,6 +262,10 @@ class DataAnswerService:
             return system
         if not boxes:
             raise KeyError("No sample database has been built.")
+        spelled = re.sub(r"[^a-z0-9]", "", question.lower())
+        named = [s for s in boxes if re.sub(r"[^a-z0-9]", "", s.lower()) in spelled]
+        if len(named) == 1:  # a name beats table-name overlap: another system may have more "customer" tables
+            return named[0]
         words = {_singular(w) for w in _WORD.findall(question)}
         best = max(boxes, key=lambda s: sum(bool(_name_words(o["name"]) & words) for o in self.db(s).objects()))
         return best
