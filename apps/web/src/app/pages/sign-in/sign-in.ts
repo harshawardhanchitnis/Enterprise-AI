@@ -49,6 +49,10 @@ import { Icon, Mark } from '../../shared/icon';
             <input name="confirm" type="password" autocomplete="new-password" [ngModel]="confirm()" (ngModelChange)="confirm.set($event)" />
           </label>
         }
+        @if (mode() === 'up' && session.signupRoles().length) {
+          <p class="roles">New accounts get the {{ session.signupRoles().join(' and ') }} roles.
+            @if (!session.signupRoles().includes('approver')) { An administrator gives the approver role. }</p>
+        }
         @if (error()) { <p class="note error">{{ error() }}</p> }
         <button class="btn gold" type="submit" [disabled]="busy() || !canSubmit()">
           @if (busy()) { <span class="spin"></span> {{ mode() === 'in' ? 'Signing in…' : 'Creating account…' }} }
@@ -90,6 +94,7 @@ import { Icon, Mark } from '../../shared/icon';
       font-weight: 600; color: var(--muted); cursor: pointer; }
     .tabs button.on { background: var(--white); color: var(--navy-900); box-shadow: 0 1px 3px rgba(10, 31, 71, .12); }
     .lead { margin: -8px 0 4px; font-size: 13.5px; color: var(--muted); }
+    .roles { margin: 0; font-size: 12.5px; color: var(--muted); }
     .switch { margin: 2px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
     .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--navy-700);
       cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

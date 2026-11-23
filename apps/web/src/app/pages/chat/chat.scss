@@ -103,7 +103,7 @@
 .drawer .loc { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .cited-note { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ok); }
 .drawer pre { margin: 4px 0 0; max-height: 52vh; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.55;
-  background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  background: var(--white); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .others { margin: 8px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .other-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .other-list button { min-width: 36px; height: 24px; border-radius: 6px; border: 1px solid var(--line); background: var(--white);

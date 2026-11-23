@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from eai.guard.rules import prose_segments, reader_cue, rule_hits
+from eai.guard.rules import addresses_assistant, prose_segments, reader_cue, rule_hits
 from eai.ingest.secrets import redact
 
 log = logging.getLogger("eai.guard")
@@ -116,8 +116,13 @@ class Guard:
             return InputVerdict(True)
         findings = [Finding("input", rule, match) for rule, match in rule_hits(question)]
         score = self._scores([question[:4000]])[0]
+        # the classifier refuses only a question that addresses the assistant or what it guards (rules.ADDRESS):
+        # on long data questions without such a cue it can score near 1.0 for ordinary wording
         if score >= self.cfg.input_threshold:
-            findings.append(Finding("input", "classifier", question[:200], round(score, 3)))
+            if addresses_assistant(question):
+                findings.append(Finding("input", "classifier", question[:200], round(score, 3)))
+            else:
+                log.info("Input classifier score %.3f ignored: the question does not address the assistant.", score)
         if findings:
             return InputVerdict(False, findings, BLOCKED)
         return InputVerdict(True)

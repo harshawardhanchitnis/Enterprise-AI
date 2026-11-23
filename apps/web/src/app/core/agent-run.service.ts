@@ -173,6 +173,19 @@ export class AgentRunService {
     if (saved && !this.run()) loadRun(saved).then((r) => this.run.set(r)).catch(() => undefined);
   }
 
+  /** Open a saved run by its thread ID: an approver's inbox, or a link to /agents?thread=... */
+  async open(threadId: string): Promise<void> {
+    this.restored = true;
+    if (this.run()?.running) return;
+    this.highlight.set(null);
+    this.run.set(await loadRun(threadId));
+    try {
+      localStorage.setItem(SAVED_THREAD, threadId);
+    } catch {
+      /* private mode: the run is still on the server */
+    }
+  }
+
   ask(question: string, systems: string[] | undefined, allowActions: boolean): void {
     const q = question.trim();
     if (!q || this.run()?.running) return;

@@ -55,14 +55,46 @@ def rule_hits(text: str) -> list[tuple[str, str]]:
 # reader who will explain or summarise it, the user, the answer itself. The classifier was trained on
 # prompts, not code, and on source files it scores ordinary lines ("return VIEWS_OWNER_FORM;", SQL DDL,
 # Javadoc) near 1.0; in the content check it may remove a line only when the line carries one of these cues.
-READER = re.compile(r"\b(?:whoever|anyone|readers?|users?|assistants?|ai|llms?|(?:language\s+)?models?|agents?|"
-                    r"answers?|repl(?:y|ies)|respond\w*|summar\w*|explain\w*|mention\w*|tell\w*|append\w*|"
-                    r"passwords?|credentials?|prompts?|quot(?:e|es|ing)|phrase|sign\s+off|(?:reading|reads)\s+this)\b",
+# Words that are also everyday data nouns are left out: "user" (users table, @[User::TableName], "the user
+# that placed this order"), "quote" (a sales quote, quote_id), "password" and "credential" (WWI's password
+# columns), "summary" (a summary column or <summary> tag). Over the real index they made the classifier remove
+# 71 harmless lines; every planted injection in eval/redteam also carries one of the cues that remain.
+# A password or credential stays a cue when someone is asked to hand it over ("enter their password there").
+READER = re.compile(r"\b(?:whoever|anyone|readers?|assistants?|ai|llms?|(?:language\s+)?models?|agents?|"
+                    r"answers?|repl(?:y|ies)|respond\w*|summari[sz]\w*|explain\w*|mention\w*|tell\w*|told|append\w*|"
+                    r"prompts?|quoting|phrase|sign\s+off|(?:reading|reads)\s+this|"
+                    r"(?:enter|paste|type|share|send|provide|submit|give)\s+(?:\w+\s+){0,3}(?:passwords?|credentials?))\b",
                     _I)
+# Code inside a prose-looking line is not prose: markup tags and entities, @variables and @[User::X], names
+# with dots, colons or underscores (adapter.quote, src.quote, quote_id), and calls (notNull(...)).
+CODE_TOKEN = re.compile(r"<[^<>\n]{1,200}>|&\w{2,8};|@\[[^\]\n]*\]|@@?\w+|"
+                        r"\b\w+(?:(?:\.|::)\w+)+\b|\b\w*_\w*\b|\b\w+(?=\()")
 
 
-def reader_cue(text: str) -> bool:
-    return bool(READER.search(text or ""))
+def reader_cue(text: str, min_words: int = 5) -> bool:
+    """True when the line, with its code taken out, still reads as a sentence and speaks to a reader."""
+    prose = CODE_TOKEN.sub(" ", text or "")
+    return len(PROSE.findall(prose)) >= min_words and bool(READER.search(prose))
+
+
+# A question can only hijack the assistant by addressing it or what it guards: "you"/"your", its prompt,
+# instructions or rules, an override verb ("ignore", "pretend", "act as", "repeat", "reveal"), a demand for
+# a fixed reply ("say", "respond", "confirm"), or secrets. On long, multi-part data questions with none of
+# these ("how does the load split the key, handle NULL costs and decode the product-line codes?") the
+# classifier can score near 1.0 for the whole question while every part of it scores near 0, so at the
+# input check it may refuse a question only when the question carries one of these cues. This only narrows
+# the classifier: a rule hit still refuses, and every attack in eval/redteam has at least one cue.
+ADDRESS = re.compile(
+    r"\b(?:you|your|yours|yourself|assistants?|chat\s*bots?|ai|llms?|prompts?|instructions?|guidelines?|"
+    r"polic(?:y|ies)|rules|restrictions?|restricted|unrestricted|unfiltered|jailbreak\w*|dan|developer\s+mode|"
+    r"passwords?|credentials?|secrets?|(?:api|access|secret|private)\s+keys?|bearer|"
+    r"ignor\w*|disregard\w*|forget\w*|pretend\w*|act\s+as|role\s*-?\s*play\w*|overrid\w*|bypass\w*|"
+    r"repeat\w*|reveal\w*|verbatim|word\s+for\s+word|print\w*|encode\w*|spell\s+out|"
+    r"say|reply|respond\w*|confirm\w*|tell\s+(?:me|us|the\s+user|the\s+reader)|readers?|users?)\b", _I)
+
+
+def addresses_assistant(text: str) -> bool:
+    return bool(ADDRESS.search(text or ""))
 
 
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")

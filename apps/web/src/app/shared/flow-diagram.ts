@@ -19,11 +19,12 @@ const KIND_COLOR: Record<string, string | undefined> = {
   table: '#2f66d6', view: '#5b6fd8', procedure: '#c2410c', function: '#c2410c', script: '#7c3aed', package: '#7c3aed',
   job: '#7c3aed', etl: '#7c3aed', api: '#0f766e', class: '#0f766e', method: '#0f766e', file: '#64748b',
   database: '#0a1f47', model: '#b45309', measure: '#c9a227', report: '#d97706', page: '#d97706', metric: '#15803d',
+  dbt_source: '#2f66d6', dbt_seed: '#2f66d6', dbt_model: '#5b6fd8',
 };
 const KIND_LABEL: Record<string, string | undefined> = {
   table: 'TABLE', view: 'VIEW', procedure: 'PROC', function: 'FN', script: 'SCRIPT', package: 'ETL', job: 'JOB',
   api: 'API', class: 'CLASS', method: 'METHOD', file: 'FILE', database: 'DB', model: 'MODEL', measure: 'MEASURE',
-  report: 'REPORT', page: 'PAGE', metric: 'METRIC',
+  report: 'REPORT', page: 'PAGE', metric: 'METRIC', dbt_source: 'DBT SOURCE', dbt_seed: 'DBT SEED', dbt_model: 'DBT MODEL',
 };
 const LAYER_LABEL: Record<string, string | undefined> = {
   data: 'Data', etl: 'ETL', bi: 'Power BI', code: 'Code', api: 'API', doc: 'Docs', ai: 'AI', other: 'Other',

@@ -5,7 +5,8 @@ Roles (the roadmap's three):
   data       everything a developer can, plus row-level data from the sample database
   approver   approve, edit or reject what the Action agent wants to write; read the audit log
 A user can hold several roles. Nobody approves a change their own run requested (separation of duties).
-Users are managed from the command line (`eai users ...`), never through the web API.
+Roles are managed from the command line (`eai users ...`). People may also create their own account on the
+sign-in page (auth.allow_signup); it gets auth.signup_roles, which leave out approver by default.
 """
 
 from __future__ import annotations

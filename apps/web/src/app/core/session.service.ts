@@ -23,6 +23,8 @@ export class SessionService {
   readonly unreachable = signal(false);
   /** Whether people may create their own account on the sign-in page. */
   readonly allowSignup = signal(false);
+  /** Roles a self-made account gets (the server leaves out approver by default). */
+  readonly signupRoles = signal<string[]>([]);
 
   readonly user = computed(() => this.auth()?.user ?? null);
   readonly ready = computed(() => {
@@ -50,6 +52,7 @@ export class SessionService {
     try {
       const cfg = await fetchAuthConfig();
       this.allowSignup.set(!!cfg.allow_signup);
+      this.signupRoles.set(cfg.signup_roles ?? []);
       if (!cfg.required) this.auth.set({ required: false, user: null });
       else if (!hasSession()) this.auth.set({ required: true, user: null });
       else {

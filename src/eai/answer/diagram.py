@@ -209,17 +209,21 @@ def from_graph(graph, sources: set[str] | None, lineage: dict[str, set[str]], ta
 def estate_flow(graph, sources: set[str] | None, lineage: dict[str, set[str]], include_sources: bool = True,
                 limit: int = 260) -> dict:
     """A system's whole data flow, left to right: source tables -> loads -> warehouse tables -> views ->
-    Power BI model tables -> models -> reports. Every edge is an indexed graph edge or a parsed load statement."""
+    Power BI model tables -> models -> reports, and dbt sources and seeds -> dbt models. Every edge is an indexed
+    graph edge or a parsed load statement."""
     g = graph.graph
     keep_kinds = {"table", "view", "materialized_view", "script", "package", "procedure", "job", "model",
-                  "shared_model", "report", "workspace_report"}
+                  "shared_model", "report", "workspace_report", "dbt_source", "dbt_seed", "dbt_model"}
     in_scope = {n for n, d in g.nodes(data=True) if (sources is None or d.get("source") in sources)
                 and d.get("kind") in keep_kinds}
     edges: dict[tuple[str, str], str] = {}
+    possible: set[tuple[str, str]] = set()  # a dbt ref inside a Jinja condition: it may not run
 
-    def add(a: str, b: str, label: str) -> None:
+    def add(a: str, b: str, label: str, confidence: str = "verified") -> None:
         if a in in_scope and b in in_scope and a != b:
             edges.setdefault((a, b), label)
+            if confidence == "possible":
+                possible.add((a, b))
 
     short = {".".join(g.nodes[n].get("name", "").split(".")[-2:]).lower(): n for n in in_scope
              if g.nodes[n].get("layer") == "data" and g.nodes[n].get("kind") in {"table", "view"}}
@@ -244,6 +248,8 @@ def estate_flow(graph, sources: set[str] | None, lineage: dict[str, set[str]], i
             add(v, u, "in model")
         elif kind == "uses" and ku in {"report", "workspace_report"} and kv in {"model", "shared_model"}:
             add(v, u, "used by")
+        elif kind == "reads" and ku == "dbt_model" and kv in {"dbt_model", "dbt_seed", "dbt_source"}:
+            add(v, u, "read by", d.get("confidence") or "verified")
     if not include_sources:  # hide raw source tables that only feed loads
         feeding = {a for (a, b), label in edges.items() if label == "loads"}
         consumed = {b for (a, b) in edges}
@@ -261,9 +267,10 @@ def estate_flow(graph, sources: set[str] | None, lineage: dict[str, set[str]], i
         label = ".".join(name.split(".")[-2:]) if d.get("layer") == "data" else name
         nodes.append({"id": nid, "label": label, "kind": d.get("kind", "object"), "node_id": nid,
                       "layer": d.get("layer")})
-    flow_edges = [{"src": a, "dst": b, "label": label, "status": "confirmed"}
+    flow_edges = [{"src": a, "dst": b, "label": label, "status": "unconfirmed" if (a, b) in possible else "confirmed"}
                   for (a, b), label in edges.items() if a in keep and b in keep]
-    return {"nodes": nodes, "edges": flow_edges, "origin": "graph", "confirmed": len(flow_edges),
+    return {"nodes": nodes, "edges": flow_edges, "origin": "graph",
+            "confirmed": sum(e["status"] == "confirmed" for e in flow_edges),
             "truncated": len(degree) > limit, "total": len(degree)}
 
 

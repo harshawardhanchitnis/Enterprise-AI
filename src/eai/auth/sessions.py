@@ -43,7 +43,7 @@ def _key(path: Path) -> bytes:
 
 class AuthService:
     def __init__(self, users: UserStore, key_path: Path, token_hours: float = 8.0, required: bool = True,
-                 allow_signup: bool = False, signup_roles: tuple[str, ...] = ("developer", "data", "approver")):
+                 allow_signup: bool = False, signup_roles: tuple[str, ...] = ("developer", "data")):
         self.users = users
         self.required = required
         self.allow_signup = allow_signup and required

@@ -2,7 +2,7 @@
 .SYNOPSIS
 Check the presence and age of an expected commerce input file.
 .DESCRIPTION
-Example only. The assistant indexes this script as evidence and does not run it.
+Example only. This script is indexed as evidence and is never run.
 Missing or stale files must be investigated before rerunning the warehouse job.
 #>
 param(

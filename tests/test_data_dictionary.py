@@ -76,7 +76,7 @@ def test_validation_artifact_quotes_snapshot_status_and_preserves_limits():
     result = connector_for('checks.validation.json').parse(FileContext(source='checks', path='checks.validation.json', text=text))
     passages = result.passages
     assert len(passages) == 5 and len({p.id for p in passages}) == 5
-    assert all('not checks rerun' in p.text and '2026-01-12' in p.text for p in passages)
+    assert all('not rerun when the estate was indexed' in p.text and '2026-01-12' in p.text for p in passages)
     assert any('not executed' in p.text for p in passages)
     lines = text.splitlines()
     counts = [p for p in passages if p.symbol.endswith('object_counts')]

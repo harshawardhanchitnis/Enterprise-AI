@@ -350,6 +350,9 @@ auth:
   users_db: data/users.db
   key: data/auth.key                    # signs session tokens (created on first use); EAI_AUTH_SECRET overrides
   token_hours: 8
+  allow_signup: true                    # the sign-in page offers "Create account" (EAI_ALLOW_SIGNUP)
+  signup_roles: [developer, data]       # never approver, or one person could approve their own change with a second
+                                        # account; give approver with `eai users roles NAME --role ...` (EAI_SIGNUP_ROLES)
 
 api:
   # A repeated first question gets its saved answer (no model calls) when nothing that shaped it changed:

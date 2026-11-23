@@ -499,6 +499,9 @@ async function postJson<T>(url: string, body: unknown): Promise<T> {
 }
 
 export const fetchApproval = (id: string) => getJson<ActionRequest>(`/api/approvals/${encodeURIComponent(id)}`);
+/** Change requests this person may see: every one for an approver, otherwise those their own runs made. */
+export const fetchApprovals = (status?: ActionRequest["status"]) =>
+  getJson<{ requests: ActionRequest[] }>(`/api/approvals${status ? `?status=${status}` : ""}`);
 export const approveRequest = (id: string, by: string) =>
   postJson<ActionRequest>(`/api/approvals/${encodeURIComponent(id)}/approve`, { by });
 export const editRequest = (id: string, payload: Partial<TicketPayload>, by: string) =>

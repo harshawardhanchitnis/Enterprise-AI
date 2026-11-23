@@ -1,6 +1,9 @@
 <div class="layout">
   <section class="conversation">
     <div class="timeline">
+      <eai-approval-inbox [user]="session.auth()?.required ? session.user() : null" [refresh]="inboxKey()"
+        [current]="run()?.approvalId" (openRun)="openRun($event)" />
+      @if (openError()) { <p class="note error">{{ openError() }}</p> }
       @if (!run()) {
         <div class="hero-empty">
           <div class="mark"><eai-mark [size]="30" /></div>

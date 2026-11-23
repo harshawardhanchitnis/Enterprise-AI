@@ -34,7 +34,7 @@ config and sign-in needs a session (Authorization: Bearer <token>). Roles: devel
 
   GET  /api/auth/config                 whether sign-in is required
   POST /api/auth/login                  username and password -> session token and the user's roles
-  POST /api/auth/signup                 create an account (auth.signup_roles: every role by default) and sign in
+  POST /api/auth/signup                 create an account (auth.signup_roles: developer and data) and sign in
   GET  /api/auth/me                     the signed-in user
 
   Requesting a change ticket (allow_actions) needs developer or data; approving, rejecting and the audit
@@ -441,15 +441,16 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         # A conversation that already has messages: its next question is a follow-up (never a saved answer).
         continuing = bool(req.conversation_id) and await asyncio.to_thread(chats.get, name, conv_id) is not None
         systems = req.systems
+        from eai.answer.architecture import named_systems
+
+        # A system named in the question wins over the profile's default system.
+        named = named_systems(rt(), req.query) if not systems else []
         if memory is not None:  # the server keeps the conversation: its last turns and a running summary
             ctx = await asyncio.to_thread(memory.context, name, req.query, conv_id)
             earlier = [m["content"] for m in ctx.history if m["role"] == "user"]
             default = ctx.profile.get("default_system")
-            if not systems and default in rt().settings.systems():
+            if not systems and not named and default in rt().settings.systems():
                 systems = [default]
-        from eai.answer.architecture import named_systems
-
-        named = named_systems(rt(), req.query) if not systems else []
         sources, how = scope(req.query, systems or named or None, req.auto_scope, earlier)
         if named:
             how = {'systems': named, 'how': 'guessed', 'reason': 'system name explicitly present in the question'}
@@ -552,8 +553,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                     # A repeated first question whose answer was saved: give it again, with no model calls.
                     cache = app.state.answer_cache
                     first = not continuing and not earlier and not req.history and (ctx is None or not ctx.history)
-                    key = cache.key(req.query, sources=sorted(answer_sources or []), model=req.model, think=req.think,
-                                    top_k=req.top_k, mode=req.mode, answer_mode=req.answer_mode,
+                    # The settings as they will actually be used: the web app sends the default search mode by
+                    # name while the API leaves it out, and both must find the same saved answer.
+                    key = cache.key(req.query, sources=sorted(answer_sources or []),
+                                    model=req.model or runtime.answers.model_name, think=req.think,
+                                    top_k=req.top_k or runtime.settings.retrieval.top_k,
+                                    mode=req.mode or runtime.settings.retrieval.default_mode,
+                                    answer_mode=req.answer_mode,
                                     background=ctx.background() if ctx is not None else "",
                                     architecture=architecture) if first and cache.enabled else None
                     hit = await asyncio.to_thread(cache.get, key) if key else None

@@ -50,8 +50,8 @@ def test_a_repeated_first_question_makes_no_model_calls(indexed):
 
     runtime.answers.stream = fake_stream
 
-    def ask(client, question, conversation=None):
-        body = {"query": question, **({"conversation_id": conversation} if conversation else {})}
+    def ask(client, question, conversation=None, **settings_sent):
+        body = {"query": question, **({"conversation_id": conversation} if conversation else {}), **settings_sent}
         text = client.post("/api/chat", json=body).text
         return [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")][-1]
 
@@ -62,6 +62,10 @@ def test_a_repeated_first_question_makes_no_model_calls(indexed):
         again = ask(client, "where are orders stored, for the cache test")
         assert len(calls) == 1 and again["cached"] and again["final_text"] == first["final_text"]
         assert again["conversation_id"] != first["conversation_id"]  # a new conversation of its own
+        # The web app names the default search settings; the saved answer is still found.
+        named = ask(client, "Where are orders stored, for the cache test?",
+                    mode=settings.retrieval.default_mode, top_k=settings.retrieval.top_k)
+        assert len(calls) == 1 and named["cached"]
         stored = client.get(f"/api/history/{again['conversation_id']}").json()["messages"][1]
         assert stored["content"] == first["final_text"] and stored["meta"]["cached"]
         ask(client, "Where are orders stored, for the cache test?",

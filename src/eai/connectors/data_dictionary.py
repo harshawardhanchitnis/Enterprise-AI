@@ -203,7 +203,7 @@ class ValidationArtifactConnector:
                 part = entries[offset:offset + MAX_COLUMNS]
                 index += 1
                 body = [f"Recorded validation artifact: {key}.",
-                        f"Artifact/source date: {date}. These are recorded snapshot claims, not checks rerun by this assistant."]
+                        f"Artifact/source date: {date}. These are recorded snapshot claims; they were not rerun when the estate was indexed."]
                 if key == "reference_totals" and isinstance(raw.get("snapshot_provenance"), dict):
                     body.append("Snapshot provenance: " + self._render(raw["snapshot_provenance"]))
                 body.extend(f"{name}: " + self._render(item) for name, item in part)

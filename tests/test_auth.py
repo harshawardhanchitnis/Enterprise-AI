@@ -135,16 +135,37 @@ def test_sign_in_is_required_except_for_health_and_login(secured):
 def test_people_can_create_their_own_account_and_sign_in(secured):
     client, _, _ = secured
     cfg = client.get("/api/auth/config").json()
-    assert cfg["allow_signup"] is True and cfg["signup_roles"] == ["developer", "data", "approver"]
+    assert cfg["allow_signup"] is True and cfg["signup_roles"] == ["developer", "data"]
     made = client.post("/api/auth/signup", json={"username": "Neha", "password": PW, "display_name": "Neha S"})
     assert made.status_code == 200
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {made.json()['token']}"}).json()["user"]
     assert me["username"] == "neha" and me["display_name"] == "Neha S"
-    assert me["roles"] == ["developer", "data", "approver"] and "password" not in me
+    assert me["roles"] == ["developer", "data"] and "password" not in me
     assert client.post("/api/auth/login", json={"username": "neha", "password": PW}).status_code == 200
     assert client.post("/api/auth/signup", json={"username": "neha", "password": PW}).status_code == 409
     assert client.post("/api/auth/signup", json={"username": "kiran", "password": "short"}).status_code == 422
     assert client.post("/api/auth/signup", json={"username": "Bad Name!", "password": PW}).status_code == 422
+
+
+def test_self_made_accounts_cannot_approve_or_read_the_audit_log(secured):
+    # Two accounts made by one person must not be able to approve each other's changes.
+    client, _, _ = secured
+    tokens = [client.post("/api/auth/signup", json={"username": u, "password": PW}).json()["token"]
+              for u in ("selfmade1", "selfmade2")]
+    for token in tokens:
+        h = {"Authorization": f"Bearer {token}"}
+        assert client.get("/api/audit", headers=h).status_code == 403
+        assert client.get("/api/feedback", headers=h).status_code == 403
+        assert client.post("/api/approvals/APR-0001/approve", json={}, headers=h).status_code == 403
+
+
+def test_sign_up_roles_come_from_the_config_or_the_environment(tmp_path, monkeypatch):
+    from eai.config import load_settings
+
+    monkeypatch.delenv("EAI_SIGNUP_ROLES", raising=False)
+    assert load_settings().auth.signup_roles == ("developer", "data")
+    monkeypatch.setenv("EAI_SIGNUP_ROLES", "developer")
+    assert load_settings().auth.signup_roles == ("developer",)
 
 
 def test_sign_up_can_be_turned_off(tmp_path):

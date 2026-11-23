@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterRenderEffect, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { type Evidence, type Rejection, type Ticket } from '../../core/api';
 import { AgentRunService, ROLE, type Replan } from '../../core/agent-run.service';
 import { SessionService } from '../../core/session.service';
@@ -9,6 +10,7 @@ import { Answer } from '../../shared/answer';
 import { Icon, Mark } from '../../shared/icon';
 import { SourceCard } from '../../shared/source-card';
 import { ApprovalCard } from './approval-card';
+import { ApprovalInbox } from './approval-inbox';
 
 const KIND: Record<string, string | undefined> = {
   missing_in_db: 'In the graph, not in the database',
@@ -25,7 +27,7 @@ const EXAMPLES = [
 @Component({
   selector: 'eai-agents',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, Answer, ApprovalCard, Icon, Mark, SourceCard],
+  imports: [FormsModule, Answer, ApprovalCard, ApprovalInbox, Icon, Mark, SourceCard],
   templateUrl: './agents.html',
   styleUrl: './agents.scss',
 })
@@ -54,9 +56,17 @@ export class Agents implements OnDestroy {
     return r.running ? (this.now() - r.startedAt) / 1000 : r.seconds;
   });
   protected readonly failedChecks = computed(() => (this.run()?.verifications ?? []).filter((v) => !v.passed));
+  /** Read the approval inbox again whenever the run on screen, or its approval, changes. */
+  protected readonly inboxKey = computed(() => {
+    const r = this.run();
+    return r ? `${r.threadId ?? ''}:${r.approvalVersion}:${r.running}:${r.paused}` : '';
+  });
+  protected readonly openError = signal<string | null>(null);
 
   constructor() {
-    this.team.restore();
+    const thread = inject(ActivatedRoute).snapshot.queryParamMap.get('thread');
+    if (thread) void this.openRun(thread);
+    else this.team.restore();
     afterRenderEffect(() => {
       const r = this.run();
       void r?.steps.length; void r?.answer; void r?.contradictions.length;
@@ -72,6 +82,15 @@ export class Agents implements OnDestroy {
 
   ngOnDestroy(): void {
     clearInterval(this.timer);
+  }
+
+  protected async openRun(threadId: string): Promise<void> {
+    this.openError.set(null);
+    try {
+      await this.team.open(threadId);
+    } catch (err) {
+      this.openError.set(`Could not open run ${threadId}: ${(err as Error).message ?? err}`);
+    }
   }
 
   protected ask(text = this.input()): void {

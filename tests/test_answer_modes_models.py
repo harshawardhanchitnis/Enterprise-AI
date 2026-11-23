@@ -191,6 +191,24 @@ def test_estate_flow_draws_one_systems_whole_flow_from_indexed_edges():
     assert cut["truncated"] and cut["total"] == 7 and len(cut["nodes"]) == 3
 
 
+def test_estate_flow_draws_dbt_sources_seeds_and_models():
+    def dbt(kind, name):
+        return Node(id=f"data:dbt_{kind}:jaffle/{name}", kind=f"dbt_{kind}", layer="data", name=name, source="jaffle")
+
+    nodes = [dbt("source", "raw.orders"), dbt("seed", "country_codes"), dbt("model", "orders_cleaned"),
+             dbt("model", "order_stats"), dbt("test", "assert_positive")]
+    edges = [Edge(src="data:dbt_model:jaffle/orders_cleaned", dst="data:dbt_source:jaffle/raw.orders", type="reads"),
+             Edge(src="data:dbt_model:jaffle/orders_cleaned", dst="data:dbt_seed:jaffle/country_codes", type="reads",
+                  confidence="possible"),
+             Edge(src="data:dbt_model:jaffle/order_stats", dst="data:dbt_model:jaffle/orders_cleaned", type="reads"),
+             Edge(src="data:dbt_test:jaffle/assert_positive", dst="data:dbt_model:jaffle/order_stats", type="tests")]
+    flow = diagrams.estate_flow(Graph(nodes, edges), {"jaffle"}, {})
+    found = {(e["src"].split("/")[-1], e["dst"].split("/")[-1]): e["status"] for e in flow["edges"]}
+    assert found == {("raw.orders", "orders_cleaned"): "confirmed", ("country_codes", "orders_cleaned"): "unconfirmed",
+                     ("orders_cleaned", "order_stats"): "confirmed"}
+    assert flow["confirmed"] == 2 and "data:dbt_test:jaffle/assert_positive" not in {n["id"] for n in flow["nodes"]}
+
+
 def test_the_data_service_gets_the_guides_traps_and_conventions(tmp_path):
     from eai.config import SourceConfig
     from eai.guides import sql_notes
