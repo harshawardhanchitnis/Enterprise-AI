@@ -173,6 +173,19 @@ export class AgentRunService {
     if (saved && !this.run()) loadRun(saved).then((r) => this.run.set(r)).catch(() => undefined);
   }
 
+  /** Sign-out: stop following any run and forget this browser's last one, so the next person starts clean. */
+  forget(): void {
+    this.abort?.abort();
+    this.run.set(null);
+    this.highlight.set(null);
+    this.restored = false;
+    try {
+      localStorage.removeItem(SAVED_THREAD);
+    } catch {
+      /* private mode */
+    }
+  }
+
   /** Open a saved run by its thread ID: an approver's inbox, or a link to /agents?thread=... */
   async open(threadId: string): Promise<void> {
     this.restored = true;

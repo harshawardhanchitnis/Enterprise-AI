@@ -103,7 +103,7 @@
     <li>Clone the repository, create <code>.venv</code>, install the package (section 4).</li>
     <li>Copy <code>.env.example</code> to <code>.env</code> and paste <b>your own free</b> OpenRouter and/or Gemini key (section 1).</li>
     <li>Fetch the public sources, install the sample databases, build the index, create the demo logins (sections 4 and 5).</li>
-    <li>In VS Code, run the API in one terminal and the web app in another; open <code>http://127.0.0.1:5173</code> (section 6).</li>
+    <li>In VS Code, run the API in one terminal and the web app in another; open <code>http://localhost:5173</code> (section 6).</li>
   </ol>
 </div>
 
@@ -182,12 +182,12 @@ GEMINI_FREE_TIER_CONFIRMED=yes        <span class="c"># only after checking the 
 <!-- ============================================================ docker -->
 <section class="brk">
 <h2>2. Fastest start: the ready-made Docker image (recommended)</h2>
-<p>One container holds the whole assistant: the web app, the API, all eight systems' data, the sample databases, the
+<p>One container holds the whole assistant: the web app, the API, all nine systems' data, the sample databases, the
 prebuilt search index and graph, and the two embedding models. You do not install Python or Node, fetch datasets or
 build the index. You still use <b>your own free API keys</b> (section 1).</p>
 
-<p>GitHub builds this image automatically from the latest code every time the project owner updates <code>main</code>, tests that it
-starts, and publishes it as a <b>private</b> package. You download it; you do not build it.</p>
+<p>GitHub builds this image automatically from the latest code every time the project owner updates <code>main</code>, but only
+after the lint, Python tests, web tests and web build have passed. It then checks that the image starts, and publishes it as a <b>private</b> package. You download it; you do not build it.</p>
 
 <h3>2.1 What you need</h3>
 <ul>
@@ -316,8 +316,10 @@ eai users seed-demo                     <span class="c"># demo logins; passwords
     <tr><td><code>dev</code></td><td>developer</td><td>Everything except reading data rows.</td></tr>
     <tr><td><code>asha</code></td><td>approver</td><td>Approves, edits or rejects the change tickets the agent team proposes.</td></tr>
   </table>
-  <p>Easier: use <b>Create account</b> on the sign-in page (section 7.1). From the command line:
-  <code>eai users add yourname --role developer --role data --role approver</code>.</p>
+  <p>Easier: use <b>Create account</b> on the sign-in page (section 7.1). It gives the developer and data roles. The
+  approver role is given only from the command line, so nobody can approve their own change from a second account:
+  <code>eai users roles yourname --role developer --role data --role approver</code> (the command sets the whole list).
+  To add a user from the command line instead: <code>eai users add yourname --role developer --role data</code>.</p>
 </div>
 
 <h3>4.4 Prefer Docker?</h3>
@@ -328,7 +330,7 @@ section for working on the code.</p>
 <!-- ============================================================ 4 -->
 <section>
 <h2>5. Where the datasets are, and how to add them</h2>
-<p>The assistant is indexed on <b>eight systems</b>. All data is public or synthetic; no real company data is used. There are
+<p>The assistant is indexed on <b>nine systems</b>. All data is public or synthetic; no real company data is used. There are
 three kinds of location:</p>
 
 <h3>5.1 Already in the repository (nothing to download)</h3>
@@ -352,6 +354,7 @@ and checks each licence:</p>
   <tr><td>sql_data_warehouse_project</td><td><code>saleswarehouse</code></td><td>Bronze/silver/gold warehouse, SSIS packages, Power BI report, 116,294 CSV records</td></tr>
   <tr><td>dbt-codegen</td><td><code>codegendbt</code></td><td>dbt models, seeds, sources and tests</td></tr>
   <tr><td>MicrosoftDocs (WWI pages)</td><td><code>wwiwiki</code></td><td>WideWorldImporters documentation</td></tr>
+  <tr><td>Dagster orders example</td><td><code>dagster</code></td><td>Dagster assets, schedules and a freshness check driving 10 dbt models, plus a forecast</td></tr>
 </table>
 
 <h3>5.3 Steps to add (or re-add) the datasets</h3>
@@ -419,10 +422,10 @@ eai serve
 <pre>cd apps/web
 npm install        <span class="c"># first time only</span>
 npm run dev
-<span class="c"># open http://127.0.0.1:5173</span></pre>
+<span class="c"># open http://localhost:5173</span></pre>
   </div>
 </div>
-<p>Open <b>http://127.0.0.1:5173</b> in your browser and sign in (section 7.1). The web app sends <code>/api</code> calls to port
+<p>Open <b>http://localhost:5173</b> in your browser and sign in (section 7.1). The web app sends <code>/api</code> calls to port
 8000, so both terminals must stay open. To stop, press <b>Ctrl+C</b> in each terminal.</p>
 
 <div class="box note">
@@ -460,9 +463,10 @@ npm run dev
 <div class="two">
   <div>
     <p><b>First time:</b> choose <b>Create account</b>, enter your name, a username and a password of at least 10 characters.
-    Your account can do everything (ask, see data rows, approve changes); nobody can approve a change their own run
-    proposed, so approvals still need a teammate. Or sign in as <code>ravi</code> with the password from
-    <code>data/demo-users.txt</code>.</p>
+    Your account can ask, trace impact, run the agent team and see data rows. Approving a change needs the approver role,
+    which someone gives from the command line (section 4.3); nobody can approve a change their own run proposed. An
+    approver finds waiting requests under <b>Waiting for approval</b> on the Agent team page. Or sign in as
+    <code>ravi</code> with the password from <code>data/demo-users.txt</code>.</p>
     <p>The chat opens as the home page. The sidebar holds <b>New chat</b>, the <b>Tools</b>, and under <b>Recents</b> your
     conversation history with <b>Search chats</b>.</p>
   </div>

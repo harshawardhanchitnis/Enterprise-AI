@@ -61,7 +61,12 @@
         @if (ai(); as inv) {
           <section class="card">
             <div class="card-head"><h2>Models (free only)</h2></div>
-            <p class="chain">Chain, in order: @for (m of inv.models.chain; track m) { <code class="chip">{{ m }}</code> }</p>
+            @if (inv.models.active) {
+              <p class="chain">Answering now: <code class="chip">{{ inv.models.provider }} · {{ inv.models.active }}</code>
+                @if (inv.models.review) { · sources checked by <code class="chip">{{ inv.models.review }}</code> }</p>
+            }
+            <p class="chain">@if (inv.models.provider === 'free') { Chain, in order: } @else { Free hosted chain (not in use while {{ inv.models.provider }} answers): }
+              @for (m of inv.models.chain; track m) { <code class="chip">{{ m }}</code> }</p>
             <p class="hint">temperature {{ inv.models.temperature }} · max tokens {{ inv.models.max_tokens }}</p>
           </section>
           <section class="card">

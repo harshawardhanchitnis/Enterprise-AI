@@ -215,6 +215,11 @@ class GraphStore:
             # (an SSIS source consuming its result set) still are, and so are callers of the changed routine.
             body_only = cur != start and g.nodes[cur].get("layer") == "data" and \
                 g.nodes[cur].get("kind") in ("procedure", "function")
+            # A table or view changed only in part (one of its columns, reached through a column's lineage): what
+            # reads the whole object may not use that column. A metric that reads analytics.v_owner_contacts for
+            # owner_id and telephone is exposed to a change of its city column, but not shown to depend on it.
+            part_changed = cur != start and cur_whole and not whole and not data_only
+            changed = (g.nodes[start].get("name") or start).split(".")[-1].lower()
             if reverse:
                 for s, d, data in g.in_edges(cur, data=True):
                     t = data["type"]
@@ -225,6 +230,8 @@ class GraphStore:
                         continue
                     if t == "calls" and body_only and not data_only:
                         continue
+                    if part_changed and data.get("confidence", "verified") == "verified"                             and not self._uses_column(s, data, changed):
+                        data = {**data, "confidence": "possible"}
                     steps.append((s, d, data, s, (whole and cur_whole, data_only, takes_data, t != "references")))
                 if cur == start and g.nodes[cur].get("kind") == "column":
                     steps.extend(self._table_level_dependents(cur))
@@ -312,6 +319,16 @@ class GraphStore:
                 step = {**data, "confidence": "possible"}
                 out.append((s, d, step, s, (False, False, t in self._DATA_EDGES, t != "references")))
         return out
+
+    def _uses_column(self, reader: str, edge: dict, short: str) -> bool:
+        """Does a reader of a whole table or view use the column named short? Its edge lists the names its query
+        uses (a metric, a scanned routine), or it holds a column of that name (a Power BI table importing the view)."""
+        props = edge.get("props") or {}
+        if "idents" in props:
+            return bool(props.get("star")) or short in props["idents"]
+        g = self.graph
+        return any(d["type"] == "contains" and c.rsplit(".", 1)[-1].lower() == short
+                   for _, c, d in g.out_edges(reader, data=True))
 
     def _links_any(self, node: str, targets: set[str]) -> bool:
         """Does node, or a part it contains (an entity's field, a view's or BI table's column), link to targets?"""

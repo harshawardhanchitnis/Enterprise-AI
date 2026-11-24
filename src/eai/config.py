@@ -73,6 +73,12 @@ class LLMConfig:
     context_window: int = 16000
     retry_attempts: int = 2  # per model, for rate limits and outages; bounded to 3 in code
     model_verified_on: str | None = None  # date the pinned model was checked free in OpenRouter's catalogue
+    # The source check (does each excerpt support its claim?) normally runs on the model that answered. A small
+    # local model is a weak reviewer: on 14 answers from an outside review, qwen3.5:9b called 11 unsupported,
+    # many of them correct. "provider:model" (gemini:..., openrouter:...:free, ollama:...) has another free model
+    # do the review. Empty: the answering model reviews. EAI_REVIEW_MODEL overrides it. A hosted reviewer
+    # receives the answer and its excerpts, so leave this empty when nothing may leave the machine.
+    review_model: str = ""
 
 
 @dataclass
@@ -305,6 +311,8 @@ def load_settings(path: str | Path | None = None) -> Settings:
         llm.model = os.environ["EAI_LLM_MODEL"]
     if os.environ.get("EAI_LLM_CONTEXT_WINDOW"):
         llm.context_window = int(os.environ["EAI_LLM_CONTEXT_WINDOW"])
+    if os.environ.get("EAI_REVIEW_MODEL") is not None:
+        llm.review_model = os.environ["EAI_REVIEW_MODEL"].strip()
     _apply_model_overrides(llm)
 
     prompts = {k: _resolve(v) for k, v in raw.get("prompts", {}).items()}

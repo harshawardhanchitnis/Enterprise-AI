@@ -8,6 +8,22 @@ from eai.models import ConnectorResult, Edge, Node, Passage
 from eai.operations import Catalogue
 
 
+def _sql_uses(sql: str) -> dict:
+    """The column names a metric's query uses, as the SQL connector records them for routines ("idents"), so an
+    impact walk can tell a metric that reads a view's changed column from one that only reads the view."""
+    import sqlglot
+    from sqlglot import exp
+
+    try:
+        tree = sqlglot.parse_one(sql or "", read="sqlite")
+    except sqlglot.errors.SqlglotError:
+        return {}
+    if tree is None:
+        return {}
+    return {"idents": sorted({c.name.lower() for c in tree.find_all(exp.Column) if c.name}),
+            "star": any(True for _ in tree.find_all(exp.Star))}
+
+
 class OperationsConnector:
     name = "operations"
     extensions = (".operations.json",)
@@ -48,8 +64,9 @@ class OperationsConnector:
                 r.passages.append(Passage(id=pid, source=ctx.source, path=ctx.path, layer=layer, language="json", kind=kind,
                                           symbol=item.title, start_line=0, end_line=0, commit=ctx.commit,
                                           commit_date=ctx.commit_date, text=text, node_id=nid))
-                r.edges.extend(Edge(src=nid, dst=asset, type="checks" if kind != "metric" else "reads", evidence=pid)
-                               for asset in item.assets if asset.count(":") >= 2)
+                uses = _sql_uses(item.sql) if kind == "metric" else {}
+                r.edges.extend(Edge(src=nid, dst=asset, type="checks" if kind != "metric" else "reads", evidence=pid,
+                                    props=uses) for asset in item.assets if asset.count(":") >= 2)
         for i, run in enumerate(c.runs, start=1):
             nid = node_id("etl", "job_run", f"{ctx.source}/{run.job.casefold()}/{i}")
             pid = anchor_passage_id(ctx.source, ctx.commit, ctx.path, f"job-run-{i}")

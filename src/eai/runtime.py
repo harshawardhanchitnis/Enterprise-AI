@@ -101,7 +101,17 @@ def build_runtime(settings: Settings, embedder: Embedder | None = None, reranker
     assistant_path = settings.prompts.get('assistant') or PROJECT_ROOT / 'prompts' / 'answer_assistant.yaml'
     assistant_template = PromptTemplate.load(assistant_path) if assistant_path.exists() else template
     assistant_verifier = settings.prompts.get('assistant_verifier') or PROJECT_ROOT / 'prompts/verifier_assistant.yaml'
-    answers = AnswerService(retriever, llm, template, settings.llm, guard, graph, assistant_template, assistant_verifier)
+    reviewer = None
+    if llm is not None and settings.llm.review_model:
+        from eai.llm.client import make_reviewer
+
+        try:
+            reviewer = make_reviewer(settings.llm)
+        except Exception as exc:  # a missing key or a refused model: the answering model reviews instead
+            log.warning("Review model %s unavailable (%s); the answering model checks its own sources.",
+                        settings.llm.review_model, exc)
+    answers = AnswerService(retriever, llm, template, settings.llm, guard, graph, assistant_template, assistant_verifier,
+                            reviewer)
     router = SystemRouter(store.passages, system_of) if len(settings.systems()) > 1 else None
     from eai.llm.choices import ModelRegistry
 

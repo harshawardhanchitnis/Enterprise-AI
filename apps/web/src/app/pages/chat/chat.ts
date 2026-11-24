@@ -10,7 +10,7 @@ import { SessionService } from '../../core/session.service';
 import { Answer } from '../../shared/answer';
 import { AnswerTrace } from '../../shared/answer-trace';
 import { type AnswerParts, parseDiagram, splitAnswer } from '../../shared/answer-parts';
-import { FlowDiagram } from '../../shared/flow-diagram';
+import { FlowDiagram, toMermaid } from '../../shared/flow-diagram';
 import { Icon, Mark } from '../../shared/icon';
 
 const MODES = ['hybrid_rerank', 'hybrid', 'vector', 'bm25'];
@@ -40,6 +40,16 @@ const SUGGESTIONS: Record<string, { title: string; question: string }[]> = {
     { title: 'Forecast pipeline', question: 'How does the Dagster example go from raw orders to the predicted_orders forecast?' },
   ],
 };
+
+/** What Copy puts on the clipboard: the answer as written, with its diagram as a Mermaid block (which most editors
+ * draw) instead of the raw NODE and EDGE lines the page reads. */
+export function copyText(m: Pick<ChatMessage, 'content' | 'diagram'>): string {
+  const parts = splitAnswer(m.content);
+  if (parts.block === null) return m.content;
+  const diagram = m.diagram ?? parseDiagram(parts.block);
+  const mermaid = diagram?.nodes.length ? '```mermaid\n' + toMermaid(diagram) + '\n```\n\n' : '';
+  return (parts.before.trimEnd() + '\n\n' + mermaid + parts.after).trim() + '\n';
+}
 
 @Component({
   selector: 'eai-chat',
@@ -186,7 +196,7 @@ export class Chat {
 
   protected async copy(index: number, m: ChatMessage): Promise<void> {
     try {
-      await navigator.clipboard.writeText(m.content);
+      await navigator.clipboard.writeText(copyText(m));
       this.copied.set(index);
       setTimeout(() => this.copied.set(null), 1500);
     } catch {
@@ -216,6 +226,7 @@ export class Chat {
   }
 
   protected lineageLink(m: ChatMessage): Record<string, string> {
-    return m.architecture?.target ? { target: m.architecture.target } : {};
+    const a = m.architecture;
+    return a?.target ? { target: a.target } : a?.system ? { system: a.system } : {};
   }
 }

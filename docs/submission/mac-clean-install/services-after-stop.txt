@@ -1,0 +1,12 @@
+api: Exited (0) 3 seconds ago
+change-desk: Exited (137) Less than a second ago
+data-sandbox: Exited (137) Less than a second ago
+estate-init: Exited (0) About a minute ago
+grafana: Exited (0) 6 seconds ago
+knowledge-graph: Exited (0) 2 seconds ago
+knowledge-search: Exited (137) Less than a second ago
+postgres: Exited (0) Less than a second ago
+prometheus: Exited (0) 6 seconds ago
+qdrant: Exited (143) Less than a second ago
+tempo: Exited (0) 5 seconds ago
+web: Exited (0) 6 seconds ago

@@ -1,0 +1,1882 @@
+ Image enterprise-ai-capstone-runtime Pulling 
+ Image postgres:16-alpine Pulling 
+ Image enterprise-ai-capstone-runtime Pulling 
+ Image prom/prometheus:v3.5.0 Pulling 
+ Image enterprise-ai-capstone-runtime Pulling 
+ Image qdrant/qdrant:v1.20.0 Pulling 
+ Image enterprise-ai-capstone-runtime Pulling 
+ Image grafana/tempo:2.8.2 Pulling 
+ Image grafana/grafana:12.1.1 Pulling 
+ Image enterprise-ai-capstone-runtime Pulling 
+ Image enterprise-ai-capstone-runtime Error pull access denied for enterprise-ai-capstone-runtime, repository does not exist or may require 'docker login'
+ Image enterprise-ai-capstone-runtime Error pull access denied for enterprise-ai-capstone-runtime, repository does not exist or may require 'docker login'
+ Image enterprise-ai-capstone-runtime Error pull access denied for enterprise-ai-capstone-runtime, repository does not exist or may require 'docker login'
+ Image enterprise-ai-capstone-runtime Error pull access denied for enterprise-ai-capstone-runtime, repository does not exist or may require 'docker login'
+ Image enterprise-ai-capstone-runtime Error pull access denied for enterprise-ai-capstone-runtime, repository does not exist or may require 'docker login'
+ d07e8323be0b Pulling fs layer 0B
+ a2890c6b1169 Pulling fs layer 0B
+ a37be121ef1e Pulling fs layer 0B
+ 2a4ca402b55c Pulling fs layer 0B
+ 07c083e9bc2d Pulling fs layer 0B
+ 9aaf72025461 Pulling fs layer 0B
+ 2c4caf63822d Pulling fs layer 0B
+ 5a23bde80647 Pulling fs layer 0B
+ b90627b8f429 Pulling fs layer 0B
+ 3293c7517e77 Pulling fs layer 0B
+ 476716c10da1 Pulling fs layer 0B
+ ded2bfdd8adf Pulling fs layer 0B
+ c049b4b5b81d Pulling fs layer 0B
+ 7f46d17c4b0f Pulling fs layer 0B
+ 6b1ef42fa3bc Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 9f1d07f40523 Pulling fs layer 0B
+ 3540d00d3a8d Pulling fs layer 0B
+ 6e174226ea69 Pulling fs layer 0B
+ 464d91115c2e Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 2988bb90826a Pulling fs layer 0B
+ 4a34fa9f5c69 Pulling fs layer 0B
+ a9cc22cb0052 Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 1c52c891fb2b Pulling fs layer 0B
+ ddc0c1e36a67 Pulling fs layer 0B
+ a96b6ec55d3a Pulling fs layer 0B
+ c2eca27d9aee Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 4f4fb700ef54 Pulling fs layer 0B
+ 197a814c6a2c Pulling fs layer 0B
+ 2dfc70ad9941 Pulling fs layer 0B
+ fd1d3a5a5f79 Pulling fs layer 0B
+ d932d57a546b Pulling fs layer 0B
+ 76619c1908eb Pulling fs layer 0B
+ 6ce8b87a9754 Pulling fs layer 0B
+ d2f8aae8d80e Pulling fs layer 0B
+ 95d87e5ba19a Pulling fs layer 0B
+ feadeb862692 Pulling fs layer 0B
+ 7fb55c4e976b Pulling fs layer 0B
+ 8ab2969f3376 Pulling fs layer 0B
+ eb8f5749650b Pulling fs layer 0B
+ d858cbc252ad Pulling fs layer 0B
+ 2e4cf50eeb92 Pulling fs layer 0B
+ 3f4e2c586348 Pulling fs layer 0B
+ ffeccacd1a73 Pulling fs layer 0B
+ 1069fc2daed1 Pulling fs layer 0B
+ d82bc7a76a83 Pulling fs layer 0B
+ f80d0db27f51 Pulling fs layer 0B
+ 7b8a369ef91e Pulling fs layer 0B
+ 0f8b424aa0b9 Pulling fs layer 0B
+ 4e9f20d26c87 Pulling fs layer 0B
+ e1089d61b200 Pulling fs layer 0B
+ d557676654e5 Pulling fs layer 0B
+ f7a549fe62c7 Pulling fs layer 0B
+ 9f16f7a29f29 Pulling fs layer 0B
+ e644e3619489 Pulling fs layer 0B
+ f1f6c2e50dbe Pulling fs layer 0B
+ b40161cd83fc Pulling fs layer 0B
+ a2890c6b1169 Downloading 2.097MB
+ a2890c6b1169 Downloading 5.243MB
+ a2890c6b1169 Downloading 8.389MB
+ a2890c6b1169 Downloading 10.49MB
+ a2890c6b1169 Downloading 11.53MB
+ d07e8323be0b Download complete 0B
+ a2890c6b1169 Downloading 14.68MB
+ 2a4ca402b55c Download complete 0B
+ a2890c6b1169 Downloading 16.78MB
+ a2890c6b1169 Downloading 18.87MB
+ a2890c6b1169 Downloading 22.02MB
+ a37be121ef1e Download complete 0B
+ 07c083e9bc2d Download complete 0B
+ a2890c6b1169 Downloading 24.12MB
+ a2890c6b1169 Downloading 26.21MB
+ 2c4caf63822d Download complete 0B
+ a2890c6b1169 Downloading 30.41MB
+ 9aaf72025461 Download complete 0B
+ a2890c6b1169 Downloading 32.51MB
+ a2890c6b1169 Downloading 34.6MB
+ a2890c6b1169 Downloading 36.7MB
+ 3293c7517e77 Download complete 0B
+ a2890c6b1169 Downloading 38.8MB
+ b90627b8f429 Downloading 1.049MB
+ a2890c6b1169 Downloading 40.89MB
+ 5a23bde80647 Download complete 0B
+ b90627b8f429 Downloading 2.097MB
+ a2890c6b1169 Downloading 42.99MB
+ a2890c6b1169 Downloading 45.09MB
+ b90627b8f429 Downloading 2.097MB
+ a2890c6b1169 Downloading 47.19MB
+ b90627b8f429 Downloading 3.146MB
+ a2890c6b1169 Downloading 48.23MB
+ b90627b8f429 Downloading 3.146MB
+ 476716c10da1 Download complete 0B
+ b90627b8f429 Download complete 0B
+ a2890c6b1169 Downloading 50.33MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 53.48MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 55.57MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 57.67MB
+ 6b1ef42fa3bc Downloading 1.049MB
+ b90627b8f429 Extracting 1B
+ 6b1ef42fa3bc Downloading 2.097MB
+ a2890c6b1169 Downloading 58.72MB
+ b90627b8f429 Extracting 1B
+ 6b1ef42fa3bc Downloading 3.146MB
+ a2890c6b1169 Downloading 59.77MB
+ b90627b8f429 Extracting 1B
+ 6b1ef42fa3bc Downloading 3.146MB
+ a2890c6b1169 Downloading 61.87MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 62.91MB
+ c049b4b5b81d Downloading 1.049MB
+ 6b1ef42fa3bc Downloading 4.194MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 63.96MB
+ c049b4b5b81d Downloading 1.049MB
+ 6b1ef42fa3bc Downloading 5.243MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 65.01MB
+ c049b4b5b81d Downloading 2.097MB
+ 6b1ef42fa3bc Downloading 6.291MB
+ b90627b8f429 Extracting 1B
+ c049b4b5b81d Downloading 2.097MB
+ 6b1ef42fa3bc Downloading 6.291MB
+ a2890c6b1169 Downloading 66.06MB
+ b90627b8f429 Extracting 1B
+ a2890c6b1169 Downloading 68.16MB
+ c049b4b5b81d Downloading 3.146MB
+ 6b1ef42fa3bc Downloading 7.34MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 69.21MB
+ c049b4b5b81d Downloading 3.146MB
+ 6b1ef42fa3bc Downloading 8.389MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 70.25MB
+ c049b4b5b81d Downloading 4.194MB
+ 6b1ef42fa3bc Downloading 8.389MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 71.3MB
+ 6b1ef42fa3bc Downloading 9.437MB
+ c049b4b5b81d Downloading 4.194MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 72.35MB
+ c049b4b5b81d Downloading 5.243MB
+ 6b1ef42fa3bc Downloading 10.49MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 73.4MB
+ c049b4b5b81d Downloading 5.243MB
+ 6b1ef42fa3bc Downloading 11.53MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 74.45MB
+ c049b4b5b81d Downloading 6.291MB
+ 6b1ef42fa3bc Downloading 12.58MB
+ b90627b8f429 Extracting 2B
+ c049b4b5b81d Downloading 6.291MB
+ 6b1ef42fa3bc Downloading 13.63MB
+ a2890c6b1169 Downloading 75.5MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 76.55MB
+ c049b4b5b81d Downloading 7.34MB
+ 6b1ef42fa3bc Downloading 14.68MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 77.59MB
+ 6b1ef42fa3bc Downloading 15.73MB
+ c049b4b5b81d Downloading 7.34MB
+ b90627b8f429 Extracting 2B
+ a2890c6b1169 Downloading 78.64MB
+ c049b4b5b81d Downloading 8.389MB
+ 6b1ef42fa3bc Downloading 16.78MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 79.69MB
+ c049b4b5b81d Downloading 8.389MB
+ 6b1ef42fa3bc Downloading 17.83MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 80.74MB
+ c049b4b5b81d Downloading 9.437MB
+ 6b1ef42fa3bc Downloading 17.83MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 81.79MB
+ c049b4b5b81d Downloading 10.49MB
+ 6b1ef42fa3bc Downloading 18.87MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 83.89MB
+ c049b4b5b81d Downloading 10.49MB
+ 6b1ef42fa3bc Downloading 19.92MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 84.93MB
+ c049b4b5b81d Downloading 11.53MB
+ 6b1ef42fa3bc Downloading 20.97MB
+ b90627b8f429 Extracting 3B
+ 6b1ef42fa3bc Downloading 20.97MB
+ c049b4b5b81d Downloading 11.53MB
+ a2890c6b1169 Downloading 85.98MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 87.03MB
+ c049b4b5b81d Downloading 12.58MB
+ 6b1ef42fa3bc Downloading 22.02MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 88.08MB
+ c049b4b5b81d Downloading 12.58MB
+ 6b1ef42fa3bc Downloading 23.07MB
+ b90627b8f429 Extracting 3B
+ c049b4b5b81d Downloading 13.63MB
+ 6b1ef42fa3bc Downloading 24.12MB
+ a2890c6b1169 Downloading 89.13MB
+ b90627b8f429 Extracting 3B
+ a2890c6b1169 Downloading 91.23MB
+ c049b4b5b81d Downloading 13.63MB
+ 6b1ef42fa3bc Downloading 24.12MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 92.27MB
+ c049b4b5b81d Downloading 14.68MB
+ 6b1ef42fa3bc Downloading 25.17MB
+ b90627b8f429 Extracting 4B
+ c049b4b5b81d Downloading 14.68MB
+ 6b1ef42fa3bc Downloading 26.21MB
+ a2890c6b1169 Downloading 93.32MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 94.37MB
+ c049b4b5b81d Downloading 15.73MB
+ 6b1ef42fa3bc Downloading 27.26MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 95.42MB
+ c049b4b5b81d Downloading 16.78MB
+ 6b1ef42fa3bc Downloading 28.31MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 96.47MB
+ c049b4b5b81d Downloading 17.83MB
+ 6b1ef42fa3bc Downloading 29.36MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 97.52MB
+ c049b4b5b81d Downloading 17.83MB
+ 6b1ef42fa3bc Downloading 30.41MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 98.57MB
+ c049b4b5b81d Downloading 18.87MB
+ 6b1ef42fa3bc Downloading 30.41MB
+ b90627b8f429 Extracting 4B
+ c049b4b5b81d Downloading 19.92MB
+ 6b1ef42fa3bc Downloading 31.46MB
+ a2890c6b1169 Downloading 99.61MB
+ b90627b8f429 Extracting 4B
+ c049b4b5b81d Downloading 19.92MB
+ 6b1ef42fa3bc Downloading 32.51MB
+ a2890c6b1169 Downloading 100.7MB
+ b90627b8f429 Extracting 4B
+ a2890c6b1169 Downloading 101.7MB
+ c049b4b5b81d Downloading 20.97MB
+ 6b1ef42fa3bc Downloading 33.55MB
+ b90627b8f429 Extracting 5B
+ c049b4b5b81d Downloading 20.97MB
+ 6b1ef42fa3bc Downloading 33.55MB
+ a2890c6b1169 Downloading 102.8MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Downloading 103.8MB
+ c049b4b5b81d Downloading 22.02MB
+ 6b1ef42fa3bc Downloading 34.6MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Downloading 104.9MB
+ c049b4b5b81d Downloading 23.07MB
+ 6b1ef42fa3bc Downloading 35.65MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Downloading 105.9MB
+ c049b4b5b81d Downloading 23.07MB
+ 6b1ef42fa3bc Downloading 36.7MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Downloading 107MB
+ c049b4b5b81d Downloading 24.12MB
+ 6b1ef42fa3bc Downloading 36.7MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Downloading 108MB
+ c049b4b5b81d Downloading 25.17MB
+ 6b1ef42fa3bc Downloading 37.75MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Downloading 109MB
+ 6b1ef42fa3bc Downloading 38.8MB
+ c049b4b5b81d Downloading 25.17MB
+ b90627b8f429 Extracting 5B
+ a2890c6b1169 Download complete 0B
+ c049b4b5b81d Downloading 26.21MB
+ 6b1ef42fa3bc Downloading 40.89MB
+ b90627b8f429 Extracting 5B
+ c049b4b5b81d Downloading 28.31MB
+ 6b1ef42fa3bc Downloading 41.94MB
+ b90627b8f429 Extracting 5B
+ c049b4b5b81d Downloading 28.31MB
+ 6b1ef42fa3bc Downloading 42.99MB
+ b90627b8f429 Extracting 6B
+ ded2bfdd8adf Download complete 0B
+ c049b4b5b81d Downloading 30.41MB
+ 6b1ef42fa3bc Downloading 45.09MB
+ b90627b8f429 Extracting 6B
+ c049b4b5b81d Downloading 31.46MB
+ 6b1ef42fa3bc Downloading 46.14MB
+ b90627b8f429 Extracting 6B
+ c049b4b5b81d Downloading 32.51MB
+ 6b1ef42fa3bc Downloading 47.19MB
+ b90627b8f429 Extracting 6B
+ c049b4b5b81d Downloading 34.6MB
+ 6b1ef42fa3bc Downloading 49.28MB
+ 7f46d17c4b0f Download complete 0B
+ b90627b8f429 Extracting 6B
+ c049b4b5b81d Downloading 35.65MB
+ 6b1ef42fa3bc Downloading 50.33MB
+ b90627b8f429 Extracting 6B
+ c049b4b5b81d Downloading 36.7MB
+ 6b1ef42fa3bc Downloading 51.38MB
+ b90627b8f429 Extracting 6B
+ 9f1d07f40523 Download complete 0B
+ c049b4b5b81d Downloading 37.75MB
+ 6b1ef42fa3bc Downloading 52.43MB
+ b90627b8f429 Extracting 6B
+ c049b4b5b81d Downloading 39.85MB
+ 6b1ef42fa3bc Downloading 53.48MB
+ b90627b8f429 Extracting 6B
+ 6b1ef42fa3bc Downloading 54.53MB
+ 4f4fb700ef54 Downloading 32B
+ c049b4b5b81d Downloading 40.89MB
+ b90627b8f429 Extracting 6B
+ 4f4fb700ef54 Download complete 0B
+ 4f4fb700ef54 Download complete 0B
+ c049b4b5b81d Downloading 41.94MB
+ 6b1ef42fa3bc Downloading 56.62MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 44.04MB
+ 6b1ef42fa3bc Downloading 57.67MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 45.09MB
+ 6b1ef42fa3bc Downloading 58.72MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 46.14MB
+ 6b1ef42fa3bc Downloading 59.77MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 47.19MB
+ 6b1ef42fa3bc Downloading 60.82MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 49.28MB
+ 6b1ef42fa3bc Downloading 62.91MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 50.33MB
+ 6b1ef42fa3bc Downloading 63.96MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 51.38MB
+ 6b1ef42fa3bc Downloading 65.01MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 52.43MB
+ 6b1ef42fa3bc Downloading 66.06MB
+ 3540d00d3a8d Download complete 0B
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 54.53MB
+ 6b1ef42fa3bc Downloading 67.11MB
+ b90627b8f429 Extracting 7B
+ c049b4b5b81d Downloading 55.57MB
+ 6b1ef42fa3bc Downloading 68.16MB
+ b90627b8f429 Extracting 8B
+ c049b4b5b81d Downloading 56.62MB
+ 6b1ef42fa3bc Downloading 69.21MB
+ b90627b8f429 Extracting 8B
+ c049b4b5b81d Downloading 58.72MB
+ 6b1ef42fa3bc Downloading 70.25MB
+ b90627b8f429 Extracting 8B
+ c049b4b5b81d Downloading 59.77MB
+ 6b1ef42fa3bc Downloading 71.3MB
+ b90627b8f429 Extracting 8B
+ 464d91115c2e Downloading 1.049MB
+ c049b4b5b81d Downloading 60.82MB
+ 6b1ef42fa3bc Downloading 72.35MB
+ b90627b8f429 Extracting 8B
+ 6b1ef42fa3bc Downloading 73.4MB
+ 464d91115c2e Downloading 1.049MB
+ c049b4b5b81d Downloading 61.87MB
+ b90627b8f429 Extracting 8B
+ c049b4b5b81d Downloading 62.91MB
+ 6b1ef42fa3bc Downloading 74.45MB
+ 464d91115c2e Downloading 1.049MB
+ b90627b8f429 Extracting 8B
+ 6b1ef42fa3bc Download complete 0B
+ 464d91115c2e Downloading 2.097MB
+ c049b4b5b81d Downloading 63.96MB
+ b90627b8f429 Extracting 8B
+ 464d91115c2e Downloading 2.097MB
+ c049b4b5b81d Downloading 65.01MB
+ b90627b8f429 Extracting 8B
+ c049b4b5b81d Downloading 66.06MB
+ 464d91115c2e Downloading 3.146MB
+ b90627b8f429 Extracting 8B
+ 464d91115c2e Download complete 0B
+ c049b4b5b81d Downloading 68.16MB
+ 6e174226ea69 Downloading 1.049MB
+ b90627b8f429 Extracting 9B
+ c049b4b5b81d Downloading 69.21MB
+ 6e174226ea69 Downloading 2.097MB
+ b90627b8f429 Extracting 9B
+ c049b4b5b81d Downloading 70.25MB
+ 6e174226ea69 Download complete 0B
+ b90627b8f429 Extracting 9B
+ 6e174226ea69 Extracting 1B
+ c049b4b5b81d Downloading 72.35MB
+ b90627b8f429 Extracting 9B
+ 3540d00d3a8d Pull complete 0B
+ 464d91115c2e Extracting 1B
+ 6e174226ea69 Pull complete 0B
+ c049b4b5b81d Downloading 75.5MB
+ 2a4ca402b55c Pull complete 0B
+ a37be121ef1e Pull complete 0B
+ 2c4caf63822d Pull complete 0B
+ 464d91115c2e Pull complete 0B
+ 5a23bde80647 Pull complete 0B
+ b90627b8f429 Pull complete 0B
+ a2890c6b1169 Extracting 1B
+ c049b4b5b81d Downloading 77.59MB
+ ded2bfdd8adf Pull complete 0B
+ a2890c6b1169 Extracting 1B
+ 9f1d07f40523 Pull complete 0B
+ 4f4fb700ef54 Pull complete 0B
+ c049b4b5b81d Downloading 79.69MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 1.049MB
+ c049b4b5b81d Downloading 81.79MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 2.097MB
+ c049b4b5b81d Downloading 83.89MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 3.146MB
+ c049b4b5b81d Downloading 84.93MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 4.194MB
+ c049b4b5b81d Downloading 85.98MB
+ a2890c6b1169 Extracting 1B
+ c049b4b5b81d Downloading 88.08MB
+ 2988bb90826a Downloading 5.243MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 6.291MB
+ c049b4b5b81d Downloading 89.13MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 6.291MB
+ c049b4b5b81d Downloading 90.18MB
+ a2890c6b1169 Extracting 1B
+ 2988bb90826a Downloading 7.34MB
+ 1c52c891fb2b Download complete 0B
+ c049b4b5b81d Downloading 92.27MB
+ a2890c6b1169 Extracting 2B
+ 2988bb90826a Downloading 8.389MB
+ c049b4b5b81d Downloading 93.32MB
+ a2890c6b1169 Extracting 2B
+ 2988bb90826a Downloading 9.437MB
+ c049b4b5b81d Downloading 95.42MB
+ a2890c6b1169 Extracting 2B
+ a96b6ec55d3a Downloading 86.85kB
+ 2988bb90826a Downloading 10.49MB
+ c049b4b5b81d Downloading 96.47MB
+ a2890c6b1169 Extracting 2B
+ 2988bb90826a Downloading 11.53MB
+ d07e8323be0b Pull complete 0B
+ a96b6ec55d3a Download complete 0B
+ 07c083e9bc2d Pull complete 0B
+ 9aaf72025461 Pull complete 0B
+ c049b4b5b81d Downloading 98.57MB
+ 3293c7517e77 Pull complete 0B
+ a2890c6b1169 Pull complete 0B
+ 2988bb90826a Downloading 12.58MB
+ c049b4b5b81d Downloading 99.61MB
+ 2988bb90826a Downloading 13.63MB
+ c049b4b5b81d Downloading 101.7MB
+ 2988bb90826a Downloading 14.68MB
+ c049b4b5b81d Download complete 0B
+ c049b4b5b81d Extracting 1B
+ 2988bb90826a Downloading 16.78MB
+ c049b4b5b81d Extracting 1B
+ 2988bb90826a Downloading 17.83MB
+ c049b4b5b81d Extracting 1B
+ 2988bb90826a Downloading 19.92MB
+ 4a34fa9f5c69 Download complete 0B
+ c049b4b5b81d Extracting 1B
+ a9cc22cb0052 Download complete 0B
+ 2988bb90826a Downloading 23.07MB
+ c049b4b5b81d Extracting 1B
+ 2988bb90826a Downloading 26.21MB
+ c049b4b5b81d Extracting 1B
+ 2988bb90826a Downloading 27.26MB
+ c049b4b5b81d Extracting 1B
+ ddc0c1e36a67 Downloading 1.049MB
+ 2988bb90826a Downloading 29.36MB
+ c049b4b5b81d Extracting 1B
+ ddc0c1e36a67 Downloading 2.097MB
+ 2988bb90826a Downloading 30.41MB
+ c049b4b5b81d Extracting 1B
+ ddc0c1e36a67 Downloading 3.146MB
+ 2988bb90826a Downloading 32.51MB
+ c049b4b5b81d Extracting 1B
+ 2988bb90826a Downloading 33.26MB
+ ddc0c1e36a67 Downloading 4.194MB
+ c049b4b5b81d Extracting 1B
+ ddc0c1e36a67 Downloading 5.243MB
+ c2eca27d9aee Downloading 1.049MB
+ 2988bb90826a Download complete 0B
+ c049b4b5b81d Extracting 2B
+ c2eca27d9aee Downloading 1.049MB
+ ddc0c1e36a67 Downloading 6.291MB
+ c049b4b5b81d Extracting 2B
+ ddc0c1e36a67 Downloading 7.34MB
+ c2eca27d9aee Downloading 2.097MB
+ c049b4b5b81d Extracting 2B
+ 2dfc70ad9941 Download complete 0B
+ ddc0c1e36a67 Downloading 8.389MB
+ c2eca27d9aee Downloading 3.146MB
+ c049b4b5b81d Extracting 2B
+ ddc0c1e36a67 Downloading 10.49MB
+ c2eca27d9aee Downloading 4.194MB
+ 6b1ef42fa3bc Extracting 1B
+ c049b4b5b81d Pull complete 0B
+ 197a814c6a2c Download complete 0B
+ c2eca27d9aee Downloading 5.243MB
+ ddc0c1e36a67 Downloading 11.53MB
+ 6b1ef42fa3bc Extracting 1B
+ c2eca27d9aee Downloading 7.113MB
+ ddc0c1e36a67 Downloading 13.63MB
+ 6b1ef42fa3bc Extracting 1B
+ ddc0c1e36a67 Downloading 15.73MB
+ c2eca27d9aee Download complete 0B
+ 6b1ef42fa3bc Extracting 1B
+ ddc0c1e36a67 Downloading 16.78MB
+ d932d57a546b Downloading 1.049MB
+ 6b1ef42fa3bc Extracting 1B
+ d932d57a546b Downloading 1.049MB
+ 6b1ef42fa3bc Extracting 1B
+ ddc0c1e36a67 Downloading 17.83MB
+ d932d57a546b Downloading 2.097MB
+ ddc0c1e36a67 Downloading 19.92MB
+ 6b1ef42fa3bc Extracting 1B
+ d932d57a546b Downloading 2.097MB
+ 6b1ef42fa3bc Extracting 1B
+ ddc0c1e36a67 Downloading 20.97MB
+ d932d57a546b Downloading 4.194MB
+ 6b1ef42fa3bc Extracting 1B
+ ddc0c1e36a67 Downloading 23.07MB
+ ddc0c1e36a67 Downloading 26.21MB
+ 6b1ef42fa3bc Extracting 1B
+ fd1d3a5a5f79 Download complete 0B
+ d932d57a546b Downloading 4.194MB
+ ddc0c1e36a67 Downloading 28.31MB
+ d932d57a546b Downloading 6.291MB
+ 6b1ef42fa3bc Extracting 2B
+ ddc0c1e36a67 Downloading 29.36MB
+ 6b1ef42fa3bc Extracting 2B
+ d932d57a546b Downloading 7.34MB
+ ddc0c1e36a67 Download complete 0B
+ 6b1ef42fa3bc Extracting 2B
+ d932d57a546b Downloading 8.389MB
+ ddc0c1e36a67 Extracting 1B
+ 76619c1908eb Download complete 0B
+ 6b1ef42fa3bc Extracting 2B
+ d932d57a546b Downloading 9.437MB
+ ddc0c1e36a67 Extracting 1B
+ ddc0c1e36a67 Extracting 1B
+ 6b1ef42fa3bc Extracting 2B
+ d932d57a546b Downloading 10.49MB
+ 6b1ef42fa3bc Extracting 2B
+ 7fb55c4e976b Downloading 2.097MB
+ d932d57a546b Downloading 11.53MB
+ ddc0c1e36a67 Extracting 1B
+ ddc0c1e36a67 Extracting 1B
+ 6b1ef42fa3bc Extracting 2B
+ d932d57a546b Downloading 11.53MB
+ 7fb55c4e976b Downloading 3.146MB
+ 6b1ef42fa3bc Extracting 2B
+ 7fb55c4e976b Downloading 5.243MB
+ d932d57a546b Downloading 12.58MB
+ ddc0c1e36a67 Extracting 1B
+ 6b1ef42fa3bc Extracting 2B
+ ddc0c1e36a67 Extracting 1B
+ d932d57a546b Downloading 13.63MB
+ 6ce8b87a9754 Downloading 836.7kB
+ 7fb55c4e976b Downloading 7.34MB
+ 6b1ef42fa3bc Extracting 2B
+ 7fb55c4e976b Downloading 8.389MB
+ d932d57a546b Downloading 14.68MB
+ ddc0c1e36a67 Extracting 1B
+ 6ce8b87a9754 Download complete 0B
+ 6ce8b87a9754 Extracting 1B
+ 7fb55c4e976b Downloading 9.437MB
+ d932d57a546b Downloading 16.78MB
+ 6ce8b87a9754 Pull complete 0B
+ 6b1ef42fa3bc Extracting 3B
+ ddc0c1e36a67 Extracting 1B
+ 6b1ef42fa3bc Extracting 3B
+ ddc0c1e36a67 Extracting 1B
+ d2f8aae8d80e Download complete 0B
+ 7fb55c4e976b Downloading 10.49MB
+ d932d57a546b Downloading 17.83MB
+ d2f8aae8d80e Extracting 1B
+ 6b1ef42fa3bc Extracting 3B
+ ddc0c1e36a67 Extracting 1B
+ 7fb55c4e976b Downloading 11.53MB
+ d932d57a546b Downloading 18.87MB
+ d2f8aae8d80e Pull complete 0B
+ 476716c10da1 Pull complete 0B
+ 7f46d17c4b0f Pull complete 0B
+ 6b1ef42fa3bc Pull complete 0B
+ Image grafana/grafana:12.1.1 Pulled 
+ ddc0c1e36a67 Extracting 2B
+ 7fb55c4e976b Downloading 12.58MB
+ d932d57a546b Downloading 19.92MB
+ ddc0c1e36a67 Extracting 2B
+ 7fb55c4e976b Downloading 14.68MB
+ d932d57a546b Downloading 22.02MB
+ 95d87e5ba19a Download complete 0B
+ ddc0c1e36a67 Extracting 2B
+ 7fb55c4e976b Downloading 15.73MB
+ d932d57a546b Downloading 23.07MB
+ ddc0c1e36a67 Extracting 2B
+ d932d57a546b Downloading 24.12MB
+ 7fb55c4e976b Downloading 16.78MB
+ feadeb862692 Download complete 0B
+ 7fb55c4e976b Downloading 17.83MB
+ d932d57a546b Downloading 25.17MB
+ ddc0c1e36a67 Extracting 2B
+ 7fb55c4e976b Downloading 18.87MB
+ d932d57a546b Downloading 27.26MB
+ ddc0c1e36a67 Extracting 2B
+ d932d57a546b Downloading 28.31MB
+ 7fb55c4e976b Downloading 20.97MB
+ ddc0c1e36a67 Extracting 2B
+ 7fb55c4e976b Downloading 22.02MB
+ d932d57a546b Downloading 29.36MB
+ ddc0c1e36a67 Extracting 2B
+ 44136fa355b3 Download complete 0B
+ ddc0c1e36a67 Extracting 2B
+ d932d57a546b Downloading 30.41MB
+ 7fb55c4e976b Downloading 23.07MB
+ 7fb55c4e976b Downloading 24.12MB
+ d932d57a546b Downloading 32.51MB
+ ddc0c1e36a67 Extracting 3B
+ b40161cd83fc Downloading 382B
+ d932d57a546b Downloading 33.55MB
+ 7fb55c4e976b Downloading 25.17MB
+ ddc0c1e36a67 Extracting 3B
+ b40161cd83fc Download complete 0B
+ ddc0c1e36a67 Extracting 3B
+ 7fb55c4e976b Downloading 26.21MB
+ d932d57a546b Downloading 35.65MB
+ ddc0c1e36a67 Extracting 3B
+ 7fb55c4e976b Downloading 27.26MB
+ d932d57a546b Downloading 36.7MB
+ 9f16f7a29f29 Download complete 0B
+ ddc0c1e36a67 Extracting 3B
+ 7fb55c4e976b Downloading 28.31MB
+ d932d57a546b Downloading 38.8MB
+ 1c52c891fb2b Extracting 1B
+ ddc0c1e36a67 Pull complete 0B
+ d932d57a546b Downloading 39.85MB
+ 7fb55c4e976b Downloading 29.36MB
+ 1c52c891fb2b Pull complete 0B
+ 2988bb90826a Extracting 1B
+ 7fb55c4e976b Downloading 30.41MB
+ d932d57a546b Downloading 40.89MB
+ 2988bb90826a Extracting 1B
+ 7fb55c4e976b Downloading 31.46MB
+ d932d57a546b Downloading 42.99MB
+ 2988bb90826a Extracting 1B
+ 7fb55c4e976b Downloading 32.51MB
+ d932d57a546b Downloading 44.04MB
+ ffeccacd1a73 Download complete 0B
+ 2988bb90826a Pull complete 0B
+ 7fb55c4e976b Downloading 33.55MB
+ d932d57a546b Downloading 45.09MB
+ 4f4fb700ef54 Extracting 1B
+ a96b6ec55d3a Pull complete 0B
+ 4a34fa9f5c69 Pull complete 0B
+ a9cc22cb0052 Pull complete 0B
+ c2eca27d9aee Pull complete 0B
+ 7fb55c4e976b Downloading 34.6MB
+ d932d57a546b Downloading 47.19MB
+ 4f4fb700ef54 Pull complete 0B
+ 7fb55c4e976b Downloading 36.7MB
+ d932d57a546b Downloading 48.23MB
+ 3f4e2c586348 Download complete 0B
+ 7fb55c4e976b Downloading 37.75MB
+ d932d57a546b Downloading 49.28MB
+ 7fb55c4e976b Downloading 38.8MB
+ d932d57a546b Downloading 50.33MB
+ 7fb55c4e976b Downloading 40.89MB
+ d932d57a546b Downloading 51.38MB
+ 2e4cf50eeb92 Download complete 0B
+ d932d57a546b Downloading 52.43MB
+ 7fb55c4e976b Downloading 41.94MB
+ d932d57a546b Downloading 53.48MB
+ 7fb55c4e976b Downloading 42.99MB
+ 7fb55c4e976b Downloading 45.09MB
+ d932d57a546b Downloading 54.53MB
+ 1069fc2daed1 Download complete 0B
+ 7fb55c4e976b Downloading 46.14MB
+ d932d57a546b Downloading 55.57MB
+ 7fb55c4e976b Downloading 47.19MB
+ d932d57a546b Downloading 56.62MB
+ 7fb55c4e976b Downloading 49.28MB
+ d932d57a546b Downloading 58.72MB
+ 8ab2969f3376 Downloading 84.69kB
+ 7fb55c4e976b Downloading 50.33MB
+ d932d57a546b Downloading 59.77MB
+ 8ab2969f3376 Download complete 0B
+ 2e4cf50eeb92 Pull complete 0B
+ d932d57a546b Download complete 0B
+ 7fb55c4e976b Downloading 51.38MB
+ 8ab2969f3376 Pull complete 0B
+ d932d57a546b Extracting 1B
+ 7fb55c4e976b Downloading 53.48MB
+ d932d57a546b Extracting 1B
+ eb8f5749650b Download complete 0B
+ 7fb55c4e976b Download complete 0B
+ d932d57a546b Extracting 1B
+ d932d57a546b Extracting 1B
+ d858cbc252ad Download complete 0B
+ d932d57a546b Extracting 1B
+ d932d57a546b Pull complete 0B
+ 7fb55c4e976b Extracting 1B
+ 7fb55c4e976b Extracting 1B
+ e1089d61b200 Download complete 0B
+ 7fb55c4e976b Extracting 1B
+ 7fb55c4e976b Extracting 1B
+ f80d0db27f51 Download complete 0B
+ 7fb55c4e976b Extracting 1B
+ 0f8b424aa0b9 Download complete 0B
+ 4e9f20d26c87 Download complete 0B
+ 4e9f20d26c87 Extracting 1B
+ 2dfc70ad9941 Pull complete 0B
+ 197a814c6a2c Pull complete 0B
+ fd1d3a5a5f79 Pull complete 0B
+ 76619c1908eb Pull complete 0B
+ 95d87e5ba19a Pull complete 0B
+ feadeb862692 Pull complete 0B
+ 7fb55c4e976b Pull complete 0B
+ Image prom/prometheus:v3.5.0 Pulled 
+ e1089d61b200 Pull complete 0B
+ 0f8b424aa0b9 Pull complete 0B
+ 4e9f20d26c87 Pull complete 0B
+ f7a549fe62c7 Download complete 0B
+ 7b8a369ef91e Download complete 0B
+ d557676654e5 Download complete 0B
+ d557676654e5 Pull complete 0B
+ d82bc7a76a83 Download complete 0B
+ e644e3619489 Download complete 0B
+ b40161cd83fc Pull complete 0B
+ 9f16f7a29f29 Extracting 1B
+ ffeccacd1a73 Pull complete 0B
+ 3f4e2c586348 Pull complete 0B
+ 1069fc2daed1 Pull complete 0B
+ eb8f5749650b Pull complete 0B
+ d858cbc252ad Pull complete 0B
+ f80d0db27f51 Pull complete 0B
+ d82bc7a76a83 Pull complete 0B
+ 9f16f7a29f29 Pull complete 0B
+ f7a549fe62c7 Pull complete 0B
+ e644e3619489 Pull complete 0B
+ f1f6c2e50dbe Downloading 1.049MB
+ f1f6c2e50dbe Downloading 2.097MB
+ 949f07bb049c Download complete 0B
+ f1f6c2e50dbe Downloading 4.194MB
+ f1f6c2e50dbe Downloading 7.34MB
+ 8a79422ac955 Download complete 0B
+ Image postgres:16-alpine Pulled 
+ f1f6c2e50dbe Downloading 9.437MB
+ f1f6c2e50dbe Downloading 10.49MB
+ 29d8fc43b690 Downloading 1.049MB
+ 29d8fc43b690 Downloading 2.097MB
+ f1f6c2e50dbe Downloading 12.58MB
+ f1f6c2e50dbe Downloading 13.63MB
+ e711d6c291bc Download complete 0B
+ 29d8fc43b690 Downloading 3.146MB
+ 29d8fc43b690 Download complete 0B
+ Image qdrant/qdrant:v1.20.0 Pulled 
+ f1f6c2e50dbe Downloading 15.73MB
+ f1f6c2e50dbe Downloading 16.78MB
+ f1f6c2e50dbe Downloading 18.87MB
+ f1f6c2e50dbe Downloading 19.92MB
+ f1f6c2e50dbe Downloading 22.02MB
+ f1f6c2e50dbe Downloading 24.12MB
+ f1f6c2e50dbe Downloading 26.21MB
+ f1f6c2e50dbe Downloading 29.36MB
+ f1f6c2e50dbe Download complete 0B
+ f1f6c2e50dbe Extracting 1B
+ f1f6c2e50dbe Extracting 1B
+ f1f6c2e50dbe Extracting 1B
+ 7b8a369ef91e Extracting 1B
+ f1f6c2e50dbe Pull complete 0B
+ 7b8a369ef91e Pull complete 0B
+ Image grafana/tempo:2.8.2 Pulled 
+ Image enterprise-ai-capstone-runtime Building 
+ Image eai-mac-proof-20261123210512-web Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.15kB done
+#1 DONE 0.0s
+
+#2 [web internal] load build definition from Dockerfile
+#2 transferring dockerfile: 438B done
+#2 DONE 0.0s
+
+#3 [estate-init internal] load build definition from Dockerfile
+#3 transferring dockerfile: 1.02kB done
+#3 DONE 0.0s
+
+#4 [estate-init internal] load metadata for docker.io/library/python:3.12-slim
+#4 ...
+
+#5 [auth] library/nginx:pull token for registry-1.docker.io
+#5 DONE 0.0s
+
+#6 [auth] library/node:pull token for registry-1.docker.io
+#6 DONE 0.0s
+
+#7 [auth] library/python:pull token for registry-1.docker.io
+#7 DONE 0.0s
+
+#8 [web internal] load metadata for docker.io/library/nginx:1.27-alpine
+#8 ...
+
+#4 [estate-init internal] load metadata for docker.io/library/python:3.12-slim
+#4 DONE 3.0s
+
+#8 [web internal] load metadata for docker.io/library/nginx:1.27-alpine
+#8 DONE 3.0s
+
+#9 [estate-init internal] load .dockerignore
+#9 transferring context: 309B done
+#9 DONE 0.0s
+
+#10 [web internal] load metadata for docker.io/library/node:22-alpine
+#10 DONE 3.0s
+
+#11 [web internal] load .dockerignore
+#11 transferring context: 101B done
+#11 DONE 0.1s
+
+#12 [estate-init  1/15] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#12 resolve docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b done
+#12 ...
+
+#13 [web internal] load build context
+#13 transferring context: 651.08kB 0.0s done
+#13 DONE 0.1s
+
+#14 [web build 1/6] FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+#14 resolve docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a 0.0s done
+#14 DONE 0.2s
+
+#12 [estate-init  1/15] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#12 sha256:70b4f81c82dc6ea2a5fc08c59c75940cc3f45dad8e2038b7773cd1b6ac24c7a0 0B / 249B 0.2s
+#12 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 0B / 12.06MB 0.2s
+#12 sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 0B / 1.27MB 0.2s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 0B / 30.21MB 0.2s
+#12 sha256:70b4f81c82dc6ea2a5fc08c59c75940cc3f45dad8e2038b7773cd1b6ac24c7a0 249B / 249B 0.3s done
+#12 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 1.05MB / 12.06MB 0.6s
+#12 ...
+
+#15 [estate-init internal] load build context
+#15 transferring context: 77.93MB 0.9s done
+#15 DONE 0.9s
+
+#12 [estate-init  1/15] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#12 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 5.24MB / 12.06MB 0.8s
+#12 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 8.39MB / 12.06MB 0.9s
+#12 sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 12.06MB / 12.06MB 1.1s done
+#12 sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 1.27MB / 1.27MB 1.1s done
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 4.19MB / 30.21MB 1.2s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 7.34MB / 30.21MB 1.4s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 11.53MB / 30.21MB 1.5s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 17.83MB / 30.21MB 1.8s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 19.92MB / 30.21MB 2.0s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 23.07MB / 30.21MB 2.1s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 25.17MB / 30.21MB 2.3s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 27.26MB / 30.21MB 2.4s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 30.21MB / 30.21MB 2.6s
+#12 sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 30.21MB / 30.21MB 2.6s done
+#12 extracting sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef
+#12 extracting sha256:acd43e9bebc37bc4ba7a5f47bd7598913337803e53d468f37d940f11f5d5f1ef 0.7s done
+#12 extracting sha256:0373269344dc260a94623aecbafee3cf336984ad3bbe8a49ac047d85aa69be9b 0.1s done
+#12 DONE 3.4s
+
+#16 [web stage-1 1/3] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+#16 resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 0.0s done
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 4.19MB / 16.03MB 2.1s
+#16 sha256:37aca2470cdaf48d251d9308c09dc8735b45ebcbefada46537c9989991b3fe6d 1.40kB / 1.40kB 0.6s done
+#16 sha256:1ab010a063387e697fc32bb43022532c0e275d2e51fb65c2ac541e082e610a33 1.21kB / 1.21kB 0.3s done
+#16 sha256:a4ce1202d74643d4e4ce15787afc2402a18802e3d7bfd0f6bf60c912b57eec1f 405B / 405B 0.4s done
+#16 sha256:e6557c42ebeaea010d8a8883fdacdc5a17dea1221416d0d980e206dd42dc7e29 627B / 627B 0.3s done
+#16 sha256:d3282d7e6b7633cf153dce0ca1c72b6ea574edb0b34351f848fb16b7d13c851f 0B / 957B 0.3s
+#16 sha256:6e771e15690e2fabf2332d3a3b744495411d6e0b00b2aea64419b58b0066cf81 0B / 3.99MB 0.3s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 5.24MB / 16.03MB 2.3s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 6.29MB / 16.03MB 2.4s
+#16 ...
+
+#12 [estate-init  1/15] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#12 extracting sha256:0ba3a3e89cd986f09d548ebfd13261fd4ad86bb310bb69923010538e0c5ce222 0.2s done
+#12 extracting sha256:70b4f81c82dc6ea2a5fc08c59c75940cc3f45dad8e2038b7773cd1b6ac24c7a0 done
+#12 DONE 3.6s
+
+#16 [web stage-1 1/3] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+#16 sha256:d3282d7e6b7633cf153dce0ca1c72b6ea574edb0b34351f848fb16b7d13c851f 957B / 957B 0.6s done
+#16 sha256:6e771e15690e2fabf2332d3a3b744495411d6e0b00b2aea64419b58b0066cf81 1.05MB / 3.99MB 0.6s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 7.34MB / 16.03MB 2.6s
+#16 sha256:c60e446e49a0b607fd79968afdc54cedce67644990a3930925add6caf577779d 0B / 1.79MB 0.2s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 8.39MB / 16.03MB 2.7s
+#16 sha256:6e771e15690e2fabf2332d3a3b744495411d6e0b00b2aea64419b58b0066cf81 2.10MB / 3.99MB 0.9s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 9.44MB / 16.03MB 2.9s
+#16 sha256:6e771e15690e2fabf2332d3a3b744495411d6e0b00b2aea64419b58b0066cf81 3.15MB / 3.99MB 1.2s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 10.49MB / 16.03MB 3.2s
+#16 sha256:6e771e15690e2fabf2332d3a3b744495411d6e0b00b2aea64419b58b0066cf81 3.99MB / 3.99MB 1.3s done
+#16 sha256:c60e446e49a0b607fd79968afdc54cedce67644990a3930925add6caf577779d 1.05MB / 1.79MB 0.6s
+#16 sha256:c60e446e49a0b607fd79968afdc54cedce67644990a3930925add6caf577779d 1.79MB / 1.79MB 0.7s done
+#16 extracting sha256:6e771e15690e2fabf2332d3a3b744495411d6e0b00b2aea64419b58b0066cf81 0.1s done
+#16 extracting sha256:c60e446e49a0b607fd79968afdc54cedce67644990a3930925add6caf577779d 0.1s done
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 11.53MB / 16.03MB 3.3s
+#16 extracting sha256:e6557c42ebeaea010d8a8883fdacdc5a17dea1221416d0d980e206dd42dc7e29 done
+#16 extracting sha256:d3282d7e6b7633cf153dce0ca1c72b6ea574edb0b34351f848fb16b7d13c851f done
+#16 extracting sha256:a4ce1202d74643d4e4ce15787afc2402a18802e3d7bfd0f6bf60c912b57eec1f done
+#16 extracting sha256:1ab010a063387e697fc32bb43022532c0e275d2e51fb65c2ac541e082e610a33 done
+#16 extracting sha256:37aca2470cdaf48d251d9308c09dc8735b45ebcbefada46537c9989991b3fe6d done
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 12.58MB / 16.03MB 3.5s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 13.63MB / 16.03MB 3.6s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 14.68MB / 16.03MB 3.8s
+#16 sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 16.03MB / 16.03MB 4.0s done
+#16 extracting sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e
+#16 extracting sha256:9994ea1088e3f1d0eb3dea855f32e7e63742b2644c8611c124ba81bc3453047e 0.2s done
+#16 DONE 5.3s
+
+#17 [web stage-1 2/3] COPY nginx.conf /etc/nginx/conf.d/default.conf
+#17 DONE 0.1s
+
+#14 [web build 1/6] FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+#14 extracting sha256:b90627b8f4292fd3cb63f0f27f0b11c37f04ba88ef3b78d4948ea0ace18c85e9 0.3s done
+#14 sha256:d7c36ecc3656baea124618f97c50a789bc3876090882a45ef8fb1d053deb7c38 443B / 443B 0.3s done
+#14 sha256:bec7aaabd7f9f12cfce96e50f7ed6cca9da43db1dcce21d8b302e2d16db7cd6e 1.26MB / 1.26MB 1.1s done
+#14 sha256:1d0a7305242947ff5acc28f1d1658e557b48f99d0f8173d83cdb90950dd8a154 55.70MB / 55.70MB 4.5s done
+#14 extracting sha256:1d0a7305242947ff5acc28f1d1658e557b48f99d0f8173d83cdb90950dd8a154
+#14 extracting sha256:1d0a7305242947ff5acc28f1d1658e557b48f99d0f8173d83cdb90950dd8a154 0.8s done
+#14 extracting sha256:bec7aaabd7f9f12cfce96e50f7ed6cca9da43db1dcce21d8b302e2d16db7cd6e 0.0s done
+#14 extracting sha256:d7c36ecc3656baea124618f97c50a789bc3876090882a45ef8fb1d053deb7c38 done
+#14 DONE 6.3s
+
+#18 [web build 2/6] WORKDIR /web
+#18 DONE 0.1s
+
+#19 [estate-init  2/15] RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+#19 0.252 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#19 0.356 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#19 0.734 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#19 0.913 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#19 2.750 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#19 2.761 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [311 kB]
+#19 ...
+
+#20 [web build 3/6] COPY package.json package-lock.json .npmrc ./
+#20 DONE 0.0s
+
+#21 [web build 4/6] RUN npm ci --no-audit --no-fund
+#21 ...
+
+#19 [estate-init  2/15] RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+#19 3.600 Fetched 10.2 MB in 3s (2915 kB/s)
+#19 3.600 Reading package lists...
+#19 4.209 Reading package lists...
+#19 4.828 Building dependency tree...
+#19 4.982 Reading state information...
+#19 5.305 The following additional packages will be installed:
+#19 5.305   git-man libbrotli1 libcom-err2 libcurl3t64-gnutls liberror-perl libexpat1
+#19 5.305   libgdbm-compat4t64 libgnutls30t64 libgssapi-krb5-2 libidn2-0 libk5crypto3
+#19 5.305   libkeyutils1 libkrb5-3 libkrb5support0 libldap2 libnghttp2-14 libnghttp3-9
+#19 5.305   libngtcp2-16 libngtcp2-crypto-gnutls8 libp11-kit0 libperl5.40 libpsl5t64
+#19 5.305   librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6
+#19 5.306   libunistring5 perl perl-modules-5.40
+#19 5.307 Suggested packages:
+#19 5.307   gettext-base git-doc git-email git-gui gitk gitweb git-cvs git-mediawiki
+#19 5.307   git-svn gnutls-bin krb5-doc krb5-user sensible-utils perl-doc
+#19 5.307   libterm-readline-gnu-perl | libterm-readline-perl-perl make
+#19 5.307   libtap-harness-archive-perl
+#19 5.307 Recommended packages:
+#19 5.307   patch less ssh-client krb5-locales libldap-common publicsuffix
+#19 5.307   libsasl2-modules
+#19 5.598 The following NEW packages will be installed:
+#19 5.598   git git-man libbrotli1 libcom-err2 libcurl3t64-gnutls liberror-perl
+#19 5.598   libexpat1 libgdbm-compat4t64 libgnutls30t64 libgssapi-krb5-2 libidn2-0
+#19 5.598   libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap2 libnghttp2-14
+#19 5.599   libnghttp3-9 libngtcp2-16 libngtcp2-crypto-gnutls8 libp11-kit0 libperl5.40
+#19 5.599   libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6
+#19 5.600   libunistring5 perl perl-modules-5.40
+#19 5.677 0 upgraded, 31 newly installed, 0 to remove and 7 not upgraded.
+#19 5.677 Need to get 23.0 MB of archives.
+#19 5.677 After this operation, 122 MB of additional disk space will be used.
+#19 5.677 Get:1 http://deb.debian.org/debian trixie/main arm64 libexpat1 arm64 2.9.0-1~deb13u1 [114 kB]
+#19 5.712 Get:2 http://deb.debian.org/debian trixie/main arm64 perl-modules-5.40 all 5.40.1-6+deb13u1 [3014 kB]
+#19 6.150 Get:3 http://deb.debian.org/debian trixie/main arm64 libgdbm-compat4t64 arm64 1.24-2 [50.3 kB]
+#19 6.151 Get:4 http://deb.debian.org/debian trixie/main arm64 libperl5.40 arm64 5.40.1-6+deb13u1 [4138 kB]
+#19 8.194 Get:5 http://deb.debian.org/debian trixie/main arm64 perl arm64 5.40.1-6+deb13u1 [268 kB]
+#19 8.248 Get:6 http://deb.debian.org/debian trixie/main arm64 libbrotli1 arm64 1.1.0-2+deb13u1 [294 kB]
+#19 8.316 Get:7 http://deb.debian.org/debian trixie/main arm64 libunistring5 arm64 1.3-2 [453 kB]
+#19 8.385 Get:8 http://deb.debian.org/debian trixie/main arm64 libidn2-0 arm64 2.3.8-2 [107 kB]
+#19 8.398 Get:9 http://deb.debian.org/debian trixie/main arm64 libp11-kit0 arm64 0.25.5-3 [409 kB]
+#19 8.459 Get:10 http://deb.debian.org/debian trixie/main arm64 libtasn1-6 arm64 4.20.0-2+deb13u1 [47.3 kB]
+#19 8.477 Get:11 http://deb.debian.org/debian trixie/main arm64 libgnutls30t64 arm64 3.8.9-3+deb13u4 [1379 kB]
+#19 8.658 Get:12 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5support0 arm64 1.21.3-5+deb13u2 [33.2 kB]
+#19 8.661 Get:13 http://deb.debian.org/debian trixie/main arm64 libcom-err2 arm64 1.47.2-3+b12 [24.9 kB]
+#19 8.666 Get:14 http://deb.debian.org/debian-security trixie-security/main arm64 libk5crypto3 arm64 1.21.3-5+deb13u2 [82.2 kB]
+#19 8.678 Get:15 http://deb.debian.org/debian trixie/main arm64 libkeyutils1 arm64 1.6.3-6 [9716 B]
+#19 8.689 Get:16 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5-3 arm64 1.21.3-5+deb13u2 [309 kB]
+#19 8.722 Get:17 http://deb.debian.org/debian-security trixie-security/main arm64 libgssapi-krb5-2 arm64 1.21.3-5+deb13u2 [128 kB]
+#19 8.744 Get:18 http://deb.debian.org/debian trixie/main arm64 libsasl2-modules-db arm64 2.1.28+dfsg1-9 [20.1 kB]
+#19 8.748 Get:19 http://deb.debian.org/debian trixie/main arm64 libsasl2-2 arm64 2.1.28+dfsg1-9 [55.6 kB]
+#19 8.750 Get:20 http://deb.debian.org/debian trixie/main arm64 libldap2 arm64 2.6.10+dfsg-1 [179 kB]
+#19 8.775 Get:21 http://deb.debian.org/debian trixie/main arm64 libnghttp2-14 arm64 1.64.0-1.1+deb13u2 [71.6 kB]
+#19 8.782 Get:22 http://deb.debian.org/debian trixie/main arm64 libnghttp3-9 arm64 1.8.0-1 [63.2 kB]
+#19 8.789 Get:23 http://deb.debian.org/debian trixie/main arm64 libngtcp2-16 arm64 1.11.0-1+deb13u1 [121 kB]
+#19 8.802 Get:24 http://deb.debian.org/debian trixie/main arm64 libngtcp2-crypto-gnutls8 arm64 1.11.0-1+deb13u1 [28.4 kB]
+#19 8.805 Get:25 http://deb.debian.org/debian trixie/main arm64 libpsl5t64 arm64 0.21.2-1.1+b1 [57.1 kB]
+#19 8.815 Get:26 http://deb.debian.org/debian trixie/main arm64 librtmp1 arm64 2.4+20151223.gitfa8646d.1-2+b5 [56.8 kB]
+#19 8.826 Get:27 http://deb.debian.org/debian trixie/main arm64 libssh2-1t64 arm64 1.11.1-1+deb13u2 [236 kB]
+#19 8.863 Get:28 http://deb.debian.org/debian trixie/main arm64 libcurl3t64-gnutls arm64 8.14.1-2+deb13u7 [354 kB]
+#19 8.906 Get:29 http://deb.debian.org/debian trixie/main arm64 liberror-perl all 0.17030-1 [26.9 kB]
+#19 8.913 Get:30 http://deb.debian.org/debian trixie/main arm64 git-man all 1:2.47.3-0+deb13u1 [2205 kB]
+#19 9.159 Get:31 http://deb.debian.org/debian trixie/main arm64 git arm64 1:2.47.3-0+deb13u1 [8666 kB]
+#19 ...
+
+#21 [web build 4/6] RUN npm ci --no-audit --no-fund
+#21 6.380 
+#21 6.380 added 475 packages in 6s
+#21 6.381 npm notice
+#21 6.381 npm notice New major version of npm available! 10.9.9 -> 12.2.3
+#21 6.381 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#21 6.381 npm notice To update run: npm install -g npm@12.2.3
+#21 6.381 npm notice
+#21 DONE 6.7s
+
+#19 [estate-init  2/15] RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+#19 ...
+
+#22 [web build 5/6] COPY . .
+#22 DONE 0.1s
+
+#23 [web build 6/6] RUN npm run build
+#23 0.186 
+#23 0.186 > eai-web@1.0.0 build
+#23 0.186 > ng build
+#23 0.186 
+#23 0.768 ❯ Building...
+#23 ...
+
+#19 [estate-init  2/15] RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+#19 10.06 debconf: unable to initialize frontend: Dialog
+#19 10.06 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#19 10.06 debconf: falling back to frontend: Readline
+#19 10.06 debconf: unable to initialize frontend: Readline
+#19 10.06 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 31.)
+#19 10.06 debconf: falling back to frontend: Teletype
+#19 10.06 debconf: unable to initialize frontend: Teletype
+#19 10.06 debconf: (This frontend requires a controlling tty.)
+#19 10.06 debconf: falling back to frontend: Noninteractive
+#19 11.42 Fetched 23.0 MB in 4s (5357 kB/s)
+#19 11.44 Selecting previously unselected package libexpat1:arm64.
+#19 11.44 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5655 files and directories currently installed.)
+#19 11.44 Preparing to unpack .../00-libexpat1_2.9.0-1~deb13u1_arm64.deb ...
+#19 11.44 Unpacking libexpat1:arm64 (2.9.0-1~deb13u1) ...
+#19 11.48 Selecting previously unselected package perl-modules-5.40.
+#19 11.48 Preparing to unpack .../01-perl-modules-5.40_5.40.1-6+deb13u1_all.deb ...
+#19 11.48 Unpacking perl-modules-5.40 (5.40.1-6+deb13u1) ...
+#19 11.74 Selecting previously unselected package libgdbm-compat4t64:arm64.
+#19 11.74 Preparing to unpack .../02-libgdbm-compat4t64_1.24-2_arm64.deb ...
+#19 11.74 Unpacking libgdbm-compat4t64:arm64 (1.24-2) ...
+#19 11.76 Selecting previously unselected package libperl5.40:arm64.
+#19 11.76 Preparing to unpack .../03-libperl5.40_5.40.1-6+deb13u1_arm64.deb ...
+#19 11.76 Unpacking libperl5.40:arm64 (5.40.1-6+deb13u1) ...
+#19 12.04 Selecting previously unselected package perl.
+#19 12.04 Preparing to unpack .../04-perl_5.40.1-6+deb13u1_arm64.deb ...
+#19 12.04 Unpacking perl (5.40.1-6+deb13u1) ...
+#19 12.07 Selecting previously unselected package libbrotli1:arm64.
+#19 12.07 Preparing to unpack .../05-libbrotli1_1.1.0-2+deb13u1_arm64.deb ...
+#19 12.07 Unpacking libbrotli1:arm64 (1.1.0-2+deb13u1) ...
+#19 12.10 Selecting previously unselected package libunistring5:arm64.
+#19 12.10 Preparing to unpack .../06-libunistring5_1.3-2_arm64.deb ...
+#19 12.10 Unpacking libunistring5:arm64 (1.3-2) ...
+#19 12.15 Selecting previously unselected package libidn2-0:arm64.
+#19 12.15 Preparing to unpack .../07-libidn2-0_2.3.8-2_arm64.deb ...
+#19 12.15 Unpacking libidn2-0:arm64 (2.3.8-2) ...
+#19 12.17 Selecting previously unselected package libp11-kit0:arm64.
+#19 12.18 Preparing to unpack .../08-libp11-kit0_0.25.5-3_arm64.deb ...
+#19 12.18 Unpacking libp11-kit0:arm64 (0.25.5-3) ...
+#19 12.21 Selecting previously unselected package libtasn1-6:arm64.
+#19 12.21 Preparing to unpack .../09-libtasn1-6_4.20.0-2+deb13u1_arm64.deb ...
+#19 12.21 Unpacking libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
+#19 12.22 Selecting previously unselected package libgnutls30t64:arm64.
+#19 12.23 Preparing to unpack .../10-libgnutls30t64_3.8.9-3+deb13u4_arm64.deb ...
+#19 12.23 Unpacking libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
+#19 12.29 Selecting previously unselected package libkrb5support0:arm64.
+#19 12.29 Preparing to unpack .../11-libkrb5support0_1.21.3-5+deb13u2_arm64.deb ...
+#19 12.30 Unpacking libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#19 12.31 Selecting previously unselected package libcom-err2:arm64.
+#19 12.31 Preparing to unpack .../12-libcom-err2_1.47.2-3+b12_arm64.deb ...
+#19 12.31 Unpacking libcom-err2:arm64 (1.47.2-3+b12) ...
+#19 12.33 Selecting previously unselected package libk5crypto3:arm64.
+#19 12.33 Preparing to unpack .../13-libk5crypto3_1.21.3-5+deb13u2_arm64.deb ...
+#19 12.33 Unpacking libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#19 12.34 Selecting previously unselected package libkeyutils1:arm64.
+#19 12.34 Preparing to unpack .../14-libkeyutils1_1.6.3-6_arm64.deb ...
+#19 12.35 Unpacking libkeyutils1:arm64 (1.6.3-6) ...
+#19 12.36 Selecting previously unselected package libkrb5-3:arm64.
+#19 12.36 Preparing to unpack .../15-libkrb5-3_1.21.3-5+deb13u2_arm64.deb ...
+#19 12.36 Unpacking libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#19 12.40 Selecting previously unselected package libgssapi-krb5-2:arm64.
+#19 12.40 Preparing to unpack .../16-libgssapi-krb5-2_1.21.3-5+deb13u2_arm64.deb ...
+#19 12.40 Unpacking libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#19 12.42 Selecting previously unselected package libsasl2-modules-db:arm64.
+#19 12.42 Preparing to unpack .../17-libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb ...
+#19 12.42 Unpacking libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#19 12.43 Selecting previously unselected package libsasl2-2:arm64.
+#19 12.43 Preparing to unpack .../18-libsasl2-2_2.1.28+dfsg1-9_arm64.deb ...
+#19 12.44 Unpacking libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#19 12.45 Selecting previously unselected package libldap2:arm64.
+#19 12.45 Preparing to unpack .../19-libldap2_2.6.10+dfsg-1_arm64.deb ...
+#19 12.45 Unpacking libldap2:arm64 (2.6.10+dfsg-1) ...
+#19 12.48 Selecting previously unselected package libnghttp2-14:arm64.
+#19 12.48 Preparing to unpack .../20-libnghttp2-14_1.64.0-1.1+deb13u2_arm64.deb ...
+#19 12.48 Unpacking libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
+#19 12.50 Selecting previously unselected package libnghttp3-9:arm64.
+#19 12.50 Preparing to unpack .../21-libnghttp3-9_1.8.0-1_arm64.deb ...
+#19 12.50 Unpacking libnghttp3-9:arm64 (1.8.0-1) ...
+#19 12.52 Selecting previously unselected package libngtcp2-16:arm64.
+#19 12.52 Preparing to unpack .../22-libngtcp2-16_1.11.0-1+deb13u1_arm64.deb ...
+#19 12.52 Unpacking libngtcp2-16:arm64 (1.11.0-1+deb13u1) ...
+#19 12.53 Selecting previously unselected package libngtcp2-crypto-gnutls8:arm64.
+#19 12.54 Preparing to unpack .../23-libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_arm64.deb ...
+#19 12.54 Unpacking libngtcp2-crypto-gnutls8:arm64 (1.11.0-1+deb13u1) ...
+#19 12.55 Selecting previously unselected package libpsl5t64:arm64.
+#19 12.55 Preparing to unpack .../24-libpsl5t64_0.21.2-1.1+b1_arm64.deb ...
+#19 12.55 Unpacking libpsl5t64:arm64 (0.21.2-1.1+b1) ...
+#19 12.57 Selecting previously unselected package librtmp1:arm64.
+#19 12.58 Preparing to unpack .../25-librtmp1_2.4+20151223.gitfa8646d.1-2+b5_arm64.deb ...
+#19 12.58 Unpacking librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#19 12.61 Selecting previously unselected package libssh2-1t64:arm64.
+#19 12.61 Preparing to unpack .../26-libssh2-1t64_1.11.1-1+deb13u2_arm64.deb ...
+#19 12.61 Unpacking libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
+#19 12.64 Selecting previously unselected package libcurl3t64-gnutls:arm64.
+#19 12.64 Preparing to unpack .../27-libcurl3t64-gnutls_8.14.1-2+deb13u7_arm64.deb ...
+#19 12.64 Unpacking libcurl3t64-gnutls:arm64 (8.14.1-2+deb13u7) ...
+#19 12.69 Selecting previously unselected package liberror-perl.
+#19 12.70 Preparing to unpack .../28-liberror-perl_0.17030-1_all.deb ...
+#19 12.70 Unpacking liberror-perl (0.17030-1) ...
+#19 12.73 Selecting previously unselected package git-man.
+#19 12.73 Preparing to unpack .../29-git-man_1%3a2.47.3-0+deb13u1_all.deb ...
+#19 12.73 Unpacking git-man (1:2.47.3-0+deb13u1) ...
+#19 12.84 Selecting previously unselected package git.
+#19 12.84 Preparing to unpack .../30-git_1%3a2.47.3-0+deb13u1_arm64.deb ...
+#19 12.85 Unpacking git (1:2.47.3-0+deb13u1) ...
+#19 13.21 Setting up libexpat1:arm64 (2.9.0-1~deb13u1) ...
+#19 13.22 Setting up libkeyutils1:arm64 (1.6.3-6) ...
+#19 13.22 Setting up libgdbm-compat4t64:arm64 (1.24-2) ...
+#19 13.22 Setting up libbrotli1:arm64 (1.1.0-2+deb13u1) ...
+#19 13.22 Setting up libnghttp2-14:arm64 (1.64.0-1.1+deb13u2) ...
+#19 13.23 Setting up libcom-err2:arm64 (1.47.2-3+b12) ...
+#19 13.23 Setting up libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#19 13.24 Setting up libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#19 13.24 Setting up libp11-kit0:arm64 (0.25.5-3) ...
+#19 13.24 Setting up libunistring5:arm64 (1.3-2) ...
+#19 13.25 Setting up libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#19 13.25 Setting up libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#19 13.25 Setting up libnghttp3-9:arm64 (1.8.0-1) ...
+#19 13.26 Setting up perl-modules-5.40 (5.40.1-6+deb13u1) ...
+#19 13.26 Setting up libtasn1-6:arm64 (4.20.0-2+deb13u1) ...
+#19 13.26 Setting up git-man (1:2.47.3-0+deb13u1) ...
+#19 13.26 Setting up libngtcp2-16:arm64 (1.11.0-1+deb13u1) ...
+#19 13.27 Setting up libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#19 13.27 Setting up libssh2-1t64:arm64 (1.11.1-1+deb13u2) ...
+#19 13.27 Setting up libldap2:arm64 (2.6.10+dfsg-1) ...
+#19 13.27 Setting up libidn2-0:arm64 (2.3.8-2) ...
+#19 13.28 Setting up libperl5.40:arm64 (5.40.1-6+deb13u1) ...
+#19 13.28 Setting up perl (5.40.1-6+deb13u1) ...
+#19 13.28 Setting up libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#19 13.29 Setting up libgnutls30t64:arm64 (3.8.9-3+deb13u4) ...
+#19 13.29 Setting up libpsl5t64:arm64 (0.21.2-1.1+b1) ...
+#19 13.29 Setting up liberror-perl (0.17030-1) ...
+#19 13.30 Setting up librtmp1:arm64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#19 13.30 Setting up libngtcp2-crypto-gnutls8:arm64 (1.11.0-1+deb13u1) ...
+#19 13.30 Setting up libcurl3t64-gnutls:arm64 (8.14.1-2+deb13u7) ...
+#19 13.31 Setting up git (1:2.47.3-0+deb13u1) ...
+#19 13.33 Processing triggers for libc-bin (2.41-12+deb13u4) ...
+#19 DONE 13.5s
+
+#24 [estate-init  3/15] WORKDIR /app
+#24 DONE 0.0s
+
+#25 [estate-init  4/15] COPY pyproject.toml README.md ./
+#25 DONE 0.0s
+
+#26 [estate-init  5/15] COPY src ./src
+#26 DONE 0.1s
+
+#23 [web build 6/6] RUN npm run build
+#23 ...
+
+#27 [estate-init  6/15] RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
+#27 1.176 Processing /app
+#27 1.178   Installing build dependencies: started
+#27 2.409   Installing build dependencies: finished with status 'done'
+#27 2.409   Getting requirements to build wheel: started
+#27 2.579   Getting requirements to build wheel: finished with status 'done'
+#27 2.580   Preparing metadata (pyproject.toml): started
+#27 2.730   Preparing metadata (pyproject.toml): finished with status 'done'
+#27 2.847 Collecting fastapi>=0.115 (from eai==0.1.0)
+#27 2.913   Downloading fastapi-0.165.0-py3-none-any.whl.metadata (27 kB)
+#27 2.953 Collecting uvicorn>=0.30 (from uvicorn[standard]>=0.30->eai==0.1.0)
+#27 2.965   Downloading uvicorn-0.54.0-py3-none-any.whl.metadata (6.6 kB)
+#27 2.988 Collecting sse-starlette>=2.1 (from eai==0.1.0)
+#27 3.012   Downloading sse_starlette-3.7.1-py3-none-any.whl.metadata (15 kB)
+#27 3.114 Collecting pydantic>=2.7 (from eai==0.1.0)
+#27 3.130   Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+#27 3.182 Collecting pyyaml>=6.0 (from eai==0.1.0)
+#27 3.193   Downloading pyyaml-6.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (2.3 kB)
+#27 3.292 Collecting sqlglot>=25.0 (from eai==0.1.0)
+#27 3.304   Downloading sqlglot-30.33.0-py3-none-any.whl.metadata (25 kB)
+#27 3.356 Collecting tree-sitter>=0.23 (from eai==0.1.0)
+#27 3.371   Downloading tree_sitter-0.27.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (9.9 kB)
+#27 3.392 Collecting tree-sitter-java>=0.23 (from eai==0.1.0)
+#27 3.406   Downloading tree_sitter_java-0.23.5-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (1.7 kB)
+#27 3.418 Collecting rank-bm25>=0.2.2 (from eai==0.1.0)
+#27 3.431   Downloading rank_bm25-0.2.2-py3-none-any.whl.metadata (3.2 kB)
+#27 3.473 Collecting qdrant-client>=1.10 (from eai==0.1.0)
+#27 3.483   Downloading qdrant_client-1.20.0-py3-none-any.whl.metadata (11 kB)
+#27 3.515 Collecting networkx>=3.2 (from eai==0.1.0)
+#27 3.528   Downloading networkx-3.7-py3-none-any.whl.metadata (6.7 kB)
+#27 3.741 Collecting sqlalchemy>=2.0 (from eai==0.1.0)
+#27 3.755   Downloading sqlalchemy-2.1.9-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (9.7 kB)
+#27 3.838 Collecting openai>=1.40 (from eai==0.1.0)
+#27 3.852   Downloading openai-3.57.0-py3-none-any.whl.metadata (45 kB)
+#27 3.918 Collecting httpx>=0.27 (from eai==0.1.0)
+#27 3.942   Downloading httpx-0.28.1-py3-none-any.whl.metadata (7.1 kB)
+#27 3.973 Collecting prometheus-client<1,>=0.21 (from eai==0.1.0)
+#27 3.985   Downloading prometheus_client-0.26.0-py3-none-any.whl.metadata (2.1 kB)
+#27 4.026 Collecting opentelemetry-sdk<2,>=1.32 (from eai==0.1.0)
+#27 4.040   Downloading opentelemetry_sdk-1.45.2-py3-none-any.whl.metadata (1.6 kB)
+#27 4.078 Collecting opentelemetry-exporter-otlp-proto-http<2,>=1.32 (from eai==0.1.0)
+#27 4.108   Downloading opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl.metadata (3.0 kB)
+#27 4.189 Collecting fastmcp<5,>=4.1 (from eai==0.1.0)
+#27 4.203   Downloading fastmcp-4.2.5-py3-none-any.whl.metadata (9.5 kB)
+#27 4.263 Collecting langgraph<2,>=1.2 (from eai==0.1.0)
+#27 4.274   Downloading langgraph-1.2.24-py3-none-any.whl.metadata (4.9 kB)
+#27 4.296 Collecting langgraph-checkpoint-sqlite<4,>=3.1 (from eai==0.1.0)
+#27 4.319   Downloading langgraph_checkpoint_sqlite-3.1.3-py3-none-any.whl.metadata (4.8 kB)
+#27 4.339 Collecting pyjwt<3,>=2.8 (from eai==0.1.0)
+#27 4.349   Downloading pyjwt-2.15.1-py3-none-any.whl.metadata (3.5 kB)
+#27 4.374 Collecting fastembed>=0.4 (from eai==0.1.0)
+#27 4.389   Downloading fastembed-0.9.1-py3-none-any.whl.metadata (10 kB)
+#27 4.408 Collecting psycopg>=3.1 (from psycopg[binary]>=3.1; extra == "postgres"->eai==0.1.0)
+#27 4.420   Downloading psycopg-3.3.9-py3-none-any.whl.metadata (4.4 kB)
+#27 4.443 Collecting langgraph-checkpoint-postgres<4,>=3.2 (from eai==0.1.0)
+#27 4.455   Downloading langgraph_checkpoint_postgres-3.2.1-py3-none-any.whl.metadata (6.8 kB)
+#27 4.721 Collecting pbixray>=0.3 (from eai==0.1.0)
+#27 4.730   Downloading pbixray-0.15.5-py3-none-any.whl.metadata (9.7 kB)
+#27 4.764 Collecting starlette>=1.6.0 (from fastapi>=0.115->eai==0.1.0)
+#27 4.776   Downloading starlette-1.10.0-py3-none-any.whl.metadata (6.6 kB)
+#27 4.796 Collecting anyio>=4.1.0 (from fastapi>=0.115->eai==0.1.0)
+#27 4.808   Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+#27 4.839 Collecting typing-extensions>=4.8.0 (from fastapi>=0.115->eai==0.1.0)
+#27 4.849   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+#27 4.869 Collecting typing-inspection>=0.4.2 (from fastapi>=0.115->eai==0.1.0)
+#27 4.879   Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+#27 4.895 Collecting annotated-doc>=0.0.2 (from fastapi>=0.115->eai==0.1.0)
+#27 4.908   Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+#27 4.927 Collecting opentelemetry-api>=1.44.0 (from fastapi>=0.115->eai==0.1.0)
+#27 4.939   Downloading opentelemetry_api-1.45.2-py3-none-any.whl.metadata (1.4 kB)
+#27 5.052 Collecting numpy>=1.26 (from fastembed>=0.4->eai==0.1.0)
+#27 5.065   Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl.metadata (6.6 kB)
+#27 5.109 Collecting onnxruntime!=1.20.0,!=1.24.0,!=1.24.1,>=1.17.0 (from fastembed>=0.4->eai==0.1.0)
+#27 5.122   Downloading onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_aarch64.whl.metadata (5.8 kB)
+#27 5.156 Collecting tqdm<5,>=4.66 (from fastembed>=0.4->eai==0.1.0)
+#27 5.169   Downloading tqdm-4.70.1-py3-none-any.whl.metadata (57 kB)
+#27 5.200 Collecting requests<3,>=2.31 (from fastembed>=0.4->eai==0.1.0)
+#27 5.215   Downloading requests-2.34.2-py3-none-any.whl.metadata (4.8 kB)
+#27 5.334 Collecting tokenizers<1.0,>=0.15 (from fastembed>=0.4->eai==0.1.0)
+#27 ...
+
+#23 [web build 6/6] RUN npm run build
+#23 9.031 ✔ Building...
+#23 9.032 Initial chunk files | Names         |  Raw size | Estimated transfer size
+#23 9.032 chunk-4M3KOLFO.js   | -             | 178.73 kB |                53.38 kB
+#23 9.032 chunk-63MV5KGD.js   | -             |  92.12 kB |                23.20 kB
+#23 9.032 chunk-MWIXQSXO.js   | -             |  33.65 kB |                 7.32 kB
+#23 9.032 main-HTQYXGMB.js    | main          |  23.51 kB |                 6.22 kB
+#23 9.032 styles-5J6DSW3Z.css | styles        |  11.38 kB |                 2.99 kB
+#23 9.032 chunk-HDB5TTIM.js   | -             |   5.79 kB |                 1.99 kB
+#23 9.032 chunk-SWPM2WRW.js   | -             |   1.74 kB |               665 bytes
+#23 9.032 
+#23 9.032                     | Initial total | 346.91 kB |                95.78 kB
+#23 9.032 
+#23 9.032 Lazy chunk files    | Names         |  Raw size | Estimated transfer size
+#23 9.032 chunk-NPOF6VXF.js   | -             |  51.32 kB |                14.37 kB
+#23 9.032 chunk-ZNJZH3UZ.js   | agents        |  47.61 kB |                12.46 kB
+#23 9.032 chunk-MMXV27EG.js   | chat          |  38.97 kB |                10.01 kB
+#23 9.032 chunk-BN5SA7A7.js   | workspaces    |  20.02 kB |                 5.75 kB
+#23 9.032 chunk-T5WML7HV.js   | -             |  17.66 kB |                 4.99 kB
+#23 9.032 chunk-CN2CKKJD.js   | -             |  17.31 kB |                 6.03 kB
+#23 9.032 chunk-V2SJMOJ6.js   | -             |  14.14 kB |                 4.20 kB
+#23 9.032 chunk-ESPRTQDO.js   | -             |  13.04 kB |                 3.87 kB
+#23 9.032 chunk-C6ZS3DRU.js   | memory        |  12.36 kB |                 3.73 kB
+#23 9.032 chunk-F4UW6KQT.js   | overview      |  12.18 kB |                 3.72 kB
+#23 9.032 chunk-6XL27YV3.js   | sign-in       |   9.03 kB |                 2.78 kB
+#23 9.032 chunk-HQYJ7RFG.js   | -             |   7.69 kB |                 2.87 kB
+#23 9.032 chunk-W2VIZS7C.js   | map-page      |   4.25 kB |                 1.70 kB
+#23 9.032 chunk-A34UPG6C.js   | flow-page     |   3.81 kB |                 1.60 kB
+#23 9.032 chunk-BVA37UDJ.js   | data-page     |   1.44 kB |               707 bytes
+#23 9.032 ...and 1 more lazy chunks files. Use "--verbose" to show all the files.
+#23 9.032 
+#23 9.032 Application bundle generation complete. [8.261 seconds] - 2026-11-23T15:39:20.832Z
+#23 9.032 
+#23 9.034 Output location: /web/dist
+#23 9.034 
+#23 DONE 9.3s
+
+#27 [estate-init  6/15] RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
+#27 5.348   Downloading tokenizers-0.23.3-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (9.8 kB)
+#27 5.405 Collecting huggingface-hub<2.0,>=0.20 (from fastembed>=0.4->eai==0.1.0)
+#27 5.422   Downloading huggingface_hub-1.33.0-py3-none-any.whl.metadata (16 kB)
+#27 5.450 Collecting loguru<0.8,>=0.7.2 (from fastembed>=0.4->eai==0.1.0)
+#27 5.462   Downloading loguru-0.7.3-py3-none-any.whl.metadata (22 kB)
+#27 5.576 Collecting pillow<14.0,>=10.3.0 (from fastembed>=0.4->eai==0.1.0)
+#27 5.589   Downloading pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl.metadata (9.1 kB)
+#27 5.638 Collecting mmh3<6.0.0,>=4.1.0 (from fastembed>=0.4->eai==0.1.0)
+#27 5.651   Downloading mmh3-5.3.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (13 kB)
+#27 5.677 Collecting py-rust-stemmers<0.2,>=0.1.0 (from fastembed>=0.4->eai==0.1.0)
+#27 5.692   Downloading py_rust_stemmers-0.1.8-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (3.5 kB)
+#27 5.710 Collecting fastmcp-slim==4.2.5 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.721   Downloading fastmcp_slim-4.2.5-py3-none-any.whl.metadata (11 kB)
+#27 5.742 Collecting mcp-types<3.0.0,>=2.0.0 (from fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.751   Downloading mcp_types-2.3.0-py3-none-any.whl.metadata (1.9 kB)
+#27 5.777 Collecting platformdirs>=4.0.0 (from fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.786   Downloading platformdirs-4.14.8-py3-none-any.whl.metadata (5.7 kB)
+#27 ...
+
+#28 [web stage-1 3/3] COPY --from=build /web/dist /usr/share/nginx/html
+#28 DONE 0.0s
+
+#27 [estate-init  6/15] RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
+#27 5.807 Collecting pydantic-settings>=2.0.0 (from fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.817   Downloading pydantic_settings-2.16.3-py3-none-any.whl.metadata (4.0 kB)
+#27 5.843 Collecting python-dotenv>=1.1.0 (from fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.855   Downloading python_dotenv-1.2.4-py3-none-any.whl.metadata (29 kB)
+#27 5.883 Collecting rich>=13.9.4 (from fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.893   Downloading rich-15.0.0-py3-none-any.whl.metadata (18 kB)
+#27 5.924 Collecting authlib>=1.9.5 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.939   Downloading authlib-1.9.10-py2.py3-none-any.whl.metadata (10 kB)
+#27 5.957 Collecting exceptiongroup>=1.2.2 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.969   Downloading exceptiongroup-1.3.2-py3-none-any.whl.metadata (7.1 kB)
+#27 5.984 Collecting httpx2>=2.5.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 5.994   Downloading httpx2-2.16.2-py3-none-any.whl.metadata (10.0 kB)
+#27 6.018 Collecting mcp<3.0.0,>=2.3.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.029   Downloading mcp-2.3.0-py3-none-any.whl.metadata (6.6 kB)
+#27 6.047 Collecting py-key-value-aio<0.6.0,>=0.4.6 (from py-key-value-aio[filetree,memory]<0.6.0,>=0.4.6; extra == "client"->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.056   Downloading py_key_value_aio-0.5.0-py3-none-any.whl.metadata (16 kB)
+#27 6.086 Collecting certifi>=2026.10.19 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.099   Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+#27 6.125 Collecting cyclopts>=4.0.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.136   Downloading cyclopts-5.5.2-py3-none-any.whl.metadata (12 kB)
+#27 6.153 Collecting griffelib>=2.0.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.163   Downloading griffelib-2.4.1-py3-none-any.whl.metadata (1.9 kB)
+#27 6.180 Collecting joserfc>=1.7.6 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.195   Downloading joserfc-1.8.0-py3-none-any.whl.metadata (3.1 kB)
+#27 6.211 Collecting jsonref>=1.1.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 ...
+
+#29 [web] exporting to image
+#29 exporting layers 0.0s done
+#29 exporting manifest sha256:b821ffdf427028ed9bd847a78af331d2bec422ba53de7794bc77d1b7e01508de done
+#29 exporting config sha256:8f1a540b7fa1f40ad9bdfbbfa465c07725d4fb7e978805470db43f63a3485b71 done
+#29 exporting attestation manifest sha256:9d09af817068959afc4fc890a57bd9ce3494c72240e3cd189b66d47a266f7fec done
+#29 exporting manifest list sha256:33bc94786cd136f464157c9f9f97fb62635bc56d233b1e8d78530f7820def880 done
+#29 naming to docker.io/library/eai-mac-proof-20261123210512-web:latest done
+#29 unpacking to docker.io/library/eai-mac-proof-20261123210512-web:latest 0.4s done
+#29 DONE 0.5s
+
+#27 [estate-init  6/15] RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
+#27 6.221   Downloading jsonref-1.1.0-py3-none-any.whl.metadata (2.7 kB)
+#27 6.236 Collecting jsonschema-path>=0.3.4 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.245   Downloading jsonschema_path-0.5.0-py3-none-any.whl.metadata (8.1 kB)
+#27 6.267 Collecting jsonschema>=4.20.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.280   Downloading jsonschema-4.26.0-py3-none-any.whl.metadata (7.6 kB)
+#27 6.299 Collecting openapi-pydantic>=0.6.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.313   Downloading openapi_pydantic-0.6.0-py3-none-any.whl.metadata (12 kB)
+#27 ...
+
+#30 [web] resolving provenance for metadata file
+#30 DONE 0.0s
+
+#27 [estate-init  6/15] RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
+#27 6.341 Collecting packaging>=24.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.354   Downloading packaging-26.3-py3-none-any.whl.metadata (3.5 kB)
+#27 6.370 Collecting pyperclip>=1.9.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.381   Downloading pyperclip-1.11.0-py3-none-any.whl.metadata (2.4 kB)
+#27 6.398 Collecting python-multipart>=0.0.26 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.409   Downloading python_multipart-0.0.34-py3-none-any.whl.metadata (6.3 kB)
+#27 6.427 Collecting uncalled-for>=0.6.1 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.439   Downloading uncalled_for-0.6.2-py3-none-any.whl.metadata (4.3 kB)
+#27 6.522 Collecting watchfiles>=1.0.0 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.534   Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (4.9 kB)
+#27 6.610 Collecting websockets>=15.0.1 (from fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 6.621   Downloading websockets-17.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (6.3 kB)
+#27 6.651 Collecting httpcore==1.* (from httpx>=0.27->eai==0.1.0)
+#27 6.662   Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+#27 6.682 Collecting idna (from httpx>=0.27->eai==0.1.0)
+#27 6.692   Downloading idna-3.20-py3-none-any.whl.metadata (7.2 kB)
+#27 6.709 Collecting h11>=0.16 (from httpcore==1.*->httpx>=0.27->eai==0.1.0)
+#27 6.733   Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+#27 6.781 Collecting langchain-core<2,>=1.4.7 (from langgraph<2,>=1.2->eai==0.1.0)
+#27 6.791   Downloading langchain_core-1.8.4-py3-none-any.whl.metadata (4.7 kB)
+#27 6.811 Collecting langgraph-checkpoint<5.0.0,>=4.3.0 (from langgraph<2,>=1.2->eai==0.1.0)
+#27 6.823   Downloading langgraph_checkpoint-4.3.2-py3-none-any.whl.metadata (6.7 kB)
+#27 6.839 Collecting langgraph-prebuilt<1.2.0,>=1.1.3 (from langgraph<2,>=1.2->eai==0.1.0)
+#27 6.849   Downloading langgraph_prebuilt-1.1.3-py3-none-any.whl.metadata (6.9 kB)
+#27 6.874 Collecting langgraph-sdk<0.5.0,>=0.4.6 (from langgraph<2,>=1.2->eai==0.1.0)
+#27 6.885   Downloading langgraph_sdk-0.4.14-py3-none-any.whl.metadata (5.1 kB)
+#27 6.999 Collecting xxhash>=3.5.0 (from langgraph<2,>=1.2->eai==0.1.0)
+#27 7.010   Downloading xxhash-4.1.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (18 kB)
+#27 7.168 Collecting orjson>=3.11.5 (from langgraph-checkpoint-postgres<4,>=3.2->eai==0.1.0)
+#27 7.178   Downloading orjson-3.13.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (42 kB)
+#27 7.200 Collecting psycopg-pool>=3.2.0 (from langgraph-checkpoint-postgres<4,>=3.2->eai==0.1.0)
+#27 7.209   Downloading psycopg_pool-3.3.3-py3-none-any.whl.metadata (2.8 kB)
+#27 7.228 Collecting aiosqlite>=0.20 (from langgraph-checkpoint-sqlite<4,>=3.1->eai==0.1.0)
+#27 7.240   Downloading aiosqlite-0.22.1-py3-none-any.whl.metadata (4.3 kB)
+#27 7.267 Collecting sqlite-vec>=0.1.6 (from langgraph-checkpoint-sqlite<4,>=3.1->eai==0.1.0)
+#27 7.280   Downloading sqlite_vec-0.1.9-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (198 bytes)
+#27 7.349 Collecting jiter<1,>=0.16.0 (from openai>=1.40->eai==0.1.0)
+#27 7.362   Downloading jiter-0.19.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (5.2 kB)
+#27 7.409 Collecting sniffio (from openai>=1.40->eai==0.1.0)
+#27 7.420   Downloading sniffio-1.3.1-py3-none-any.whl.metadata (3.9 kB)
+#27 7.444 Collecting googleapis-common-protos~=1.52 (from opentelemetry-exporter-otlp-proto-http<2,>=1.32->eai==0.1.0)
+#27 7.453   Downloading googleapis_common_protos-1.76.0-py3-none-any.whl.metadata (8.5 kB)
+#27 7.473 Collecting opentelemetry-exporter-http-transport==0.66b2 (from opentelemetry-exporter-http-transport[requests]==0.66b2->opentelemetry-exporter-otlp-proto-http<2,>=1.32->eai==0.1.0)
+#27 7.483   Downloading opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl.metadata (2.3 kB)
+#27 7.497 Collecting opentelemetry-exporter-otlp-common==0.66b2 (from opentelemetry-exporter-otlp-proto-http<2,>=1.32->eai==0.1.0)
+#27 7.508   Downloading opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl.metadata (1.9 kB)
+#27 7.525 Collecting opentelemetry-exporter-otlp-proto-common==1.45.2 (from opentelemetry-exporter-otlp-proto-http<2,>=1.32->eai==0.1.0)
+#27 7.535   Downloading opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl.metadata (1.8 kB)
+#27 7.554 Collecting opentelemetry-proto==1.45.2 (from opentelemetry-exporter-otlp-proto-http<2,>=1.32->eai==0.1.0)
+#27 7.564   Downloading opentelemetry_proto-1.45.2-py3-none-any.whl.metadata (2.3 kB)
+#27 7.673 Collecting protobuf<8.0,>=5.0 (from opentelemetry-proto==1.45.2->opentelemetry-exporter-otlp-proto-http<2,>=1.32->eai==0.1.0)
+#27 7.682   Downloading protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl.metadata (595 bytes)
+#27 7.705 Collecting opentelemetry-semantic-conventions==0.66b2 (from opentelemetry-sdk<2,>=1.32->eai==0.1.0)
+#27 7.717   Downloading opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl.metadata (2.4 kB)
+#27 7.943 Collecting xpress8 (from pbixray>=0.3->eai==0.1.0)
+#27 7.958   Downloading xpress8-0.1.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (3.0 kB)
+#27 8.195 Collecting xpress9 (from pbixray>=0.3->eai==0.1.0)
+#27 8.413   Downloading xpress9-0.3.9-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (3.5 kB)
+#27 8.665 Collecting xmhuffman>=0.3.0 (from pbixray>=0.3->eai==0.1.0)
+#27 8.682   Downloading xmhuffman-0.3.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (12 kB)
+#27 8.701 Collecting kaitaistruct (from pbixray>=0.3->eai==0.1.0)
+#27 8.713   Downloading kaitaistruct-0.11-py2.py3-none-any.whl.metadata (2.9 kB)
+#27 8.820 Collecting pandas (from pbixray>=0.3->eai==0.1.0)
+#27 8.832   Downloading pandas-3.1.1-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl.metadata (16 kB)
+#27 8.962 Collecting apsw (from pbixray>=0.3->eai==0.1.0)
+#27 8.972   Downloading apsw-3.54.1.0-cp312-cp312-manylinux_2_28_aarch64.whl.metadata (4.4 kB)
+#27 9.071 Collecting psycopg-binary==3.3.9 (from psycopg[binary]>=3.1; extra == "postgres"->eai==0.1.0)
+#27 9.081   Downloading psycopg_binary-3.3.9-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl.metadata (2.7 kB)
+#27 9.100 Collecting annotated-types>=0.6.0 (from pydantic>=2.7->eai==0.1.0)
+#27 9.113   Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+#27 9.573 Collecting pydantic-core==2.50.5 (from pydantic>=2.7->eai==0.1.0)
+#27 9.585   Downloading pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (6.6 kB)
+#27 9.839 Collecting grpcio>=1.41.0 (from qdrant-client>=1.10->eai==0.1.0)
+#27 9.854   Downloading grpcio-1.85.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (3.8 kB)
+#27 9.879 Collecting portalocker<5.0,>=2.7.0 (from qdrant-client>=1.10->eai==0.1.0)
+#27 9.892   Downloading portalocker-4.4.2-py3-none-any.whl.metadata (10 kB)
+#27 9.999 Collecting urllib3<3,>=1.26.14 (from qdrant-client>=1.10->eai==0.1.0)
+#27 10.01   Downloading urllib3-2.8.0-py3-none-any.whl.metadata (7.4 kB)
+#27 10.05 Collecting click>=7.0 (from uvicorn>=0.30->uvicorn[standard]>=0.30->eai==0.1.0)
+#27 10.06   Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+#27 10.09 Collecting httptools>=0.8.0 (from uvicorn[standard]>=0.30->eai==0.1.0)
+#27 10.10   Downloading httptools-0.9.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (3.5 kB)
+#27 10.14 Collecting uvloop>=0.15.1 (from uvicorn[standard]>=0.30->eai==0.1.0)
+#27 10.16   Downloading uvloop-0.23.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (5.1 kB)
+#27 10.20 Collecting httpcore2==2.16.2 (from httpx2>=2.5.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 10.22   Downloading httpcore2-2.16.2-py3-none-any.whl.metadata (28 kB)
+#27 10.24 Collecting truststore>=0.10 (from httpx2>=2.5.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 10.25   Downloading truststore-0.10.5-py3-none-any.whl.metadata (4.5 kB)
+#27 10.27 Collecting h2<5,>=3 (from httpx[http2]>=0.20.0->qdrant-client>=1.10->eai==0.1.0)
+#27 10.28   Downloading h2-4.4.1-py3-none-any.whl.metadata (3.8 kB)
+#27 10.32 Collecting filelock>=3.10.0 (from huggingface-hub<2.0,>=0.20->fastembed>=0.4->eai==0.1.0)
+#27 10.33   Downloading filelock-4.3.0-py3-none-any.whl.metadata (2.3 kB)
+#27 10.35 Collecting fsspec>=2023.5.0 (from huggingface-hub<2.0,>=0.20->fastembed>=0.4->eai==0.1.0)
+#27 10.36   Downloading fsspec-2026.9.0-py3-none-any.whl.metadata (10 kB)
+#27 10.41 Collecting hf-xet<2.0.0,>=1.6.0 (from huggingface-hub<2.0,>=0.20->fastembed>=0.4->eai==0.1.0)
+#27 10.42   Downloading hf_xet-1.8.0-cp38-abi3-manylinux_2_28_aarch64.whl.metadata (4.9 kB)
+#27 10.46 Collecting jsonpatch>=1.33.0 (from langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 10.47   Downloading jsonpatch-1.48-py3-none-any.whl.metadata (4.9 kB)
+#27 10.49 Collecting langchain-protocol>=0.0.22 (from langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 10.50   Downloading langchain_protocol-0.0.22-py3-none-any.whl.metadata (2.4 kB)
+#27 10.57 Collecting langsmith<1.0.0,>=0.14.9 (from langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 10.58   Downloading langsmith-0.16.0-py3-none-any.whl.metadata (40 kB)
+#27 10.61 Collecting tenacity!=8.4.0,>=8.1.0 (from langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 10.62   Downloading tenacity-9.2.1-py3-none-any.whl.metadata (1.4 kB)
+#27 10.70 Collecting uuid-utils>=0.12.0 (from langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 10.71   Downloading uuid_utils-1.2.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (6.4 kB)
+#27 10.77 Collecting ormsgpack>=1.12.0 (from langgraph-checkpoint<5.0.0,>=4.3.0->langgraph<2,>=1.2->eai==0.1.0)
+#27 10.78   Downloading ormsgpack-1.13.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (3.2 kB)
+#27 10.84 Collecting flatbuffers (from onnxruntime!=1.20.0,!=1.24.0,!=1.24.1,>=1.17.0->fastembed>=0.4->eai==0.1.0)
+#27 10.85   Downloading flatbuffers-25.12.19-py2.py3-none-any.whl.metadata (1.0 kB)
+#27 10.95 Collecting charset_normalizer<4,>=2 (from requests<3,>=2.31->fastembed>=0.4->eai==0.1.0)
+#27 10.97   Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (43 kB)
+#27 11.05 Collecting python-dateutil>=2.9.0 (from pandas->pbixray>=0.3->eai==0.1.0)
+#27 11.07   Downloading python_dateutil-4.0.0-py3-none-any.whl.metadata (7.3 kB)
+#27 11.23 Collecting cryptography>=45.0.1 (from authlib>=1.9.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.25   Downloading cryptography-50.0.2-cp311-abi3-manylinux_2_34_aarch64.whl.metadata (4.4 kB)
+#27 11.27 Collecting attrs>=23.1.0 (from cyclopts>=4.0.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.28   Downloading attrs-26.1.0-py3-none-any.whl.metadata (8.8 kB)
+#27 11.30 Collecting docstring-parser<4.0,>=0.15 (from cyclopts>=4.0.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.31   Downloading docstring_parser-0.18.0-py3-none-any.whl.metadata (3.5 kB)
+#27 11.32 Collecting rich-rst<3,>=2.0.1 (from cyclopts>=4.0.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.33   Downloading rich_rst-2.2.0-py3-none-any.whl.metadata (5.0 kB)
+#27 11.37 Collecting hyperframe<7,>=6.1 (from h2<5,>=3->httpx[http2]>=0.20.0->qdrant-client>=1.10->eai==0.1.0)
+#27 11.37   Downloading hyperframe-6.1.0-py3-none-any.whl.metadata (4.3 kB)
+#27 11.39 Collecting hpack<5,>=4.2 (from h2<5,>=3->httpx[http2]>=0.20.0->qdrant-client>=1.10->eai==0.1.0)
+#27 11.40   Downloading hpack-4.2.0-py3-none-any.whl.metadata (3.3 kB)
+#27 11.42 Collecting jsonpointer>=3.8 (from jsonpatch>=1.33.0->langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 11.43   Downloading jsonpointer-3.12-py3-none-any.whl.metadata (2.7 kB)
+#27 11.46 Collecting jsonschema-specifications>=2023.03.6 (from jsonschema>=4.20.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.47   Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl.metadata (2.9 kB)
+#27 11.49 Collecting referencing>=0.28.4 (from jsonschema>=4.20.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.50   Downloading referencing-0.37.0-py3-none-any.whl.metadata (2.8 kB)
+#27 11.64 Collecting rpds-py>=0.25.0 (from jsonschema>=4.20.0->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.65   Downloading rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (4.1 kB)
+#27 11.67 Collecting pathable<0.7.0,>=0.6.0 (from jsonschema-path>=0.3.4->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.68   Downloading pathable-0.6.0-py3-none-any.whl.metadata (7.2 kB)
+#27 11.72 Collecting distro<2,>=1.7.0 (from langsmith<1.0.0,>=0.14.9->langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 11.72   Downloading distro-1.9.0-py3-none-any.whl.metadata (6.8 kB)
+#27 11.78 Collecting requests-toolbelt>=1.0.0 (from langsmith<1.0.0,>=0.14.9->langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 11.79   Downloading requests_toolbelt-1.0.0-py2.py3-none-any.whl.metadata (14 kB)
+#27 11.80 Collecting uuid-utils>=0.12.0 (from langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 11.81   Downloading uuid_utils-0.19.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl.metadata (6.4 kB)
+#27 11.86 Collecting zstandard>=0.23.0 (from langsmith<1.0.0,>=0.14.9->langchain-core<2,>=1.4.7->langgraph<2,>=1.2->eai==0.1.0)
+#27 11.87   Downloading zstandard-0.25.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (3.3 kB)
+#27 11.96 Collecting beartype>=0.20.0 (from py-key-value-aio<0.6.0,>=0.4.6->py-key-value-aio[filetree,memory]<0.6.0,>=0.4.6; extra == "client"->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 11.97   Downloading beartype-0.23.1-py3-none-any.whl.metadata (35 kB)
+#27 12.01 Collecting aiofile>=3.12.3 (from py-key-value-aio[filetree,memory]<0.6.0,>=0.4.6; extra == "client"->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.02   Downloading aiofile-3.12.3-py3-none-any.whl.metadata (17 kB)
+#27 12.05 Collecting cachetools>=5.0.0 (from py-key-value-aio[filetree,memory]<0.6.0,>=0.4.6; extra == "client"->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.07   Downloading cachetools-8.0.2-py3-none-any.whl.metadata (5.6 kB)
+#27 12.09 Collecting email-validator>=2.0.0 (from pydantic[email]>=2.12.0->fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.10   Downloading email_validator-2.4.0-py3-none-any.whl.metadata (26 kB)
+#27 12.13 Collecting tzdata (from python-dateutil>=2.9.0->pandas->pbixray>=0.3->eai==0.1.0)
+#27 12.14   Downloading tzdata-2026.6-py2.py3-none-any.whl.metadata (1.4 kB)
+#27 12.16 Collecting markdown-it-py>=2.2.0 (from rich>=13.9.4->fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.17   Downloading markdown_it_py-4.3.0-py3-none-any.whl.metadata (7.9 kB)
+#27 12.20 Collecting pygments<3.0.0,>=2.13.0 (from rich>=13.9.4->fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.20   Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+#27 12.26 Collecting caio~=0.12.0 (from aiofile>=3.12.3->py-key-value-aio[filetree,memory]<0.6.0,>=0.4.6; extra == "client"->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.27   Downloading caio-0.12.10-cp312-cp312-manylinux_2_34_aarch64.whl.metadata (4.6 kB)
+#27 12.35 Collecting cffi>=2.0.0 (from cryptography>=45.0.1->authlib>=1.9.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.36   Downloading cffi-2.1.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl.metadata (2.5 kB)
+#27 12.38 Collecting dnspython>=2.0.0 (from email-validator>=2.0.0->pydantic[email]>=2.12.0->fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.39   Downloading dnspython-2.9.2-py3-none-any.whl.metadata (5.8 kB)
+#27 12.43 Collecting mdurl~=0.1 (from markdown-it-py>=2.2.0->rich>=13.9.4->fastmcp-slim==4.2.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.44   Downloading mdurl-0.1.2-py3-none-any.whl.metadata (1.6 kB)
+#27 12.51 Collecting pycparser (from cffi>=2.0.0->cryptography>=45.0.1->authlib>=1.9.5->fastmcp-slim[client,server]==4.2.5->fastmcp<5,>=4.1->eai==0.1.0)
+#27 12.52   Downloading pycparser-3.12-py3-none-any.whl.metadata (9.7 kB)
+#27 12.55 Downloading fastapi-0.165.0-py3-none-any.whl (159 kB)
+#27 12.57 Downloading fastembed-0.9.1-py3-none-any.whl (150 kB)
+#27 12.58 Downloading fastmcp-4.2.5-py3-none-any.whl (8.2 kB)
+#27 12.60 Downloading fastmcp_slim-4.2.5-py3-none-any.whl (1.0 MB)
+#27 12.63    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.0/1.0 MB 30.9 MB/s eta 0:00:00
+#27 12.64 Downloading httpx-0.28.1-py3-none-any.whl (73 kB)
+#27 12.66 Downloading httpcore-1.0.9-py3-none-any.whl (78 kB)
+#27 12.67 Downloading langgraph-1.2.24-py3-none-any.whl (264 kB)
+#27 12.69 Downloading langgraph_checkpoint_postgres-3.2.1-py3-none-any.whl (56 kB)
+#27 12.70 Downloading langgraph_checkpoint_sqlite-3.1.3-py3-none-any.whl (41 kB)
+#27 12.71 Downloading networkx-3.7-py3-none-any.whl (2.1 MB)
+#27 12.77    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 33.4 MB/s eta 0:00:00
+#27 12.78 Downloading openai-3.57.0-py3-none-any.whl (2.5 MB)
+#27 12.86    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.5/2.5 MB 34.5 MB/s eta 0:00:00
+#27 12.87 Downloading opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl (22 kB)
+#27 12.89 Downloading opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl (12 kB)
+#27 12.90 Downloading opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl (12 kB)
+#27 12.91 Downloading opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl (15 kB)
+#27 12.92 Downloading opentelemetry_proto-1.45.2-py3-none-any.whl (72 kB)
+#27 12.94 Downloading opentelemetry_sdk-1.45.2-py3-none-any.whl (141 kB)
+#27 12.95 Downloading opentelemetry_api-1.45.2-py3-none-any.whl (60 kB)
+#27 12.97 Downloading opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl (206 kB)
+#27 12.99 Downloading pbixray-0.15.5-py3-none-any.whl (87 kB)
+#27 13.00 Downloading prometheus_client-0.26.0-py3-none-any.whl (64 kB)
+#27 13.02 Downloading psycopg-3.3.9-py3-none-any.whl (219 kB)
+#27 13.04 Downloading psycopg_binary-3.3.9-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl (4.1 MB)
+#27 13.18    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.1/4.1 MB 30.9 MB/s eta 0:00:00
+#27 13.19 Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+#27 13.22 Downloading pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (2.1 MB)
+#27 13.29    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.1/2.1 MB 26.5 MB/s eta 0:00:00
+#27 13.31 Downloading pyjwt-2.15.1-py3-none-any.whl (33 kB)
+#27 13.32 Downloading pyyaml-6.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (814 kB)
+#27 13.34    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 814.7/814.7 kB 38.4 MB/s eta 0:00:00
+#27 13.35 Downloading qdrant_client-1.20.0-py3-none-any.whl (471 kB)
+#27 13.38 Downloading rank_bm25-0.2.2-py3-none-any.whl (8.6 kB)
+#27 13.39 Downloading sqlalchemy-2.1.9-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (4.7 MB)
+#27 13.54    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.7/4.7 MB 31.4 MB/s eta 0:00:00
+#27 13.56 Downloading sqlglot-30.33.0-py3-none-any.whl (829 kB)
+#27 13.59    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 829.4/829.4 kB 25.2 MB/s eta 0:00:00
+#27 13.60 Downloading sse_starlette-3.7.1-py3-none-any.whl (18 kB)
+#27 13.62 Downloading tree_sitter-0.27.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (676 kB)
+#27 13.64    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 676.1/676.1 kB 27.5 MB/s eta 0:00:00
+#27 13.65 Downloading tree_sitter_java-0.23.5-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (85 kB)
+#27 13.66 Downloading uvicorn-0.54.0-py3-none-any.whl (87 kB)
+#27 13.68 Downloading aiosqlite-0.22.1-py3-none-any.whl (17 kB)
+#27 13.69 Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+#27 13.70 Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+#27 13.71 Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+#27 13.73 Downloading certifi-2026.11.20-py3-none-any.whl (127 kB)
+#27 13.74 Downloading click-8.5.1-py3-none-any.whl (126 kB)
+#27 13.76 Downloading googleapis_common_protos-1.76.0-py3-none-any.whl (307 kB)
+#27 13.79 Downloading grpcio-1.85.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (7.2 MB)
+#27 14.06    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.2/7.2 MB 26.3 MB/s eta 0:00:00
+#27 14.07 Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+#27 14.09 Downloading httptools-0.9.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (549 kB)
+#27 14.11    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 549.2/549.2 kB 20.4 MB/s eta 0:00:00
+#27 14.12 Downloading httpx2-2.16.2-py3-none-any.whl (97 kB)
+#27 14.13 Downloading httpcore2-2.16.2-py3-none-any.whl (85 kB)
+#27 14.15 Downloading huggingface_hub-1.33.0-py3-none-any.whl (846 kB)
+#27 14.18    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 846.4/846.4 kB 28.6 MB/s eta 0:00:00
+#27 14.19 Downloading idna-3.20-py3-none-any.whl (69 kB)
+#27 14.20 Downloading jiter-0.19.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (335 kB)
+#27 14.22 Downloading langchain_core-1.8.4-py3-none-any.whl (591 kB)
+#27 14.25    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 591.1/591.1 kB 27.2 MB/s eta 0:00:00
+#27 14.26 Downloading langgraph_checkpoint-4.3.2-py3-none-any.whl (58 kB)
+#27 14.27 Downloading langgraph_prebuilt-1.1.3-py3-none-any.whl (42 kB)
+#27 14.29 Downloading langgraph_sdk-0.4.14-py3-none-any.whl (171 kB)
+#27 14.30 Downloading loguru-0.7.3-py3-none-any.whl (61 kB)
+#27 14.32 Downloading mmh3-5.3.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (106 kB)
+#27 14.33 Downloading numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl (15.3 MB)
+#27 14.91    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 15.3/15.3 MB 26.3 MB/s eta 0:00:00
+#27 14.93 Downloading onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_aarch64.whl (23.2 MB)
+#27 15.98    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 23.2/23.2 MB 22.2 MB/s eta 0:00:00
+#27 15.99 Downloading orjson-3.13.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (129 kB)
+#27 16.01 Downloading pillow-13.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl (6.5 MB)
+#27 16.27    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 6.5/6.5 MB 25.0 MB/s eta 0:00:00
+#27 16.29 Downloading portalocker-4.4.2-py3-none-any.whl (129 kB)
+#27 16.31 Downloading protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl (344 kB)
+#27 16.33 Downloading psycopg_pool-3.3.3-py3-none-any.whl (40 kB)
+#27 16.34 Downloading py_rust_stemmers-0.1.8-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (316 kB)
+#27 16.37 Downloading python_dotenv-1.2.4-py3-none-any.whl (23 kB)
+#27 16.38 Downloading requests-2.34.2-py3-none-any.whl (73 kB)
+#27 16.39 Downloading sqlite_vec-0.1.9-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (160 kB)
+#27 16.42 Downloading starlette-1.10.0-py3-none-any.whl (80 kB)
+#27 16.43 Downloading tokenizers-0.23.3-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (3.5 MB)
+#27 16.56    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.5/3.5 MB 27.4 MB/s eta 0:00:00
+#27 16.57 Downloading tqdm-4.70.1-py3-none-any.whl (80 kB)
+#27 16.59 Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+#27 16.61 Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+#27 16.62 Downloading urllib3-2.8.0-py3-none-any.whl (135 kB)
+#27 16.64 Downloading uvloop-0.23.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (4.4 MB)
+#27 16.81    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.4/4.4 MB 25.1 MB/s eta 0:00:00
+#27 16.83 Downloading watchfiles-1.3.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (454 kB)
+#27 16.85 Downloading websockets-17.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (227 kB)
+#27 16.87 Downloading xmhuffman-0.3.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (564 kB)
+#27 16.89    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 564.6/564.6 kB 31.3 MB/s eta 0:00:00
+#27 16.90 Downloading xxhash-4.1.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (274 kB)
+#27 16.93 Downloading apsw-3.54.1.0-cp312-cp312-manylinux_2_28_aarch64.whl (3.6 MB)
+#27 17.05    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 3.6/3.6 MB 28.5 MB/s eta 0:00:00
+#27 17.07 Downloading kaitaistruct-0.11-py2.py3-none-any.whl (11 kB)
+#27 17.09 Downloading pandas-3.1.1-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl (11.5 MB)
+#27 17.55    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 11.5/11.5 MB 25.0 MB/s eta 0:00:00
+#27 17.56 Downloading sniffio-1.3.1-py3-none-any.whl (10 kB)
+#27 17.57 Downloading xpress8-0.1.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (467 kB)
+#27 17.61 Downloading xpress9-0.3.9-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (431 kB)
+#27 17.65 Downloading authlib-1.9.10-py2.py3-none-any.whl (267 kB)
+#27 17.68 Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl (239 kB)
+#27 17.71 Downloading cyclopts-5.5.2-py3-none-any.whl (301 kB)
+#27 17.73 Downloading exceptiongroup-1.3.2-py3-none-any.whl (16 kB)
+#27 17.75 Downloading filelock-4.3.0-py3-none-any.whl (244 kB)
+#27 17.77 Downloading fsspec-2026.9.0-py3-none-any.whl (221 kB)
+#27 17.80 Downloading griffelib-2.4.1-py3-none-any.whl (172 kB)
+#27 17.82 Downloading h2-4.4.1-py3-none-any.whl (62 kB)
+#27 17.84 Downloading hf_xet-1.8.0-cp38-abi3-manylinux_2_28_aarch64.whl (4.1 MB)
+#27 18.07    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.1/4.1 MB 17.4 MB/s eta 0:00:00
+#27 18.08 Downloading joserfc-1.8.0-py3-none-any.whl (73 kB)
+#27 18.10 Downloading jsonpatch-1.48-py3-none-any.whl (27 kB)
+#27 18.11 Downloading jsonref-1.1.0-py3-none-any.whl (9.4 kB)
+#27 18.12 Downloading jsonschema-4.26.0-py3-none-any.whl (90 kB)
+#27 18.14 Downloading jsonschema_path-0.5.0-py3-none-any.whl (24 kB)
+#27 18.15 Downloading langchain_protocol-0.0.22-py3-none-any.whl (7.6 kB)
+#27 18.16 Downloading langsmith-0.16.0-py3-none-any.whl (1.0 MB)
+#27 18.22    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.0/1.0 MB 18.5 MB/s eta 0:00:00
+#27 18.23 Downloading mcp-2.3.0-py3-none-any.whl (368 kB)
+#27 18.27 Downloading mcp_types-2.3.0-py3-none-any.whl (69 kB)
+#27 18.28 Downloading openapi_pydantic-0.6.0-py3-none-any.whl (96 kB)
+#27 18.30 Downloading ormsgpack-1.13.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (264 kB)
+#27 18.33 Downloading packaging-26.3-py3-none-any.whl (129 kB)
+#27 18.34 Downloading platformdirs-4.14.8-py3-none-any.whl (94 kB)
+#27 18.36 Downloading py_key_value_aio-0.5.0-py3-none-any.whl (172 kB)
+#27 18.38 Downloading pydantic_settings-2.16.3-py3-none-any.whl (82 kB)
+#27 18.40 Downloading pyperclip-1.11.0-py3-none-any.whl (11 kB)
+#27 18.42 Downloading python_dateutil-4.0.0-py3-none-any.whl (92 kB)
+#27 18.43 Downloading python_multipart-0.0.34-py3-none-any.whl (32 kB)
+#27 18.44 Downloading rich-15.0.0-py3-none-any.whl (310 kB)
+#27 18.47 Downloading tenacity-9.2.1-py3-none-any.whl (32 kB)
+#27 18.49 Downloading truststore-0.10.5-py3-none-any.whl (19 kB)
+#27 18.50 Downloading uncalled_for-0.6.2-py3-none-any.whl (20 kB)
+#27 18.52 Downloading uuid_utils-0.19.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (327 kB)
+#27 18.54 Downloading flatbuffers-25.12.19-py2.py3-none-any.whl (26 kB)
+#27 18.56 Downloading aiofile-3.12.3-py3-none-any.whl (22 kB)
+#27 18.57 Downloading attrs-26.1.0-py3-none-any.whl (67 kB)
+#27 18.59 Downloading beartype-0.23.1-py3-none-any.whl (1.6 MB)
+#27 18.68    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.6/1.6 MB 19.2 MB/s eta 0:00:00
+#27 18.69 Downloading cachetools-8.0.2-py3-none-any.whl (19 kB)
+#27 18.70 Downloading cryptography-50.0.2-cp311-abi3-manylinux_2_34_aarch64.whl (4.7 MB)
+#27 18.95    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.7/4.7 MB 19.2 MB/s eta 0:00:00
+#27 18.97 Downloading distro-1.9.0-py3-none-any.whl (20 kB)
+#27 18.98 Downloading docstring_parser-0.18.0-py3-none-any.whl (22 kB)
+#27 18.99 Downloading email_validator-2.4.0-py3-none-any.whl (36 kB)
+#27 19.01 Downloading hpack-4.2.0-py3-none-any.whl (34 kB)
+#27 19.03 Downloading hyperframe-6.1.0-py3-none-any.whl (13 kB)
+#27 19.04 Downloading jsonpointer-3.12-py3-none-any.whl (10 kB)
+#27 19.06 Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl (18 kB)
+#27 19.07 Downloading markdown_it_py-4.3.0-py3-none-any.whl (96 kB)
+#27 19.09 Downloading pathable-0.6.0-py3-none-any.whl (18 kB)
+#27 19.10 Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+#27 19.16    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 20.3 MB/s eta 0:00:00
+#27 19.17 Downloading referencing-0.37.0-py3-none-any.whl (26 kB)
+#27 19.19 Downloading requests_toolbelt-1.0.0-py2.py3-none-any.whl (54 kB)
+#27 19.21 Downloading rich_rst-2.2.0-py3-none-any.whl (279 kB)
+#27 19.26 Downloading rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl (373 kB)
+#27 19.32 Downloading zstandard-0.25.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (5.1 MB)
+#27 19.62    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 5.1/5.1 MB 17.3 MB/s eta 0:00:00
+#27 19.64 Downloading tzdata-2026.6-py2.py3-none-any.whl (348 kB)
+#27 19.67 Downloading caio-0.12.10-cp312-cp312-manylinux_2_34_aarch64.whl (164 kB)
+#27 19.68 Downloading cffi-2.1.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl (222 kB)
+#27 19.71 Downloading dnspython-2.9.2-py3-none-any.whl (360 kB)
+#27 19.74 Downloading mdurl-0.1.2-py3-none-any.whl (10.0 kB)
+#27 19.75 Downloading pycparser-3.12-py3-none-any.whl (62 kB)
+#27 19.96 Building wheels for collected packages: eai
+#27 19.97   Building wheel for eai (pyproject.toml): started
+#27 20.18   Building wheel for eai (pyproject.toml): finished with status 'done'
+#27 20.18   Created wheel for eai: filename=eai-0.1.0-py3-none-any.whl size=433639 sha256=e4bbf017029fbd71e9970979caf2c884ce57b099cceaacfc28bfec77dc3ea577
+#27 20.18   Stored in directory: /tmp/pip-ephem-wheel-cache-d87arfvz/wheels/54/1b/b7/aa63e25c8f14f4f2ae7b04e6097bdecb770e455c5c1ee0a600
+#27 20.18 Successfully built eai
+#27 20.33 Installing collected packages: sqlite-vec, pyperclip, flatbuffers, zstandard, xxhash, xpress9, xpress8, xmhuffman, websockets, uvloop, uuid-utils, urllib3, uncalled-for, tzdata, typing-extensions, truststore, tree-sitter-java, tree-sitter, tqdm, tenacity, sqlglot, sniffio, rpds-py, pyyaml, python-multipart, python-dotenv, pyjwt, pygments, pycparser, py-rust-stemmers, psycopg-binary, protobuf, prometheus-client, portalocker, platformdirs, pillow, pathable, packaging, ormsgpack, orjson, numpy, networkx, mmh3, mdurl, loguru, kaitaistruct, jsonref, jsonpointer, jiter, idna, hyperframe, httptools, hpack, hf-xet, h11, griffelib, fsspec, filelock, docstring-parser, dnspython, distro, click, charset_normalizer, certifi, caio, cachetools, beartype, attrs, apsw, annotated-types, annotated-doc, aiosqlite, uvicorn, typing-inspection, sqlalchemy, requests, referencing, rank-bm25, python-dateutil, pydantic-core, py-key-value-aio, psycopg-pool, psycopg, opentelemetry-proto, opentelemetry-api, onnxruntime, markdown-it-py, langchain-protocol, jsonpatch, httpcore2, httpcore, h2, grpcio, googleapis-common-protos, exceptiongroup, email-validator, cffi, anyio, aiofile, watchfiles, starlette, rich, requests-toolbelt, pydantic, pandas, opentelemetry-semantic-conventions, opentelemetry-exporter-otlp-proto-common, opentelemetry-exporter-http-transport, jsonschema-specifications, jsonschema-path, httpx2, httpx, cryptography, sse-starlette, rich-rst, pydantic-settings, pbixray, opentelemetry-sdk, openapi-pydantic, openai, mcp-types, langsmith, jsonschema, joserfc, huggingface-hub, fastapi, tokenizers, qdrant-client, opentelemetry-exporter-otlp-common, mcp, langchain-core, fastmcp-slim, cyclopts, authlib, opentelemetry-exporter-otlp-proto-http, langgraph-sdk, langgraph-checkpoint, fastembed, langgraph-prebuilt, langgraph-checkpoint-sqlite, langgraph-checkpoint-postgres, fastmcp, langgraph, eai
+#27 39.42 Successfully installed aiofile-3.12.3 aiosqlite-0.22.1 annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 apsw-3.54.1.0 attrs-26.1.0 authlib-1.9.10 beartype-0.23.1 cachetools-8.0.2 caio-0.12.10 certifi-2026.11.20 cffi-2.1.1 charset_normalizer-3.5.3 click-8.5.1 cryptography-50.0.2 cyclopts-5.5.2 distro-1.9.0 dnspython-2.9.2 docstring-parser-0.18.0 eai-0.1.0 email-validator-2.4.0 exceptiongroup-1.3.2 fastapi-0.165.0 fastembed-0.9.1 fastmcp-4.2.5 fastmcp-slim-4.2.5 filelock-4.3.0 flatbuffers-25.12.19 fsspec-2026.9.0 googleapis-common-protos-1.76.0 griffelib-2.4.1 grpcio-1.85.3 h11-0.16.0 h2-4.4.1 hf-xet-1.8.0 hpack-4.2.0 httpcore-1.0.9 httpcore2-2.16.2 httptools-0.9.0 httpx-0.28.1 httpx2-2.16.2 huggingface-hub-1.33.0 hyperframe-6.1.0 idna-3.20 jiter-0.19.0 joserfc-1.8.0 jsonpatch-1.48 jsonpointer-3.12 jsonref-1.1.0 jsonschema-4.26.0 jsonschema-path-0.5.0 jsonschema-specifications-2025.9.1 kaitaistruct-0.11 langchain-core-1.8.4 langchain-protocol-0.0.22 langgraph-1.2.24 langgraph-checkpoint-4.3.2 langgraph-checkpoint-postgres-3.2.1 langgraph-checkpoint-sqlite-3.1.3 langgraph-prebuilt-1.1.3 langgraph-sdk-0.4.14 langsmith-0.16.0 loguru-0.7.3 markdown-it-py-4.3.0 mcp-2.3.0 mcp-types-2.3.0 mdurl-0.1.2 mmh3-5.3.1 networkx-3.7 numpy-2.5.5 onnxruntime-1.32.0 openai-3.57.0 openapi-pydantic-0.6.0 opentelemetry-api-1.45.2 opentelemetry-exporter-http-transport-0.66b2 opentelemetry-exporter-otlp-common-0.66b2 opentelemetry-exporter-otlp-proto-common-1.45.2 opentelemetry-exporter-otlp-proto-http-1.45.2 opentelemetry-proto-1.45.2 opentelemetry-sdk-1.45.2 opentelemetry-semantic-conventions-0.66b2 orjson-3.13.0 ormsgpack-1.13.1 packaging-26.3 pandas-3.1.1 pathable-0.6.0 pbixray-0.15.5 pillow-13.0.0 platformdirs-4.14.8 portalocker-4.4.2 prometheus-client-0.26.0 protobuf-7.36.2 psycopg-3.3.9 psycopg-binary-3.3.9 psycopg-pool-3.3.3 py-key-value-aio-0.5.0 py-rust-stemmers-0.1.8 pycparser-3.12 pydantic-2.14.4 pydantic-core-2.50.5 pydantic-settings-2.16.3 pygments-2.21.0 pyjwt-2.15.1 pyperclip-1.11.0 python-dateutil-4.0.0 python-dotenv-1.2.4 python-multipart-0.0.34 pyyaml-6.0.4 qdrant-client-1.20.0 rank-bm25-0.2.2 referencing-0.37.0 requests-2.34.2 requests-toolbelt-1.0.0 rich-15.0.0 rich-rst-2.2.0 rpds-py-2026.9.1 sniffio-1.3.1 sqlalchemy-2.1.9 sqlglot-30.33.0 sqlite-vec-0.1.9 sse-starlette-3.7.1 starlette-1.10.0 tenacity-9.2.1 tokenizers-0.23.3 tqdm-4.70.1 tree-sitter-0.27.0 tree-sitter-java-0.23.5 truststore-0.10.5 typing-extensions-4.16.0 typing-inspection-0.4.5 tzdata-2026.6 uncalled-for-0.6.2 urllib3-2.8.0 uuid-utils-0.19.0 uvicorn-0.54.0 uvloop-0.23.0 watchfiles-1.3.0 websockets-17.4 xmhuffman-0.3.2 xpress8-0.1.1 xpress9-0.3.9 xxhash-4.1.0 zstandard-0.25.0
+#27 39.42 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#27 39.57 
+#27 39.57 [notice] A new release of pip is available: 25.0.1 -> 26.3
+#27 39.57 [notice] To update, run: pip install --upgrade pip
+#27 DONE 40.1s
+
+#31 [estate-init  7/15] COPY config ./config
+#31 DONE 0.1s
+
+#32 [estate-init  8/15] COPY prompts ./prompts
+#32 DONE 0.0s
+
+#33 [estate-init  9/15] COPY demo-estate ./demo-estate
+#33 DONE 0.0s
+
+#34 [estate-init 10/15] COPY datasets ./datasets
+#34 DONE 0.1s
+
+#35 [estate-init 11/15] COPY [Sample Data, ./Sample Data/]
+#35 DONE 0.1s
+
+#36 [estate-init 12/15] COPY scripts ./scripts
+#36 DONE 0.0s
+
+#37 [estate-init 13/15] COPY eval ./eval
+#37 DONE 0.0s
+
+#38 [estate-init 14/15] COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
+#38 DONE 0.0s
+
+#39 [estate-init 15/15] RUN sed -i 's/\r$//' /usr/local/bin/api-entrypoint.sh && chmod +x /usr/local/bin/api-entrypoint.sh
+#39 DONE 0.1s
+
+#40 [estate-init] exporting to image
+#40 exporting layers
+#40 exporting layers 13.7s done
+#40 exporting manifest sha256:b4b73ee7c394f4e6d36536a79834aca9fc6c3fc6c322894af91d4ca07b389f18 done
+#40 exporting config sha256:45d77db5fa5df19f621889932635cd018fd613d894e98049b905d0c686195510 done
+#40 exporting attestation manifest sha256:6a51aad384cb952cfeb789ba46588eb081ca3c55e77a62c3c6ce85a9cf60bf00 done
+#40 exporting manifest list sha256:c9136f9ec7e12ebb27ab98fb5271854752e15f526caca058f44c70a12880b5eb done
+#40 naming to docker.io/library/enterprise-ai-capstone-runtime:latest done
+#40 unpacking to docker.io/library/enterprise-ai-capstone-runtime:latest
+#40 unpacking to docker.io/library/enterprise-ai-capstone-runtime:latest 6.3s done
+#40 DONE 20.1s
+
+#41 [estate-init] resolving provenance for metadata file
+#41 DONE 0.0s
+ Image enterprise-ai-capstone-runtime Built 
+ Image eai-mac-proof-20261123210512-web Built 
+ Volume eai-mac-proof-20261123210512_eai-data Creating 
+ Volume eai-mac-proof-20261123210512_qdrant-data Creating 
+ Volume eai-mac-proof-20261123210512_pg-data Creating 
+ Volume eai-mac-proof-20261123210512_grafana-data Creating 
+ Volume eai-mac-proof-20261123210512_tempo-data Creating 
+ Network eai-mac-proof-20261123210512_default Creating 
+ Volume eai-mac-proof-20261123210512_pg-data Created 
+ Volume eai-mac-proof-20261123210512_grafana-data Created 
+ Volume eai-mac-proof-20261123210512_eai-data Created 
+ Volume eai-mac-proof-20261123210512_tempo-data Created 
+ Volume eai-mac-proof-20261123210512_qdrant-data Created 
+ Network eai-mac-proof-20261123210512_default Created 
+ Container eai-mac-proof-20261123210512-tempo-1 Creating 
+ Container eai-mac-proof-20261123210512-prometheus-1 Creating 
+ Container eai-mac-proof-20261123210512-qdrant-1 Creating 
+ Container eai-mac-proof-20261123210512-postgres-1 Creating 
+ Container eai-mac-proof-20261123210512-prometheus-1 Created 
+ Container eai-mac-proof-20261123210512-tempo-1 Created 
+ Container eai-mac-proof-20261123210512-grafana-1 Creating 
+ Container eai-mac-proof-20261123210512-qdrant-1 Created 
+ Container eai-mac-proof-20261123210512-postgres-1 Created 
+ Container eai-mac-proof-20261123210512-estate-init-1 Creating 
+ Container eai-mac-proof-20261123210512-grafana-1 Created 
+ Container eai-mac-proof-20261123210512-estate-init-1 Created 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Creating 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Creating 
+ Container eai-mac-proof-20261123210512-change-desk-1 Creating 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Creating 
+ Container eai-mac-proof-20261123210512-change-desk-1 Created 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Created 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Created 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Created 
+ Container eai-mac-proof-20261123210512-api-1 Creating 
+ Container eai-mac-proof-20261123210512-api-1 Created 
+ Container eai-mac-proof-20261123210512-web-1 Creating 
+ Container eai-mac-proof-20261123210512-web-1 Created 
+ Container eai-mac-proof-20261123210512-postgres-1 Starting 
+ Container eai-mac-proof-20261123210512-tempo-1 Starting 
+ Container eai-mac-proof-20261123210512-prometheus-1 Starting 
+ Container eai-mac-proof-20261123210512-qdrant-1 Starting 
+ Container eai-mac-proof-20261123210512-postgres-1 Started 
+ Container eai-mac-proof-20261123210512-postgres-1 Waiting 
+ Container eai-mac-proof-20261123210512-tempo-1 Started 
+ Container eai-mac-proof-20261123210512-prometheus-1 Started 
+ Container eai-mac-proof-20261123210512-grafana-1 Starting 
+ Container eai-mac-proof-20261123210512-grafana-1 Started 
+ Container eai-mac-proof-20261123210512-qdrant-1 Started 
+ Container eai-mac-proof-20261123210512-qdrant-1 Waiting 
+ Container eai-mac-proof-20261123210512-postgres-1 Healthy 
+ Container eai-mac-proof-20261123210512-qdrant-1 Healthy 
+ Container eai-mac-proof-20261123210512-estate-init-1 Starting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Started 
+ Container eai-mac-proof-20261123210512-estate-init-1 Waiting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Exited 
+ Container eai-mac-proof-20261123210512-change-desk-1 Starting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Starting 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Starting 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Starting 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Started 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Waiting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Started 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Waiting 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Started 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Waiting 
+ Container eai-mac-proof-20261123210512-change-desk-1 Started 
+ Container eai-mac-proof-20261123210512-change-desk-1 Waiting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Healthy 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Healthy 
+ Container eai-mac-proof-20261123210512-change-desk-1 Healthy 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Healthy 
+ Container eai-mac-proof-20261123210512-api-1 Starting 
+ Container eai-mac-proof-20261123210512-api-1 Started 
+ Container eai-mac-proof-20261123210512-api-1 Waiting 
+ Container eai-mac-proof-20261123210512-api-1 Error dependency api failed to start
+ Container eai-mac-proof-20261123210512-web-1 not started: condition "service_healthy" of service "api" not met 
+dependency failed to start: container eai-mac-proof-20261123210512-api-1 exited (3)

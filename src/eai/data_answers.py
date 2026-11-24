@@ -200,6 +200,7 @@ class DataAnswer:
     schema_tables: list[str] = field(default_factory=list)
     checked_filters: list[str] = field(default_factory=list)
     calls: list[dict] = field(default_factory=list)  # model calls: purpose, served by, cost reported
+    warnings: list[str] = field(default_factory=list)  # why the rows may not answer the question as asked
     seconds: float = 0.0
     how: str = "model"
     metric: dict | None = None
@@ -322,15 +323,31 @@ class DataAnswerService:
         # The team's onboarding guide: which status filter, grain and unit give the documented number.
         notes = sql_notes(self.settings, system)
         bound_filters += f"\n\nThe team's guide to this data (conventions and traps):\n{notes}" if notes else ""
-        messages = [{"role": "system", "content": self.sql_prompt.system()},
-                    {"role": "user", "content": f"Question: {question}\nSystem: {system}\n\nSchema:\n{linked.text}\n\n"
+        def opening(schema: Linked) -> list[dict]:
+            return [{"role": "system", "content": self.sql_prompt.system()},
+                    {"role": "user", "content": f"Question: {question}\nSystem: {system}\n\nSchema:\n{schema.text}\n\n"
                                               f"Versioned business definitions:\n{metric_context(self.settings, system)}"
                                               f"{bound_filters}"}]
+
+        messages = opening(linked)
+        widened = False
         result: QueryResult | None = None
         try:
             for attempt in range(MAX_REPAIRS + 1):
                 reply = await self._ask_model("sql" if attempt == 0 else "sql-repair", messages, ans.calls)
                 plan = json_object(reply) or {}
+                if plan.get("answerable") is False and not widened and len(linked.tables) < len(db.objects()):
+                    # The model saw only a shortlist, and the table that records the answer can be missing from it
+                    # when the question does not use its name ("completed orders" lives in bi_v_sales). Before
+                    # saying the database does not record it, show a shortlist twice as long and ask once more.
+                    widened = True
+                    ans.attempts.append({"sql": "", "ok": False, "code": "unanswerable_on_shortlist",
+                                         "error": str(plan.get("reason") or "")[:300]})
+                    linked = link_schema(db, question, self.joins(system), limit=2 * SCHEMA_TABLES,
+                                         samples=run_sql is None)
+                    ans.schema_tables = linked.tables
+                    messages = opening(linked)
+                    continue
                 if plan.get("answerable") is False:
                     ans.status = "unanswerable"
                     ans.text = (f"The {system} sample database does not record that: "
@@ -342,11 +359,17 @@ class DataAnswerService:
                         raise SandboxError("invalid_sql", "The reply held no SQL query.")
                     self.validate_query(sql, system, question)
                     result = await run_sql(sql, system) if run_sql is not None else db.select(sql)
+                    tie = await self._hidden_tie(sql, system, question, run_sql, db)
+                    if tie and attempt < MAX_REPAIRS:
+                        raise SandboxError("hidden_tie", tie)
+                    if tie:  # still tied after the repairs: keep the rows, but the answer is not verified
+                        ans.warnings.append(tie)
                     ans.attempts.append({"sql": sql, "ok": True, "rows": len(result.rows)})
                     ans.sql = sql
                     ans.checked_filters = [f.label for f in filters]
                     break
                 except SandboxError as exc:
+                    result = None
                     ans.attempts.append({"sql": sql, "ok": False, "code": exc.code, "error": str(exc)[:300]})
                     if exc.code in STOP_CODES:  # refused by a hook, or unfixable: another query will not help
                         ans.text, ans.refused = f"The query was not run: {exc}", exc.code
@@ -364,7 +387,25 @@ class DataAnswerService:
             return self._done(ans, t0)
         ans.columns, ans.rows, ans.truncated = result.columns, result.rows, result.truncated
         await self._write(ans, question)
+        if ans.warnings and ans.status == "verified":
+            # The numbers trace to the rows, but the rows do not answer the question as asked.
+            ans.status = "not_verified"
+            ans.text += "\n\nNot verified: " + " ".join(ans.warnings)
         return self._done(ans, t0)
+
+    async def _hidden_tie(self, sql: str, system: str, question: str, run_sql, db: SandboxDB) -> str | None:
+        """When a superlative question's query keeps one row with LIMIT 1, ask for two: equal values mean a tie."""
+        from eai.query_semantics import tie_probe, tie_problem
+
+        probe = tie_probe(sql, question)
+        if probe is None:
+            return None
+        try:
+            checked = db.check(probe[0])
+            rows = (await run_sql(checked, system) if run_sql is not None else db.select(checked)).rows
+        except SandboxError:
+            return None
+        return tie_problem(rows, probe[1])
 
     async def _metric_answer(self, question, curated, run_sql, start, end, t0, limit=None) -> DataAnswer:
         from eai.operations import metric_sql

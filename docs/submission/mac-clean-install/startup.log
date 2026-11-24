@@ -1,0 +1,223 @@
+ Image enterprise-ai-capstone-runtime Building 
+ Image eai-mac-proof-20261123210512-web Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.15kB done
+#1 DONE 0.0s
+
+#2 [estate-init internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.02kB done
+#2 DONE 0.0s
+
+#3 [web internal] load build definition from Dockerfile
+#3 transferring dockerfile: 438B done
+#3 DONE 0.0s
+
+#4 [estate-init internal] load metadata for docker.io/library/python:3.12-slim
+#4 ...
+
+#5 [auth] library/node:pull token for registry-1.docker.io
+#5 DONE 0.0s
+
+#6 [auth] library/python:pull token for registry-1.docker.io
+#6 DONE 0.0s
+
+#7 [auth] library/nginx:pull token for registry-1.docker.io
+#7 DONE 0.0s
+
+#8 [web internal] load metadata for docker.io/library/node:22-alpine
+#8 ...
+
+#4 [estate-init internal] load metadata for docker.io/library/python:3.12-slim
+#4 DONE 2.1s
+
+#9 [estate-init internal] load .dockerignore
+#9 transferring context: 309B done
+#9 DONE 0.0s
+
+#10 [estate-init  1/15] FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+#10 resolve docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b 0.0s done
+#10 DONE 0.0s
+
+#11 [web internal] load metadata for docker.io/library/nginx:1.27-alpine
+#11 DONE 2.1s
+
+#12 [estate-init internal] load build context
+#12 transferring context: 40.09kB 0.0s done
+#12 DONE 0.0s
+
+#13 [estate-init  4/15] COPY pyproject.toml README.md ./
+#13 CACHED
+
+#14 [estate-init  2/15] RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+#14 CACHED
+
+#15 [estate-init  6/15] RUN pip install --no-cache-dir ".[ml,postgres,powerbi]"
+#15 CACHED
+
+#16 [estate-init 13/15] COPY eval ./eval
+#16 CACHED
+
+#17 [estate-init  9/15] COPY demo-estate ./demo-estate
+#17 CACHED
+
+#18 [estate-init  3/15] WORKDIR /app
+#18 CACHED
+
+#19 [estate-init 14/15] COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
+#19 CACHED
+
+#20 [estate-init 11/15] COPY [Sample Data, ./Sample Data/]
+#20 CACHED
+
+#21 [estate-init  7/15] COPY config ./config
+#21 CACHED
+
+#22 [estate-init 12/15] COPY scripts ./scripts
+#22 CACHED
+
+#23 [estate-init  8/15] COPY prompts ./prompts
+#23 CACHED
+
+#24 [estate-init 10/15] COPY datasets ./datasets
+#24 CACHED
+
+#25 [estate-init  5/15] COPY src ./src
+#25 CACHED
+
+#26 [estate-init 15/15] RUN sed -i 's/\r$//' /usr/local/bin/api-entrypoint.sh && chmod +x /usr/local/bin/api-entrypoint.sh
+#26 CACHED
+
+#27 [estate-init] exporting to image
+#27 exporting layers done
+#27 exporting manifest sha256:b4b73ee7c394f4e6d36536a79834aca9fc6c3fc6c322894af91d4ca07b389f18 done
+#27 exporting config sha256:45d77db5fa5df19f621889932635cd018fd613d894e98049b905d0c686195510 done
+#27 exporting attestation manifest sha256:a94b2acb869f60da90c97859955d56e126a67d2c631d60f99ff35116668d73b1 done
+#27 exporting manifest list sha256:02c3f9f143066eeafe3539062af2ec470b2c719bcf94a49ca7c62be3d1d60d0a done
+#27 naming to docker.io/library/enterprise-ai-capstone-runtime:latest done
+#27 unpacking to docker.io/library/enterprise-ai-capstone-runtime:latest done
+#27 DONE 0.0s
+
+#8 [web internal] load metadata for docker.io/library/node:22-alpine
+#8 ...
+
+#28 [estate-init] resolving provenance for metadata file
+#28 DONE 0.0s
+
+#8 [web internal] load metadata for docker.io/library/node:22-alpine
+#8 DONE 2.6s
+
+#29 [web internal] load .dockerignore
+#29 transferring context: 101B done
+#29 DONE 0.0s
+
+#30 [web stage-1 1/3] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+#30 resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 done
+#30 DONE 0.0s
+
+#31 [web build 1/6] FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+#31 resolve docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a done
+#31 DONE 0.0s
+
+#32 [web internal] load build context
+#32 transferring context: 4.17kB done
+#32 DONE 0.0s
+
+#33 [web build 2/6] WORKDIR /web
+#33 CACHED
+
+#34 [web build 3/6] COPY package.json package-lock.json .npmrc ./
+#34 CACHED
+
+#35 [web build 4/6] RUN npm ci --no-audit --no-fund
+#35 CACHED
+
+#36 [web stage-1 2/3] COPY nginx.conf /etc/nginx/conf.d/default.conf
+#36 CACHED
+
+#37 [web build 5/6] COPY . .
+#37 CACHED
+
+#38 [web build 6/6] RUN npm run build
+#38 CACHED
+
+#39 [web stage-1 3/3] COPY --from=build /web/dist /usr/share/nginx/html
+#39 CACHED
+
+#40 [web] exporting to image
+#40 exporting layers done
+#40 exporting manifest sha256:b821ffdf427028ed9bd847a78af331d2bec422ba53de7794bc77d1b7e01508de done
+#40 exporting config sha256:8f1a540b7fa1f40ad9bdfbbfa465c07725d4fb7e978805470db43f63a3485b71 done
+#40 exporting attestation manifest sha256:2a326f0a36faea52e1696d776618377a18c2d1e4b4b9dbab323b9ecf0692f148 done
+#40 exporting manifest list sha256:f5b5f903898808b09ba8efdf596f814c334bffca77c102a4db87417f8b657d2d done
+#40 naming to docker.io/library/eai-mac-proof-20261123210512-web:latest done
+#40 unpacking to docker.io/library/eai-mac-proof-20261123210512-web:latest done
+#40 DONE 0.0s
+
+#41 [web] resolving provenance for metadata file
+#41 DONE 0.0s
+ Image enterprise-ai-capstone-runtime Built 
+ Image eai-mac-proof-20261123210512-web Built 
+ Container eai-mac-proof-20261123210512-prometheus-1 Starting 
+ Container eai-mac-proof-20261123210512-qdrant-1 Starting 
+ Container eai-mac-proof-20261123210512-tempo-1 Starting 
+ Container eai-mac-proof-20261123210512-postgres-1 Starting 
+ Container eai-mac-proof-20261123210512-prometheus-1 Started 
+ Container eai-mac-proof-20261123210512-qdrant-1 Started 
+ Container eai-mac-proof-20261123210512-qdrant-1 Waiting 
+ Container eai-mac-proof-20261123210512-tempo-1 Started 
+ Container eai-mac-proof-20261123210512-grafana-1 Starting 
+ Container eai-mac-proof-20261123210512-postgres-1 Started 
+ Container eai-mac-proof-20261123210512-postgres-1 Waiting 
+ Container eai-mac-proof-20261123210512-grafana-1 Started 
+ Container eai-mac-proof-20261123210512-qdrant-1 Healthy 
+ Container eai-mac-proof-20261123210512-postgres-1 Healthy 
+ Container eai-mac-proof-20261123210512-estate-init-1 Starting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Started 
+ Container eai-mac-proof-20261123210512-estate-init-1 Waiting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Exited 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Starting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Starting 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Starting 
+ Container eai-mac-proof-20261123210512-change-desk-1 Starting 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Started 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Waiting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Started 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Waiting 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Started 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Waiting 
+ Container eai-mac-proof-20261123210512-change-desk-1 Started 
+ Container eai-mac-proof-20261123210512-change-desk-1 Waiting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Healthy 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Healthy 
+ Container eai-mac-proof-20261123210512-change-desk-1 Healthy 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Healthy 
+ Container eai-mac-proof-20261123210512-api-1 Starting 
+ Container eai-mac-proof-20261123210512-api-1 Started 
+ Container eai-mac-proof-20261123210512-api-1 Waiting 
+ Container eai-mac-proof-20261123210512-api-1 Healthy 
+ Container eai-mac-proof-20261123210512-web-1 Starting 
+ Container eai-mac-proof-20261123210512-web-1 Started 
+ Container eai-mac-proof-20261123210512-change-desk-1 Waiting 
+ Container eai-mac-proof-20261123210512-web-1 Waiting 
+ Container eai-mac-proof-20261123210512-postgres-1 Waiting 
+ Container eai-mac-proof-20261123210512-grafana-1 Waiting 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Waiting 
+ Container eai-mac-proof-20261123210512-prometheus-1 Waiting 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Waiting 
+ Container eai-mac-proof-20261123210512-qdrant-1 Waiting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Waiting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Waiting 
+ Container eai-mac-proof-20261123210512-tempo-1 Waiting 
+ Container eai-mac-proof-20261123210512-api-1 Waiting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Exited 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Healthy 
+ Container eai-mac-proof-20261123210512-web-1 Healthy 
+ Container eai-mac-proof-20261123210512-tempo-1 Healthy 
+ Container eai-mac-proof-20261123210512-qdrant-1 Healthy 
+ Container eai-mac-proof-20261123210512-postgres-1 Healthy 
+ Container eai-mac-proof-20261123210512-prometheus-1 Healthy 
+ Container eai-mac-proof-20261123210512-grafana-1 Healthy 
+ Container eai-mac-proof-20261123210512-change-desk-1 Healthy 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Healthy 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Healthy 
+ Container eai-mac-proof-20261123210512-api-1 Healthy 

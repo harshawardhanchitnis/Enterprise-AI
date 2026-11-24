@@ -1,28 +1,22 @@
-# Builds the team image (docker/team/Dockerfile) on every push to main and publishes it as a private package:
+# Builds the team image (docker/team/Dockerfile) and publishes it as a private package:
 #   ghcr.io/harshawardhanchitnis/enterprise-ai-team:latest   (and :sha-<commit> for each build)
+#
+# Tested code only: this workflow does not run on a push by itself. CI (ci.yml) calls it for a push to main only
+# after its lint, Python tests, web tests and web build have all passed, so a commit that fails any of them never
+# reaches the image teammates pull. To rebuild by hand, re-run CI on main (Actions -> CI -> Run workflow).
 #
 # The package is private: only people given access to it can pull it. No API keys are used or baked in; the only
 # credential is the workflow's own short-lived GITHUB_TOKEN, which may write packages for this repository only.
-# The image is tested (it must start and answer /api/health) before it is pushed, so a broken build never
+# The image is also tested (it must start and answer /api/health) before it is pushed, so a broken build never
 # replaces the image teammates pull.
 name: Team image
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - "**/*.pdf"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
   packages: write
-
-concurrency:
-  group: team-image
-  cancel-in-progress: true   # a newer push replaces a build still running
 
 env:
   IMAGE: ghcr.io/harshawardhanchitnis/enterprise-ai-team
@@ -33,12 +27,36 @@ jobs:
     if: github.repository == 'harshawardhanchitnis/Enterprise-AI'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    concurrency:
+      group: team-image
+      cancel-in-progress: true   # a newer push replaces a build still running
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history, so the next step can see which files the push changed
+
+      - name: Skip pushes that change only documentation
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          image=true
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            other=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -Ev '^docs/|\.md$|\.pdf$' || true)
+            if [ -z "$other" ]; then
+              image=false
+              echo "Only documentation changed; the published image stays as it is."
+            fi
+          fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.image == 'true'
 
       - name: Build
+        if: steps.changes.outputs.image == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -52,6 +70,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Check the image starts and answers
+        if: steps.changes.outputs.image == 'true'
         run: |
           docker run -d --name smoke -e EAI_ALLOW_SIGNUP=true "$IMAGE:latest"
           for i in $(seq 1 60); do
@@ -63,6 +82,7 @@ jobs:
           docker logs smoke; exit 1
 
       - name: Publish
+        if: steps.changes.outputs.image == 'true'
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push --all-tags "$IMAGE"

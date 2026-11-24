@@ -12,6 +12,7 @@ import yaml
 
 from eai.config import LLMConfig, load_settings
 from eai.llm.client import (
+    THINK_TOKENS,
     FreeModelChain,
     GeminiFreeLLM,
     LLMUnavailable,
@@ -122,6 +123,18 @@ def test_answers_cut_off_by_the_token_limit_are_flagged(run):
     whole, _ = gemini([(200, GEMINI, None)])
     run(whole)
     assert whole.last_call["truncated"] is False
+
+
+@PATHS
+def test_reasoning_gemini_models_get_room_to_think_before_answering(run):
+    """gemini-3.6-flash thinks before it answers and the thinking counts against max_tokens, so it gets
+    THINK_TOKENS more; Flash-Lite does not reason and keeps the answer's own limit."""
+    thinker, fake = gemini([(200, "gemini-3.6-flash", None)], model="gemini-3.6-flash")
+    run(thinker)
+    assert fake.bodies[0]["max_tokens"] == 50 + THINK_TOKENS
+    lite, fake = gemini([(200, GEMINI, None)])
+    run(lite)
+    assert fake.bodies[0]["max_tokens"] == 50
 
 
 @PATHS

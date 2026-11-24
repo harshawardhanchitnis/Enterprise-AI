@@ -1,0 +1,1 @@
+{"status":"success","data":{"alerts":[{"labels":{"alertname":"EnterpriseAIApiDown","instance":"api:8000","job":"enterprise-ai","severity":"warning"},"annotations":{"summary":"Enterprise AI API is not responding to metrics scrapes"},"state":"firing","activeAt":"2026-11-23T16:10:56.173781493Z","value":"0e+00"}]}}

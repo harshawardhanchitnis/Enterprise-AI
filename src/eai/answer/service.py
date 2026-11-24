@@ -62,7 +62,7 @@ def extractive_answer(question: str, handles: dict[str, Passage]) -> str:
 class AnswerService:
     def __init__(self, retriever: HybridRetriever, llm: ChatLLM | None, template: PromptTemplate, llm_cfg: LLMConfig,
                  guard=None, graph=None, assistant_template: PromptTemplate | None = None,
-                 assistant_verifier: Path | None = None):
+                 assistant_verifier: Path | None = None, reviewer=None):
         self.retriever = retriever
         self.llm = llm
         self.template = template
@@ -70,6 +70,7 @@ class AnswerService:
         self.guard = guard  # eai.guard.Guard: input, content and output checks (None: off)
         self.graph, self.assistant_template = graph, assistant_template
         self.assistant_verifier = assistant_verifier
+        self.reviewer = reviewer  # runs the source check when set (llm.review_model); else the answering model
         self._lineage: dict | None = None
 
     @property
@@ -275,8 +276,12 @@ class AnswerService:
             review_prompt = (self.assistant_verifier or PROJECT_ROOT / 'prompts/verifier_assistant.yaml') if enhance_evidence else (
                 PROJECT_ROOT / 'prompts/agents/verifier.yaml')
             review_limit = 2000 if enhance_evidence else 700  # long answers carry many claims to check
-            citations["support"] = await review_support(answer, citations, visible_evidence or {}, model,
+            checker = self.reviewer or model
+            citations["support"] = await review_support(answer, citations, visible_evidence or {}, checker,
                                                        review_prompt, review_limit)
+            if citations["support"]["status"] in ("supported", "unsupported"):
+                served = (getattr(checker, "last_call", None) or {}).get("served_by")
+                citations["support"]["reviewed_by"] = served or getattr(checker, "name", None)
             incomplete = bool(coverage.get('missing_assets'))
             # Production answers are corrected once, after they are shown, only for a serious flag: a requested
             # inventory that left out evidenced assets, or a flagged answer whose numbers no excerpt contains.

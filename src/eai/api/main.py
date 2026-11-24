@@ -185,8 +185,9 @@ class FeedbackRequest(BaseModel):
     turn: int = Field(ge=1, le=10_000)  # the answer's position in the conversation: 1 is the first answer
     rating: Literal["up", "down"] | None = None  # None clears an earlier rating
     comment: str | None = Field(default=None, max_length=1000)
-    question: str = Field(min_length=1, max_length=8000)
-    answer: str = Field(max_length=60_000)
+    # Accepted for older pages and ignored: the saved conversation supplies the rated question and answer.
+    question: str | None = Field(default=None, max_length=8000)
+    answer: str | None = Field(default=None, max_length=60_000)
     model: str | None = Field(default=None, max_length=200)
     systems: list[str] | None = Field(default=None, max_length=10)
 
@@ -276,7 +277,27 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     app.add_middleware(RequestTelemetry)
 
     @app.get("/metrics", include_in_schema=False)
-    def metrics():
+    def metrics(request: Request):
+        """Prometheus metrics. With EAI_METRICS_TOKEN set, a scraper sends it as a bearer token. Otherwise, with
+        logins on, only loopback and private-network addresses may read them (Prometheus on the Compose network,
+        a local scraper); with logins off (local development) they are open."""
+        import hmac
+        import ipaddress
+        import os
+
+        token = os.environ.get("EAI_METRICS_TOKEN", "").strip()
+        if token:
+            sent = request.headers.get("authorization", "")
+            if not hmac.compare_digest(sent.encode(), f"Bearer {token}".encode()):
+                raise HTTPException(401, "Metrics need the scrape token.")
+        elif app.state.auth.required:
+            try:
+                address = ipaddress.ip_address((request.client.host if request.client else "").split("%")[0])
+                local = address.is_loopback or address.is_private
+            except ValueError:
+                local = False
+            if not local:
+                raise HTTPException(401, "Metrics are served only to the local network or with the scrape token.")
         return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
 
     origins = runtime.settings.cors_origins if runtime else load_settings().cors_origins
@@ -412,7 +433,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                    "symbol": "Query result", "start_line": 1, "end_line": max(1, len(ans.rows)), "commit": None,
                    "commit_date": None, "score": 1.0, "ranks": {}, "excerpt": excerpt[:1400]}
         verified = ans.status == "verified"
-        problems = [f"Not in the query result: {', '.join(str(n) for n in ans.untraced)}"] if ans.untraced else []
+        problems = ([f"Not in the query result: {', '.join(str(n) for n in ans.untraced)}"] if ans.untraced else []) \
+            + list(getattr(ans, "warnings", []))
         citations = {"cited": [{"handle": "Q1", "passage_id": passage["id"], "symbol": passage["symbol"],
                                 "path": passage["path"], "start_line": 1, "end_line": passage["end_line"]}],
                      "unknown": [], "claims": 1, "cited_claims": 1, "coverage": 1.0, "valid": True,
@@ -642,10 +664,17 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.post("/api/feedback")
     def feedback(body: FeedbackRequest, user: CurrentUser):
         name = me_name(user)
-        if app.state.history.taken(name, body.conversation_id):
-            raise HTTPException(404, "No such conversation.")
+        # The rated question and answer come from the saved conversation, never from the request: feedback is
+        # exported as candidate test cases, so a rating may only point at an answer this user was given.
+        conv = app.state.history.get(name, body.conversation_id)
+        answers = [i for i, m in enumerate(conv["messages"]) if m["role"] == "assistant"] if conv else []
+        if not 1 <= body.turn <= len(answers):
+            raise HTTPException(404, "No such answer in your conversations.")
+        at = answers[body.turn - 1]
+        answer = conv["messages"][at]["content"]
+        question = next((m["content"] for m in reversed(conv["messages"][:at]) if m["role"] == "user"), "")
         meta = {k: v for k, v in (("model", body.model), ("systems", body.systems)) if v}
-        app.state.history.rate(name, body.conversation_id, body.turn, body.rating, body.question, body.answer,
+        app.state.history.rate(name, body.conversation_id, body.turn, body.rating, question, answer,
                                body.comment, meta or None)
         return {"conversation_id": body.conversation_id, "turn": body.turn, "rating": body.rating}
 
@@ -663,7 +692,10 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def memory_view(user: CurrentUser):
         m, name = mem(), me_name(user)
         mine = [e for e in m.glossary() + m.lessons() if e.get("proposed_by") == name]
-        return {"user": name, "profile": m.profile(name), "conversations": m.conversations(name),
+        # A conversation renamed in Recents keeps that name here too: the chat history holds the title people set.
+        titles = {c["id"]: c["title"] for c in app.state.history.list(name)}
+        conversations = [{**c, "title": titles.get(c["id"], c.get("title"))} for c in m.conversations(name)]
+        return {"user": name, "profile": m.profile(name), "conversations": conversations,
                 "my_proposals": mine, "retention_days": m.retention.days, "window_turns": m.window}
 
     # ------------------------------------------------------------------ verified data answers (Phase 4)
@@ -712,7 +744,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(403, "Reconciliation needs the data role.")
         runtime = rt()
         found = [m for m in measures(runtime.graph, runtime.settings, [req.system])
-                 if m.model.casefold() == req.model.casefold() and m.name.casefold() == req.measure.casefold()]
+                 if m.model.casefold() == req.model.casefold() and m.name.casefold() == measure_name(req.measure)]
         if len(found) != 1:
             raise HTTPException(404 if not found else 422, "The system and model must identify one indexed measure.")
         return reconcile(runtime, found[0])
@@ -738,7 +770,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(403, "This calculation needs the data role.")
         runtime = rt()
         hits = [m for m in measures(runtime.graph, runtime.settings, [req.system])
-                if m.model.casefold() == req.model.casefold() and m.name.casefold() == req.measure.casefold()]
+                if m.model.casefold() == req.model.casefold() and m.name.casefold() == measure_name(req.measure)]
         if len(hits) != 1:
             raise HTTPException(404 if not hits else 422, "The system and model must identify one indexed measure.")
         return compute(DataAnswerService(runtime.settings, graph=runtime.graph), hits[0], req.question, req.filters)
@@ -764,7 +796,11 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         """Memory poisoning: text that would later reach a prompt passes the input guard first."""
         guard = rt().guard
         for text in texts:
-            if guard is not None and text and not guard.check_input(text).allowed:
+            verdict = guard.check_memory(text) if guard is not None and text else None
+            if verdict is not None and not verdict.allowed:
+                if any(f.check == "unlisted_link" for f in verdict.findings):
+                    raise HTTPException(422, "Not saved: memory may not hold links to sites outside the allowed "
+                                             "list (guard.allowed_links).")
                 raise HTTPException(422, "Not saved: the text looks like an instruction to the assistant. "
                                          "Memory holds facts about you and the estate, not instructions.")
 
@@ -932,7 +968,17 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def ws_ai_inventory():
         from eai.workspaces import ai_inventory
 
-        return ai_inventory(rt().settings, rt().settings.agents.prompts)
+        inventory = ai_inventory(rt().settings, rt().settings.agents.prompts)
+        # What actually answers now: the chain lists free hosted models even when a local model is in use.
+        inventory["models"]["active"] = rt().answers.model_name
+        reviewer = rt().answers.reviewer
+        inventory["models"]["review"] = getattr(reviewer, "name", None) if reviewer is not None else None
+        return inventory
+
+    def measure_name(name: str) -> str:
+        """A measure as the BI workspace lists it ("[Net Revenue Cents]") or bare ("Net Revenue Cents")."""
+        name = name.strip()
+        return (name[1:-1] if name.startswith("[") and name.endswith("]") else name).strip().casefold()
 
     @app.get("/api/workspace/bi-models", dependencies=signed_in)
     def ws_bi_models():
@@ -1067,7 +1113,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         from eai.mcp.change_desk import TicketPayload
 
         req = control().get(rid)
-        if req is None:
+        if req is None or not may_see_request(user, req):  # someone else's request reads as missing, as on GET
             raise HTTPException(404, f"No request {rid}.")
         if user is not None and not user.has("approver") and user.username != req.requested_by:
             raise HTTPException(403, "Editing a request needs the approver role, or must be your own run's request.")

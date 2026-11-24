@@ -303,6 +303,7 @@ export class FlowDiagram implements OnDestroy {
       const el = this.viewport()?.nativeElement;
       if (!el) return;
       this.onScroll();
+      if (typeof ResizeObserver === 'undefined') return;  // test environments (jsdom) have none
       this.resize = new ResizeObserver(() => this.onScroll());
       this.resize.observe(el);
     });

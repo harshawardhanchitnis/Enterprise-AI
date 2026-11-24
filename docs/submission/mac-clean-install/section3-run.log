@@ -1,0 +1,24 @@
+section3_start 2026-11-23 21:40:50 IST
+ Container eai-mac-proof-20261123210512-api-1 Stopping 
+ Container eai-mac-proof-20261123210512-api-1 Stopped 
+Capture the firing alert screenshot, then press Return. [return sent 21:42:00]
+ Container eai-mac-proof-20261123210512-postgres-1 Waiting 
+ Container eai-mac-proof-20261123210512-qdrant-1 Waiting 
+ Container eai-mac-proof-20261123210512-postgres-1 Healthy 
+ Container eai-mac-proof-20261123210512-qdrant-1 Healthy 
+ Container eai-mac-proof-20261123210512-estate-init-1 Starting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Started 
+ Container eai-mac-proof-20261123210512-estate-init-1 Waiting 
+ Container eai-mac-proof-20261123210512-estate-init-1 Exited 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Waiting 
+ Container eai-mac-proof-20261123210512-change-desk-1 Waiting 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Waiting 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Waiting 
+ Container eai-mac-proof-20261123210512-knowledge-graph-1 Healthy 
+ Container eai-mac-proof-20261123210512-change-desk-1 Healthy 
+ Container eai-mac-proof-20261123210512-data-sandbox-1 Healthy 
+ Container eai-mac-proof-20261123210512-knowledge-search-1 Healthy 
+ Container eai-mac-proof-20261123210512-api-1 Starting 
+ Container eai-mac-proof-20261123210512-api-1 Started 
+
+section3_end 2026-11-23 21:42:31 IST exit=0

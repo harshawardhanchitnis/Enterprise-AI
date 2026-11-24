@@ -1,0 +1,13 @@
+NAME                                              IMAGE                              COMMAND                  SERVICE            CREATED         STATUS                        PORTS
+eai-mac-proof-20261123210512-api-1                enterprise-ai-capstone-runtime     "eai serve --host 0.…"   api                7 minutes ago   Exited (3) 8 seconds ago      
+eai-mac-proof-20261123210512-change-desk-1        enterprise-ai-capstone-runtime     "eai mcp change-desk…"   change-desk        7 minutes ago   Up 52 seconds (healthy)       8000/tcp
+eai-mac-proof-20261123210512-data-sandbox-1       enterprise-ai-capstone-runtime     "eai mcp data-sandbo…"   data-sandbox       7 minutes ago   Up 52 seconds (healthy)       8000/tcp
+eai-mac-proof-20261123210512-estate-init-1        enterprise-ai-capstone-runtime     "api-entrypoint.sh"      estate-init        7 minutes ago   Exited (0) 53 seconds ago     
+eai-mac-proof-20261123210512-grafana-1            grafana/grafana:12.1.1             "/run.sh"                grafana            7 minutes ago   Up 7 minutes                  127.0.0.1:3000->3000/tcp
+eai-mac-proof-20261123210512-knowledge-graph-1    enterprise-ai-capstone-runtime     "eai mcp knowledge-g…"   knowledge-graph    7 minutes ago   Up 52 seconds (healthy)       8000/tcp
+eai-mac-proof-20261123210512-knowledge-search-1   enterprise-ai-capstone-runtime     "eai mcp knowledge-s…"   knowledge-search   7 minutes ago   Exited (137) 16 seconds ago   
+eai-mac-proof-20261123210512-postgres-1           postgres:16-alpine                 "docker-entrypoint.s…"   postgres           7 minutes ago   Up 7 minutes (healthy)        5432/tcp
+eai-mac-proof-20261123210512-prometheus-1         prom/prometheus:v3.5.0             "/bin/prometheus --c…"   prometheus         7 minutes ago   Up 7 minutes                  127.0.0.1:9090->9090/tcp
+eai-mac-proof-20261123210512-qdrant-1             qdrant/qdrant:v1.20.0              "./entrypoint.sh"        qdrant             7 minutes ago   Up 7 minutes (healthy)        6333-6334/tcp
+eai-mac-proof-20261123210512-tempo-1              grafana/tempo:2.8.2                "/tempo -config.file…"   tempo              7 minutes ago   Up 7 minutes                  
+eai-mac-proof-20261123210512-web-1                eai-mac-proof-20261123210512-web   "/docker-entrypoint.…"   web                7 minutes ago   Created                       

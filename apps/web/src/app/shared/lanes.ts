@@ -14,6 +14,16 @@ const BOX_H = 32;
 const ROW_H = 42;
 const TOP = 40;
 
+/** A box's label: the last two parts of a dotted name (a column's table and column, not its database and schema),
+ * cut in the middle when long so that the end, which tells sibling columns apart, stays visible. */
+export function boxLabel(name: string, max = 30): string {
+  const parts = name.split('.');
+  const short = parts.length > 2 ? parts.slice(-2).join('.') : name;
+  if (short.length <= max) return short;
+  const tail = Math.ceil((max - 1) * 0.55);
+  return short.slice(0, max - 1 - tail) + '…' + short.slice(-tail);
+}
+
 interface Placed { node: MapNode; x: number; y: number; label: string; kind: string; cls: string; title: string }
 interface Drawn { d: string; possible: boolean; title: string }
 
@@ -155,7 +165,7 @@ export class Lanes {
       const p = pos.get(n.id)!;
       return {
         node: n, x: p.x, y: p.y,
-        label: n.name.length > 30 ? n.name.slice(0, 29) + '…' : n.name,
+        label: boxLabel(n.name),
         kind: n.kind.replaceAll('_', ' '),
         cls: ['box', n.id === center ? 'center' : '', selected === n.id ? 'selected' : '', eff?.effect ?? '', eff?.confidence ?? '']
           .filter(Boolean).join(' '),

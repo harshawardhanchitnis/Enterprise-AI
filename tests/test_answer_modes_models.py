@@ -221,3 +221,39 @@ def test_the_data_service_gets_the_guides_traps_and_conventions(tmp_path):
     notes = sql_notes(settings, "shop")
     assert "Lines are not orders." in notes and "Prefixes." in notes and "Nobody." not in notes
     assert sql_notes(settings, "other") == ""
+
+
+def test_a_separate_review_model_checks_the_sources_and_is_named(indexed, monkeypatch):
+    # llm.review_model: a stronger free model can check a small local model's answers (outside review, Nov 2026).
+    from eai.config import LLMConfig
+    from eai.llm.client import OllamaLLM, make_reviewer
+
+    assert make_reviewer(LLMConfig(provider="ollama", model="qwen3.5:9b")) is None
+    assert isinstance(make_reviewer(LLMConfig(provider="ollama", review_model="ollama:qwen3.5:9b")), OllamaLLM)
+
+    class Reviewer:
+        name = "review-model"
+        seen: list = []
+
+        async def complete(self, messages, temperature, max_tokens):
+            self.seen.append(messages)
+            self.last_call = {"served_by": "review-model"}
+            return '{"supported": true, "problems": []}'
+
+    settings, _ = indexed
+    rt = build_runtime(settings, reranker=None, llm=FakeLLM())
+    rt.answers.reviewer = Reviewer()
+    with TestClient(create_app(rt)) as client, client.stream(
+            "POST", "/api/chat", json={"query": "where are customer phones stored?", "answer_mode": "quick"}) as response:
+        events = _events(response)
+    support = events[-1][1]["citations"]["support"]
+    assert Reviewer.seen and support == {"status": "supported", "problems": [], "reviewed_by": "review-model"}
+
+
+def test_review_model_comes_from_the_config_or_the_environment(monkeypatch):
+    from eai.config import load_settings
+
+    monkeypatch.delenv("EAI_REVIEW_MODEL", raising=False)
+    assert load_settings().llm.review_model == ""
+    monkeypatch.setenv("EAI_REVIEW_MODEL", "gemini:gemini-3.5-flash-lite")
+    assert load_settings().llm.review_model == "gemini:gemini-3.5-flash-lite"

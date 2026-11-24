@@ -90,7 +90,8 @@
                   </div>
                   @if (m.corrected) { <p class="note">Corrected after the source check found a claim the excerpts do not support.</p> }
                   @if (m.citations?.support?.problems?.length) {
-                    <details class="problems"><summary>What the source check flagged</summary>
+                    <details class="problems"><summary>What the source check flagged@if (m.citations!.support!.reviewed_by; as by) { · checked by {{ by }}}</summary>
+                      <p class="hint">A model compared each claim with its cited excerpt. It can be wrong: open the excerpt to decide.</p>
                       <ul>@for (p of m.citations!.support!.problems; track $index) { <li>{{ p }}</li> }</ul>
                     </details>
                   }

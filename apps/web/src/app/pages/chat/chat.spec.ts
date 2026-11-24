@@ -120,3 +120,16 @@ describe('conversation history', () => {
     expect(fromStored({ role: 'user', content: 'q', created: 1, meta: null })).toEqual({ role: 'user', content: 'q' });
   });
 });
+
+describe('Copy', () => {
+  it('replaces the raw diagram block with a Mermaid block', async () => {
+    const { copyText } = await import('./chat');
+    const text = 'Sales come from orders [S1].\n```diagram\nNODE|src.orders|table\nNODE|dw.fact_sales|table\nEDGE|src.orders|dw.fact_sales|loads\n```\nDone.';
+    const out = copyText({ content: text, diagram: null });
+    expect(out).toContain('```mermaid\nflowchart LR');
+    expect(out).not.toContain('NODE|');
+    expect(out).toContain('Sales come from orders [S1].');
+    expect(out.trim().endsWith('Done.')).toBe(true);
+    expect(copyText({ content: 'No diagram here.', diagram: null })).toBe('No diagram here.');
+  });
+});

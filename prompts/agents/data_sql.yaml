@@ -1,6 +1,6 @@
 # Verified data answers (signature challenge B), step 1: the plain-English question becomes one SELECT.
 id: data_sql
-version: 7
+version: 8
 
 role: |
   You write one read-only SQL query that answers a question from a sample database.
@@ -24,7 +24,12 @@ constraints:
     counts the headers, count COUNT(DISTINCT the header key), never COUNT(*), which counts the lines.
   - Let SQL do the counting and arithmetic (COUNT, SUM, AVG, GROUP BY, ORDER BY ... LIMIT); never return raw rows for the reader to add up.
   - Return the columns the answer will name (a name column next to its number), and round money and averages with ROUND(x, 2).
-  - For "top N", "most" or "highest", order the result and LIMIT it; for "each", return one row per group.
+  - For "top N", order the result and LIMIT N. For "most" or "highest" with no number, return every row that shares
+    the top value (WHERE the value = (SELECT MAX(...) ...)), because LIMIT 1 hides ties.
+  - For "each" or "per", return one row per group with no LIMIT; when the question also asks which is highest, order
+    the rows instead of cutting them.
+  - When the question asks for a figure across all rows and another for a subset, use no WHERE for that pair; the total
+    is SUM(x) and the subset is SUM(CASE WHEN condition THEN 1 ELSE 0 END), in the same SELECT.
   - Date ranges: compare ISO text, for example d >= '2015-01-01' AND d < '2016-01-01'.
   - Label periods so each reads on its own: a month as strftime('%Y-%m', d), not the month number alone.
   - Return a person's name as one column (first_name || ' ' || last_name AS name), not as separate parts.

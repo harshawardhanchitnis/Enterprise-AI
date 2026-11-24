@@ -1,0 +1,9 @@
+2026-11-23T15:35:12Z
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+arm64
+087451db6e4f7166e539004a3838a3196b21f9f8
+Docker engine 29.9.3
+Docker Compose version v5.7.1
+Answer model: gemini-3.5-flash-lite (free-tier project)

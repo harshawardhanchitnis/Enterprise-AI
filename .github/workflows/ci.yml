@@ -45,6 +45,17 @@ jobs:
     env:
       NG_CLI_ANALYTICS: "false"
 
+  team-image:
+    # The image teammates download is built and published only after lint, the Python tests, the web tests and the
+    # web build above have all passed on main. A failing commit stays out of the image. The scored evaluation is
+    # not a requirement: its free Gemini answers vary between runs, so it reports quality rather than blocking.
+    needs: [python, web]
+    if: github.repository == 'harshawardhanchitnis/Enterprise-AI' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.scored_run_id))
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/team-image.yml
+
   development-evaluation:
     # Scored runs need the team repository's free-tier Gemini key, so copies (such as a backup) skip them.
     if: github.repository == 'harshawardhanchitnis/Enterprise-AI' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.scored_run_id
@@ -77,14 +88,26 @@ jobs:
           EAI_GOLDEN_REPORTS: ${{ runner.temp }}/development-evaluation
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_FREE_TIER_CONFIRMED: "yes"
+          DEMONSTRATING_FAILURE: ${{ inputs.demonstrate_gate_failure && 'yes' || 'no' }}
         run: |
           if [ -z "$GEMINI_API_KEY" ]; then
             echo "::error::The free-tier Gemini key is missing from GitHub Actions secrets."
             exit 1
           fi
+          runs=("$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl")
+          gate() {
+            python scripts/check_development_gate.py eval/golden/cases.jsonl "${runs[@]}" \
+              --minimum "$EAI_DEVELOPMENT_MINIMUM" --model "$EAI_LLM_MODEL"
+          }
           eai golden run --arm c0 --split dev
-          python scripts/check_development_gate.py eval/golden/cases.jsonl "$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl" \
-            --minimum "$EAI_DEVELOPMENT_MINIMUM" --model "$EAI_LLM_MODEL"
+          if gate; then exit 0; fi
+          # Gemini's answers vary between runs on the same code (5, 4 and 6 of 20 in CI), so one fresh run
+          # decides before the gate fails. A deliberate 100% floor fails without a second run.
+          if [ "$DEMONSTRATING_FAILURE" = "yes" ]; then exit 1; fi
+          echo "::warning::Run 1 fell below the floor. Scoring the development cases once more with fresh answers."
+          eai golden run --arm c0 --split dev --run 2
+          runs+=("$EAI_GOLDEN_REPORTS/dev/c0/run2.jsonl")
+          gate
       - name: Save the run even when the gate fails
         if: always()
         uses: actions/upload-artifact@v4
@@ -123,5 +146,7 @@ jobs:
           EAI_GOLDEN_REPORTS: ${{ runner.temp }}/development-evaluation-replay
           EAI_DEVELOPMENT_MINIMUM: ${{ inputs.demonstrate_gate_failure && '1.0' || '0.25' }}
         run: |
-          python scripts/check_development_gate.py eval/golden/cases.jsonl "$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl" \
+          runs=("$EAI_GOLDEN_REPORTS/dev/c0/run1.jsonl")
+          if [ -f "$EAI_GOLDEN_REPORTS/dev/c0/run2.jsonl" ]; then runs+=("$EAI_GOLDEN_REPORTS/dev/c0/run2.jsonl"); fi
+          python scripts/check_development_gate.py eval/golden/cases.jsonl "${runs[@]}" \
             --minimum "$EAI_DEVELOPMENT_MINIMUM" --model gemini-3.5-flash-lite

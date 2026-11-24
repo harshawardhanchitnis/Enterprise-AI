@@ -109,6 +109,82 @@ def _declared_joins_only(db: SandboxDB, tree, checked: str, joins) -> str:
     return checked
 
 
+# ------------------------------------------------------------------ does the query's shape fit the question?
+# A query can run, and every number in the answer can trace to its rows, while it still answers a different
+# question: "how many pets does each owner have" cut to one owner by LIMIT 1, or "the total across all rows"
+# computed under the WHERE that belongs to another part of the question. These checks look only at the
+# question's wording and the query's top level; when one fails, the model gets a repair round.
+_NUMBER = r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)"
+_SUPERLATIVE = r"(?:most|highest|largest|biggest|greatest|lowest|smallest|fewest|least|best|worst|top)"
+_EACH = re.compile(r"\b(?:each|every|per)\b|\bfor all\b|\bbroken down\b|\bbreakdown\b", re.I)
+_STATED_N = re.compile(rf"\b(?:top|first|last|bottom)\s+{_NUMBER}\b|\b{_NUMBER}\s+(?:\w+\s+){{0,3}}?(?:the\s+)?{_SUPERLATIVE}\b",
+                       re.I)
+_WHOLE_TABLE = re.compile(r"\b(?:across|over|for|in|of)\s+(?:all|every)\s+(?:the\s+)?(?:rows?|records?|lines?)\b"
+                          r"|\b(?:whole|entire)\s+(?:table|dataset|data set)\b|\ball\s+(?:the\s+)?rows\b", re.I)
+_ASKS_SUPERLATIVE = re.compile(rf"\b{_SUPERLATIVE}\b|\bmaximum\b|\bminimum\b", re.I)
+
+
+def _limit(select: exp.Expression) -> int | None:
+    limit = select.args.get("limit")
+    value = limit.expression if limit is not None else None
+    return int(value.this) if isinstance(value, exp.Literal) and str(value.this).isdigit() else None
+
+
+def shape_problem(tree: exp.Expression, question: str) -> str | None:
+    """Why the query cannot be the answer to this question, or None. Looks only at the outermost SELECT."""
+    if not question or not isinstance(tree, exp.Select):
+        return None
+    n = _limit(tree)
+    if n is not None and _EACH.search(question) and not _STATED_N.search(question):
+        return (f"The question asks about each item, but LIMIT {n} keeps only {n} row{'s' if n != 1 else ''}. "
+                "Return one row per item; if the question also asks which is highest, order the rows instead "
+                "of cutting them.")
+    where = tree.args.get("where")
+    aggregates = [s for s in tree.selects if s.find(exp.AggFunc)]
+    if where is not None and len(aggregates) >= 2 and _WHOLE_TABLE.search(question):
+        return ("The question asks for a total across all rows as well as a filtered figure, but this WHERE "
+                "clause filters every column. Leave the overall total unfiltered and compute the filtered figure "
+                "with a condition inside its aggregate, for example SUM(CASE WHEN ... THEN 1 ELSE 0 END).")
+    return None
+
+
+def tie_probe(sql: str, question: str) -> tuple[str, int] | None:
+    """For a superlative question answered with ORDER BY ... LIMIT 1: the same query with LIMIT 2, and the index
+    of the ordering column in its result. Two equal values there mean LIMIT 1 hid a tie. None when it does not
+    apply or the ordering column is not in the result."""
+    if not _ASKS_SUPERLATIVE.search(question or "") or _STATED_N.search(question or ""):
+        return None
+    try:
+        tree = sqlglot.parse_one(sql, read="sqlite")
+    except sqlglot.errors.ParseError:
+        return None
+    order = tree.args.get("order") if isinstance(tree, exp.Select) else None
+    if order is None or _limit(tree) != 1 or not order.expressions:
+        return None
+    key = order.expressions[0].this
+    index = None
+    if isinstance(key, exp.Literal) and str(key.this).isdigit():
+        index = int(key.this) - 1
+    else:
+        wanted = key.sql(dialect="sqlite").lower()
+        for i, sel in enumerate(tree.selects):
+            inner = sel.this if isinstance(sel, exp.Alias) else sel
+            if wanted in (sel.alias_or_name.lower(), inner.sql(dialect="sqlite").lower()):
+                index = i
+                break
+    if index is None or not 0 <= index < len(tree.selects):
+        return None
+    return tree.limit(2).sql(dialect="sqlite"), index
+
+
+def tie_problem(rows: list[list], index: int) -> str | None:
+    if len(rows) >= 2 and rows[0][index] is not None and rows[0][index] == rows[1][index]:
+        return (f"Several rows tie for the top value ({rows[0][index]}), and LIMIT 1 keeps only one of them. "
+                "Return every row with that value, for example WHERE the value equals a subquery's MAX, "
+                "or order the rows without cutting them.")
+    return None
+
+
 def validate(db: SandboxDB, sql: str, question: str = "", joins=()) -> str:
     """Return checked SQLite SQL; reject domain substitution and unknown warehouse key joins.
 
@@ -117,6 +193,9 @@ def validate(db: SandboxDB, sql: str, question: str = "", joins=()) -> str:
     """
     checked = db.check(sql)
     tree = sqlglot.parse_one(checked, read="sqlite")
+    problem = shape_problem(tree, question)
+    if problem:
+        raise SandboxError("wrong_shape", problem)
     # A descriptive field name establishes this distinction without guessing a currency or
     # interpreting opaque names such as "gross". Subtracting the tax explicitly is allowed.
     excluding = bool(re.search(r"\b(excluding|before|without|pre[- ]?)\s*tax\b", question, re.I))

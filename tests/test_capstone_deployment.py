@@ -53,3 +53,30 @@ def test_development_gate_threshold_and_incomplete_run(tmp_path):
     put(report, rows[:1])
     red = run([*cmd, "0.50"], capture_output=True, text=True)
     assert red.returncode == 1 and "Missing: ['P02']" in red.stdout
+
+
+def test_development_gate_scores_a_second_run_only_as_a_second_chance(tmp_path):
+    # Gemini's answers vary between runs on the same code, so CI scores a fresh second run when the first falls
+    # below the floor. The gate passes when either complete run meets the floor and fails when both fall short.
+    def put(path, outcomes):
+        path.write_text("".join(json.dumps({"id": case, "split": "dev", "model_calls": 1, "served_by": ["m"],
+                                            "passed": passed}) + "\n" for case, passed in outcomes), encoding="utf-8")
+
+    cases = tmp_path/"cases.jsonl"
+    cases.write_text("".join(json.dumps({"id": f"P0{i}", "split": "dev"}) + "\n" for i in range(1, 5)),
+                     encoding="utf-8")
+    low, high, short = tmp_path/"run1.jsonl", tmp_path/"run2.jsonl", tmp_path/"run3.jsonl"
+    put(low, [("P01", True), ("P02", False), ("P03", False), ("P04", False)])
+    put(high, [("P01", True), ("P02", True), ("P03", False), ("P04", False)])
+    put(short, [("P01", True), ("P02", True)])
+    cmd = [executable, str(Path(__file__).resolve().parents[1]/"scripts/check_development_gate.py"), str(cases)]
+    flags = ["--model", "m", "--minimum", "0.5"]
+    second = run([*cmd, str(low), str(high), *flags], capture_output=True, text=True)
+    assert second.returncode == 0 and "Run 1: below the floor. 1/4 passed" in second.stdout
+    assert "Development gate passed on run 2 of 2." in second.stdout
+    both = run([*cmd, str(low), str(low), *flags], capture_output=True, text=True)
+    assert both.returncode == 1 and "All 2 runs fell below the floor." in both.stdout
+    incomplete = run([*cmd, str(low), str(short), *flags], capture_output=True, text=True)
+    assert incomplete.returncode == 1 and "Missing: ['P03', 'P04']" in incomplete.stdout
+    missing = run([*cmd, str(low), str(tmp_path/"absent.jsonl"), *flags], capture_output=True, text=True)
+    assert missing.returncode == 1 and "Run file is missing" in missing.stdout

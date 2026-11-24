@@ -194,7 +194,9 @@ def test_roles_decide_who_may_request_approve_and_audit(secured):
     assert ok["status"] == "approved" and ok["approved_by"] == "asha"  # the login decides, not the typed name
 
     assert client.post(f"/api/approvals/{rid}/edit", headers=h["dev"],
-                       json={"payload": {"priority": "low"}}).status_code == 403  # neither approver nor requester
+                       json={"payload": {"priority": "low"}}).status_code == 404  # not theirs: reads as missing
+    assert client.post("/api/approvals/APR-9999/edit", headers=h["dev"],
+                       json={"payload": {"priority": "low"}}).status_code == 404  # same answer: IDs cannot be probed
     edited = client.post(f"/api/approvals/{rid}/edit", headers=h["lead"], json={"payload": {"priority": "low"}}).json()
     assert edited["status"] == "pending" and edited["history"][-1]["event"] == "approval_voided"
     assert client.post(f"/api/approvals/{rid}/approve", headers=h["asha"], json={}).json()["status"] == "approved"
@@ -283,3 +285,18 @@ def test_map_and_workspace_endpoints(secured):
     assert schema["sample_database"] and any(o["name"] == "customers" and o["sample_rows"] == 3 for o in schema["objects"])
     assert client.get("/api/workspace/schema?system=nope", headers=h["dev"]).status_code == 404
     assert client.get("/api/workspace/spring-map").status_code == 401
+
+
+def test_metrics_need_the_local_network_or_the_scrape_token_when_logins_are_on(secured, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    client, _, _ = secured
+    monkeypatch.delenv("EAI_METRICS_TOKEN", raising=False)
+    assert client.get("/metrics").status_code == 401  # the test client's address is not a network address
+    local = TestClient(client.app, client=("127.0.0.1", 50000))
+    assert local.get("/metrics").status_code == 200
+    assert TestClient(client.app, client=("172.18.0.5", 50000)).get("/metrics").status_code == 200  # Compose
+    assert TestClient(client.app, client=("8.8.8.8", 50000)).get("/metrics").status_code == 401
+    monkeypatch.setenv("EAI_METRICS_TOKEN", "scrape-secret-for-tests")
+    assert local.get("/metrics").status_code == 401  # with a token, the address alone is not enough
+    assert local.get("/metrics", headers={"Authorization": "Bearer scrape-secret-for-tests"}).status_code == 200

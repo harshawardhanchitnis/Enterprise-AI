@@ -63,6 +63,7 @@
 .problems { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
 .problems summary { cursor: pointer; color: var(--gold-700); font-weight: 600; }
 .problems ul { margin: 6px 0 0; padding-left: 18px; }
+.problems .hint { margin: 6px 0 0; font-size: 12px; }
 
 .sources { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 12px; background: var(--canvas);
   border: 1px solid var(--line); }
@@ -86,7 +87,7 @@
 .composer-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .opt { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 9px; border-radius: 9px; background: var(--canvas);
   border: 1px solid var(--line); color: var(--muted); }
-.opt select { border: 0; background: transparent; min-height: 28px; padding: 0 22px 0 2px; font-size: 12.5px; color: var(--navy-800); box-shadow: none; }
+.opt select { border: 0; background-color: transparent; min-height: 28px; padding: 0 22px 0 2px; font-size: 12.5px; color: var(--navy-800); box-shadow: none; }
 .send { width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: var(--navy-950);
   background: linear-gradient(135deg, var(--gold-300), var(--gold-500)); box-shadow: 0 6px 16px -8px rgba(201, 162, 39, .8); }
 .send:disabled { background: #e6e9f1; color: #9aa6bf; box-shadow: none; cursor: default; }

@@ -201,6 +201,10 @@ def test_reconciliation_compares_embedded_rows_and_sql(datamodel):
     with TestClient(create_app(datamodel)) as client:
         res = client.post("/api/powerbi/reconcile", json={"system": "retail", "model": "Retail", "measure": "Sales Total"})
         assert res.status_code == 200 and res.json()["snapshot_value"] == 169
+        # the BI workspace lists measures in brackets; that spelling works too
+        bracketed = client.post("/api/powerbi/reconcile", json={"system": "retail", "model": "Retail",
+                                                                  "measure": "[Sales Total]"})
+        assert bracketed.status_code == 200 and bracketed.json()["snapshot_value"] == 169
         res = client.post("/api/chat", json={"query": "Reconcile Sales Total against SQL and check the embedded model.",
                                             "systems": ["retail"]})
         assert "powerbi_reconcile" in res.text and "Mismatch" in res.text

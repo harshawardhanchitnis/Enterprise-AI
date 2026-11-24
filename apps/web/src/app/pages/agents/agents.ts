@@ -70,6 +70,8 @@ export class Agents implements OnDestroy {
     afterRenderEffect(() => {
       const r = this.run();
       void r?.steps.length; void r?.answer; void r?.contradictions.length;
+      // Follow a run as it grows; with no run, stay at the top, where the approval inbox is.
+      if (!r) return;
       this.end()?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'end' });
     });
     effect(() => {

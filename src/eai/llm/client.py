@@ -408,9 +408,18 @@ class GeminiFreeLLM(_GuardedLLM):
         super().__init__([check_gemini_model(m) for m in models], api_key, GEMINI_URL, attempts, backoff,
                          http_client)
 
+    @staticmethod
+    def reasons(model: str) -> bool:
+        """Gemini models that think before answering (all but Flash-Lite). Their hidden reasoning counts against
+        max_tokens: on 24 Nov 2026 gemini-3.6-flash spent about 1,650 of 2,048 tokens thinking and the visible
+        answer stopped at 390 tokens (finish_reason "length")."""
+        return "flash-lite" not in model
+
     def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None) -> dict:
+        # The answer keeps its own budget; a reasoning model gets THINK_TOKENS more for the thinking it does first.
+        limit = max_tokens + THINK_TOKENS if self.reasons(model) else max_tokens
         body = {"model": check_gemini_model(model), "messages": _for_gemini(messages), "temperature": temperature,
-                "max_tokens": max_tokens, "stream": stream}
+                "max_tokens": limit, "stream": stream}
         if stream:
             body["stream_options"] = {"include_usage": True}
         if tools:  # plain function declarations only: never Google Search grounding or code execution
@@ -613,6 +622,21 @@ def parse_chain(entries: list[str]) -> list[tuple[str, str]]:
     if len(set(parsed)) != len(parsed):
         raise FreeModelError(f"Duplicate entry in llm.models: {entries}.")
     return parsed
+
+
+def make_reviewer(cfg: LLMConfig) -> ChatLLM | None:
+    """The model that runs the source check when llm.review_model names one ("gemini:<model>",
+    "openrouter:<vendor/model:free>" or "ollama:<model>"), under the same free-only rules; None: the answering
+    model reviews its own answers."""
+    entry = (cfg.review_model or "").strip()
+    if not entry:
+        return None
+    provider, _, model = entry.partition(":")
+    if provider == "ollama":
+        return make_llm(LLMConfig(provider="ollama", model=model.strip(), base_url=cfg.base_url))
+    from dataclasses import replace
+
+    return make_llm(replace(cfg, provider="free", models=[entry], review_model=""))
 
 
 def openrouter_models(cfg: LLMConfig) -> list[str]:

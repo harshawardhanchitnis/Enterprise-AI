@@ -1,0 +1,87 @@
+estate-init-1  | petclinic.db: installed
+estate-init-1  | commerceops.db: installed
+estate-init-1  | wideworldimporters.json: installed
+estate-init-1  | wideworldimporters.db: installed
+estate-init-1  | spring-petclinic: cloning https://github.com/spring-projects/spring-petclinic.git
+estate-init-1  | Cloning into '/app/data/repos/spring-petclinic'...
+estate-init-1  | spring-petclinic: commit 500158f73241; licence: Apache 2.0 (LICENSE.txt); 132 files
+estate-init-1  | sql-server-samples: sparse clone of https://github.com/microsoft/sql-server-samples.git
+estate-init-1  | Cloning into '/app/data/repos/sql-server-samples'...
+estate-init-1  | sql-server-samples: commit 26dc1258b431; licence: MIT (license.txt); 430 files
+estate-init-1  | spring-petclinic-rest: sparse clone of https://github.com/spring-petclinic/spring-petclinic-rest.git
+estate-init-1  | Cloning into '/app/data/repos/spring-petclinic-rest'...
+estate-init-1  | spring-petclinic-rest: commit 220f4ba8e92c; licence: Apache 2.0 (LICENSE.txt); 2 files
+estate-init-1  | shopizer: fetching https://github.com/shopizer-ecommerce/shopizer.git at 6a4a0a65a340
+estate-init-1  | shopizer: commit 6a4a0a65a340 (pinned); licence: Apache 2.0 (LICENSE.md); 51 files
+estate-init-1  | sql_data_warehouse_project: fetching https://github.com/Anikalfa/sql_data_warehouse_project.git at 24772712c720
+estate-init-1  | sql_data_warehouse_project: commit 24772712c720 (pinned); licence: MIT (LICENSE); 47 files
+estate-init-1  | dbt-codegen: fetching https://github.com/dbt-labs/dbt-codegen.git at ec19358e76ed
+estate-init-1  | dbt-codegen: commit ec19358e76ed (pinned); licence: Apache 2.0 (LICENSE); 43 files
+estate-init-1  | dagster-example: fetching https://github.com/dagster-io/dagster.git at 939bd1ea940e
+estate-init-1  | dagster-example: commit 939bd1ea940e (pinned); licence: Apache 2.0 (LICENSE); 31 files
+estate-init-1  | wwi-docs: fetching https://github.com/MicrosoftDocs/sql-docs.git at b2c0f105ac46
+estate-init-1  | wwi-docs: commit b2c0f105ac46 (pinned); licence: CC BY 4.0 (LICENSE); 10 files
+estate-init-1  | Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+estate-init-1  | Fetching 5 files:  20%|██        | 1/5 [00:00<00:01,  3.43it/s]Fetching 5 files: 100%|██████████| 5/5 [00:05<00:00,  1.21s/it]Fetching 5 files: 100%|██████████| 5/5 [00:05<00:00,  1.16s/it]
+estate-init-1  | Indexed 2440 passages, 4527 graph nodes and 8597 edges in 354.37s with BAAI/bge-small-en-v1.5.
+estate-init-1  | By layer: {'doc': 392, 'data': 889, 'etl': 172, 'bi': 114, 'code': 818, 'api': 55}
+estate-init-1  |   commerceops: 19 files {'operations': 1, 'powerbi-workspaces': 1, 'powerbi-report': 2, 'powerbi-tmdl': 3, 'docs': 2, 'powershell': 1, 'python': 1, 'sql-agent': 1, 'ssis': 1, 'sql': 6}
+estate-init-1  |   commerceops-guide: 1 files {'docs': 1}
+estate-init-1  |   petclinic: 40 files {'docs': 1, 'java': 25, 'sql': 2, 'thymeleaf': 12}
+estate-init-1  |   analytics: 1 files {'sql': 1}
+estate-init-1  |   context: 2 files {'operations': 1, 'docs': 1}
+estate-init-1  |   bi: 9 files {'powerbi-report': 1, 'powerbi-tmdl': 8}
+estate-init-1  |   petclinic-api: 1 files {'openapi': 1}
+estate-init-1  |   petclinic-guide: 1 files {'docs': 1}
+estate-init-1  |   wwi-oltp: 257 files {'sql': 257}
+estate-init-1  |   wwi-dw: 60 files {'sql': 60}
+estate-init-1  |   wwi-etl: 1 files {'ssis': 1}
+estate-init-1  |   wwi-bi: 2 files {'powerbi-pbix': 2}
+estate-init-1  |   wwi-operations: 2 files {'docs': 1, 'operations': 1}
+estate-init-1  |   wideworldimporters-guide: 1 files {'docs': 1}
+estate-init-1  |   shopizer: 50 files {'java': 50}
+estate-init-1  |   shopizer-guide: 1 files {'docs': 1}
+estate-init-1  |   dwh-sql: 6 files {'sql': 6}
+estate-init-1  |   dwh-etl: 15 files {'ssis': 15}
+estate-init-1  |   dwh-bi: 1 files {'powerbi-pbix': 1}
+estate-init-1  |   dwh-docs: 2 files {'docs': 2}
+estate-init-1  |   saleswarehouse-guide: 1 files {'docs': 1}
+estate-init-1  |   dbt-codegen: 42 files {'dbt': 42}
+estate-init-1  |   codegendbt-guide: 1 files {'docs': 1}
+estate-init-1  |   dagster-example: 9 files {'docs': 1, 'python': 8}
+estate-init-1  |   dagster-dbt: 14 files {'docs': 1, 'dbt': 13}
+estate-init-1  |   dagster-guide: 1 files {'docs': 1}
+estate-init-1  |   wwi-wiki: 9 files {'wiki': 9}
+estate-init-1  |   wwiwiki-guide: 1 files {'docs': 1}
+estate-init-1  |   cedarline-sql: 3 files {'sql': 3}
+estate-init-1  |   cedarline-bi: 18 files {'asset-dictionary': 2, 'docs': 1, 'recorded-validation': 1, 'powerbi-report': 2, 'powerbi-tmdl': 12}
+estate-init-1  |   cedarline-bindings: 3 files {'recorded-validation': 1, 'operations': 1, 'snapshot-provenance': 1}
+estate-init-1  |   cedarline-guide: 1 files {'docs': 1}
+estate-init-1  | Secrets redacted before indexing: none found
+estate-init-1  | Downloading the prompt-injection classifier (about 750 MB, once) into /app/data/models/prompt-injection ...
+estate-init-1  | Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+estate-init-1  | Done: /app/data/models/prompt-injection/onnx
+estate-init-1  | Created 3 demo users; their passwords are in /app/data/demo-users.txt (git-ignored). Change them with: eai users password NAME
+estate-init-1  | petclinic.db: already installed
+estate-init-1  | commerceops.db: already installed
+estate-init-1  | wideworldimporters.json: already installed
+estate-init-1  | wideworldimporters.db: already installed
+estate-init-1  | spring-petclinic: already present at /app/data/repos/spring-petclinic
+estate-init-1  | spring-petclinic: commit 500158f73241; licence: Apache 2.0 (LICENSE.txt); 132 files
+estate-init-1  | sql-server-samples: already present at /app/data/repos/sql-server-samples
+estate-init-1  | sql-server-samples: commit 26dc1258b431; licence: MIT (license.txt); 430 files
+estate-init-1  | spring-petclinic-rest: already present at /app/data/repos/spring-petclinic-rest
+estate-init-1  | spring-petclinic-rest: commit 220f4ba8e92c; licence: Apache 2.0 (LICENSE.txt); 2 files
+estate-init-1  | shopizer: already present at /app/data/repos/shopizer
+estate-init-1  | shopizer: commit 6a4a0a65a340 (pinned); licence: Apache 2.0 (LICENSE.md); 51 files
+estate-init-1  | sql_data_warehouse_project: already present at /app/data/repos/sql_data_warehouse_project
+estate-init-1  | sql_data_warehouse_project: commit 24772712c720 (pinned); licence: MIT (LICENSE); 47 files
+estate-init-1  | dbt-codegen: already present at /app/data/repos/dbt-codegen
+estate-init-1  | dbt-codegen: commit ec19358e76ed (pinned); licence: Apache 2.0 (LICENSE); 43 files
+estate-init-1  | dagster-example: already present at /app/data/repos/dagster-example
+estate-init-1  | dagster-example: commit 939bd1ea940e (pinned); licence: Apache 2.0 (LICENSE); 31 files
+estate-init-1  | wwi-docs: already present at /app/data/repos/wwi-docs
+estate-init-1  | wwi-docs: commit b2c0f105ac46 (pinned); licence: CC BY 4.0 (LICENSE); 10 files
+estate-init-1  | asha: already exists, left as it is
+estate-init-1  | ravi: already exists, left as it is
+estate-init-1  | dev: already exists, left as it is

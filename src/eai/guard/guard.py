@@ -127,6 +127,21 @@ class Guard:
             return InputVerdict(False, findings, BLOCKED)
         return InputVerdict(True)
 
+    def check_memory(self, text: str) -> InputVerdict:
+        """Text that will sit in later prompts as background (profile notes, glossary meanings, lessons). Unlike a
+        question, a memory entry is a standing instruction by nature, so the classifier applies without the
+        address cue; and a link to a site off the allowed list is refused, since the answer would repeat it."""
+        if not (self.cfg.enabled and self.cfg.input) or not text:
+            return InputVerdict(True)
+        findings = [Finding("memory", rule, match) for rule, match in rule_hits(text)]
+        for url in URL.findall(text):
+            if not link_allowed(url, self.cfg.allowed_links):
+                findings.append(Finding("memory", "unlisted_link", url[:200]))
+        score = self._scores([text[:4000]])[0]
+        if score >= self.cfg.input_threshold:
+            findings.append(Finding("memory", "classifier", text[:200], round(score, 3)))
+        return InputVerdict(False, findings, BLOCKED) if findings else InputVerdict(True)
+
     # ------------------------------------------------------------------ content
     def clean(self, text: str) -> tuple[str, list[Finding]]:
         """The text with every prose line that tries to instruct the assistant replaced by a marker."""

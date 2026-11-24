@@ -27,7 +27,7 @@ export interface Citations {
   cited_claims: number;
   coverage: number;
   valid: boolean;
-  support?: { status: 'unchecked' | 'supported' | 'unsupported' | 'source_backed'; problems: string[] };
+  support?: { status: 'unchecked' | 'supported' | 'unsupported' | 'source_backed'; problems: string[]; reviewed_by?: string };
 }
 
 /** Which systems a question searched, and whether the user chose them or the router guessed them. */
@@ -805,7 +805,8 @@ export interface ApiRow {
 }
 export interface AiInventory {
   prompts: { id: string; version: number; file: string; role: string; constraints: number; examples: number }[];
-  models: { provider: string; chain: string[]; temperature: number; max_tokens: number; free_only: boolean };
+  models: { provider: string; chain: string[]; temperature: number; max_tokens: number; free_only: boolean;
+            active?: string; review?: string | null };
   agents: { agent: string; tools: string[]; writes: string[] }[];
   mcp_servers: string[];
 }

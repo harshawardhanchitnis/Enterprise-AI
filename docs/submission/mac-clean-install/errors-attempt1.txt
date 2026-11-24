@@ -1,0 +1,39 @@
+Attempt 1: docker compose -p eai-mac-proof-20261123210512 up --build -d --wait (started 2026-11-23 21:08:26 IST, ended 21:18:02 IST, exit 1)
+Docker Desktop memory limit at the time: 4106539008 bytes (about 4 GB)
+
+== compose error (last lines of startup.log) ==
+ Container eai-mac-proof-20261123210512-api-1 Waiting 
+ Container eai-mac-proof-20261123210512-api-1 Error dependency api failed to start
+ Container eai-mac-proof-20261123210512-web-1 not started: condition "service_healthy" of service "api" not met 
+dependency failed to start: container eai-mac-proof-20261123210512-api-1 exited (3)
+
+== container states ==
+knowledge-search: exit=137 OOMKilled=true started=2026-11-23T15:47:18.869490093Z finished=2026-11-23T15:47:55.668997346Z
+api: exit=3 OOMKilled=false started=2026-11-23T15:47:40.715336547Z finished=2026-11-23T15:48:02.817950044Z
+estate-init: exit=0 OOMKilled=false started=2026-11-23T15:40:23.247724803Z finished=2026-11-23T15:47:18.537626718Z
+
+== api log (last 12 lines) ==
+api-1  |     async with Client(server) as c:
+api-1  |                ^^^^^^^^^^^^^^
+api-1  |   File "/usr/local/lib/python3.12/site-packages/fastmcp/client/client.py", line 1006, in __aenter__
+api-1  |     session_task = await self._enter_context()
+api-1  |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api-1  |   File "/usr/local/lib/python3.12/site-packages/fastmcp/client/client.py", line 999, in _enter_context
+api-1  |     await self._connect()
+api-1  |   File "/usr/local/lib/python3.12/site-packages/fastmcp/client/client.py", line 1157, in _connect
+api-1  |     raise failure from exception
+api-1  | RuntimeError: Client failed to connect: [Errno -2] Name or service not known
+api-1  | 
+api-1  | ERROR:    Application startup failed. Exiting.
+
+== knowledge-search log (last 10 lines) ==
+knowledge-search-1  | [11/23/26 15:47:39] INFO     Starting MCP server                transport.py:358
+knowledge-search-1  |                              'knowledge-search' with transport                  
+knowledge-search-1  |                              'http' (stateless) on                              
+knowledge-search-1  |                              http://0.0.0.0:8100/mcp                            
+knowledge-search-1  | INFO:     Started server process [1]
+knowledge-search-1  | INFO:     Waiting for application startup.
+knowledge-search-1  | INFO:     Application startup complete.
+knowledge-search-1  | INFO:     Uvicorn running on http://0.0.0.0:8100 (Press CTRL+C to quit)
+knowledge-search-1  | INFO:     127.0.0.1:43482 - "GET /health HTTP/1.1" 200 OK
+knowledge-search-1  | INFO:     127.0.0.1:46280 - "GET /health HTTP/1.1" 200 OK

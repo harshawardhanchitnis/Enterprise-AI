@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { filter, map } from 'rxjs';
 import type { HistoryItem } from '../core/api';
+import { AgentRunService } from '../core/agent-run.service';
 import { ChatService } from '../core/chat.service';
 import { SessionService } from '../core/session.service';
 import { Icon, Mark } from '../shared/icon';
@@ -41,6 +42,13 @@ export function groupByDate(items: HistoryItem[], now = Date.now()): { label: st
   return order.filter((l) => groups.has(l)).map((label) => ({ label, items: groups.get(label)! }));
 }
 
+/** Two initials from a display name, ignoring a parenthesised note: "Ravi (developer, data)" gives "RA". */
+export function initialsOf(name: string): string {
+  const words = name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w));
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '').slice(0, 2);
+  return letters.toUpperCase() || '?';
+}
+
 @Component({
   selector: 'eai-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +59,7 @@ export function groupByDate(items: HistoryItem[], now = Date.now()): { label: st
 export class Shell {
   protected readonly session = inject(SessionService);
   protected readonly chat = inject(ChatService);
+  private readonly team = inject(AgentRunService);
   private readonly router = inject(Router);
   protected readonly collapsed = signal(false);
   protected readonly mobileOpen = signal(false);
@@ -73,8 +82,7 @@ export class Shell {
   });
   protected readonly groups = computed(() => groupByDate(this.chat.list()));
   protected readonly initials = computed(() => {
-    const name = this.session.user()?.display_name ?? (this.session.auth()?.required ? '' : 'You');
-    return name.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase() || '?';
+    return initialsOf(this.session.user()?.display_name ?? (this.session.auth()?.required ? '' : 'You'));
   });
 
   constructor() {
@@ -146,6 +154,8 @@ export class Shell {
     this.session.signOut();
     this.chat.reset();
     this.chat.list.set([]);
+    this.chat.system.set('');  // the next person starts with every system, not this one's choice
+    this.team.forget();  // nor reopens this person's last agent run
     void this.router.navigate(['/sign-in']);
   }
 }

@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+import re
+
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
@@ -30,6 +32,48 @@ class TicketText(BaseModel):
     priority: str = Field(pattern="^(low|medium|high)$")
 
 
+# Names a ticket gives for tables and columns: dotted ("analytics.v_owner_contacts.owner_name") or written out
+# ("the last_name column in analytics.v_owner_contacts"). A name the change creates is new, not wrong: the one
+# after "to", "into", "as", "named", "add" or "new" ("rename owners.telephone to owners.phone_number").
+_DOTTED = re.compile(r"\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,3})\b")
+_COLUMN_IN = re.compile(r"\b`?([A-Za-z_]\w*)`?\s+column\s+(?:in|of|on|from)\s+(?:the\s+)?`?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)`?",
+                        re.I)
+_NEW_NAME = re.compile(r"\b(?:to|into|as|named|called|add|adds|adding|create|creates|new)\s+(?:an?\s+|the\s+)?"
+                       r"(?:column\s+|table\s+|view\s+)?`?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)`?", re.I)
+
+
+def unknown_names(graph, text: str) -> list[str]:
+    """Columns the text names on a table or view the graph knows, where the graph has no such column. Names of
+    unknown tables are left alone: a dotted name can also be a Java class, a file or a URL."""
+    g = graph.graph
+    columns = {str(d.get("name") or "").lower() for _, d in g.nodes(data=True) if d.get("kind") == "column"}
+    tables = {str(d.get("name") or "").lower() for _, d in g.nodes(data=True)
+              if d.get("kind") in ("table", "view", "materialized_view")}
+
+    def known(name: str, pool: set[str]) -> bool:
+        name = name.lower()
+        return any(x == name or x.endswith("." + name) for x in pool)
+
+    new = {m.lower() for m in _NEW_NAME.findall(text)}
+    found = [f"{table}.{col}" for col, table in _COLUMN_IN.findall(text)]
+    found += [n for n in _DOTTED.findall(text) if n.count(".") >= 1]
+    missing = []
+    for name in found:
+        if name.lower() in new or known(name, columns) or known(name, tables):
+            continue
+        table = name.rsplit(".", 1)[0]
+        if known(table, tables):
+            missing.append(name)
+    return list(dict.fromkeys(missing))
+
+
+def _known_columns(graph, table: str, limit: int = 12) -> list[str]:
+    table = table.lower()
+    names = [str(d.get("name")) for _, d in graph.graph.nodes(data=True)
+             if d.get("kind") == "column" and str(d.get("name") or "").lower().rsplit(".", 1)[0].endswith(table)]
+    return sorted(n.rsplit(".", 1)[-1] for n in names)[:limit]
+
+
 async def propose_ticket(ctx: AgentContext, state: dict) -> tuple[dict, list[dict]]:
     """The ticket the Action agent proposes, from the verified answer; nothing is written yet."""
     answer = state.get("draft", "")
@@ -44,8 +88,25 @@ async def propose_ticket(ctx: AgentContext, state: dict) -> tuple[dict, list[dic
             calls.append(record)
             parsed, _ = parse_model(TicketText, turn.content)
             text = parsed or text
+            # Every table and column the ticket names must exist, or the approver is asked to change the wrong
+            # thing ("the last_name column in analytics.v_owner_contacts", whose column is owner_name).
+            missing = unknown_names(ctx.graph, f"{text.title}\n{text.summary}") if parsed else []
+            if missing:
+                hints = "; ".join(f"{m.rsplit('.', 1)[0]} has: {', '.join(_known_columns(ctx.graph, m.rsplit('.', 1)[0]))}"
+                                  for m in missing)
+                messages += [{"role": "assistant", "content": turn.content},
+                             {"role": "user", "content": f"These names are not in the indexed estate: {', '.join(missing)}. "
+                                                         f"{hints}. Rewrite the ticket naming only columns that exist, "
+                                                         "in the same JSON format."}]
+                turn, record = await ctx.ask("ticket", messages, max_tokens=STRUCTURED_TOKENS)
+                calls.append(record)
+                text = parse_model(TicketText, turn.content)[0] or text
         except LLMUnavailable:
             pass
+    missing = unknown_names(ctx.graph, f"{text.title}\n{text.summary}")
+    if missing:  # still there: the approver sees it before deciding
+        note = f"\n\nCheck before approving: not found in the indexed estate: {', '.join(missing)}."
+        text = TicketText(title=text.title, summary=(text.summary[:4000 - len(note)] + note), priority=text.priority)
     cited = [c["passage_id"] for c in state.get("verdict", {}).get("citations", {}).get("cited", [])]
     evidence = [p for p in cited if not p.startswith(TOOL_FACTS)] or \
         [e["id"] for e in state.get("evidence", {}).values() if not e["id"].startswith(TOOL_FACTS)][:5]

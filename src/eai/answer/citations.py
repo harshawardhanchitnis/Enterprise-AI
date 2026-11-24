@@ -64,11 +64,35 @@ def _salvage(raw: str) -> dict:
     return {"supported": verdict[1] == "true", "problems": problems}
 
 
+# A finding that takes itself back: "...which supports the claim rather than contradicting it", "...which is
+# consistent; however...", "(which is correct) yet...". Small local models write these often; none is a problem.
+_RETRACTED = re.compile(
+    r"\b(?:which|this|that|it)\s+(?:supports|confirms|matches)\s+(?:the|this)\s+claim"
+    r"|\bwhich is (?:correct|consistent|supported|accurate)\b|\(which is (?:correct|consistent|supported|accurate)\)"
+    r"|(?<!not )(?<!n't )\b(?:is|are) (?:fully |correctly )?supported\b(?! by)|\bis consistent\b"
+    r"|\b(?:the )?excerpt (?:confirms|supports) (?:this|the claim|it)\b|\bsupporting the claim\b"
+    r"|\bwhile supported\b|\bconfirms this (?:logic|claim|with)\b", re.I)
+# An omission is not an unsupported claim: "...which is not mentioned in the draft".
+_OMISSION = re.compile(r"\bnot mentioned in the draft\b|\bthe draft (?:does not|doesn't) mention\b", re.I)
+# The reviewer thinking aloud: "This is supported. Wait, re-reading the constraints: ..."
+_SELF_TALK = re.compile(r"\b(?:wait|re-?reading|let me|on second thought|hmm)\b[,.:]?", re.I)
+
+
+def _finding(text: str) -> str:
+    """The finding with any thinking aloud cut off, or "" when what is left is not a problem."""
+    talk = _SELF_TALK.search(text)
+    if talk:
+        text = text[:talk.start()].rstrip(" ,;:-")
+    if len(text) < 20 or _RETRACTED.search(text) or _OMISSION.search(text):
+        return ""
+    return text
+
+
 def _problem_text(problem) -> str:
     """A reviewer finding as one line. Local models sometimes return {claim, handle, reasoning} objects, and list
     claims they found supported too: those are not problems."""
     if isinstance(problem, str):
-        return problem.strip()
+        return _finding(problem.strip())
     if not isinstance(problem, dict):
         return ""
     reason = str(problem.get("reasoning") or problem.get("problem") or problem.get("reason") or "").strip()

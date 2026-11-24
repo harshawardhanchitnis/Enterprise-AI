@@ -198,3 +198,88 @@ def test_schema_linking_shows_matching_tables_and_their_join_keys(shop):
     linked = link_schema(db, "orders per customer", [("Orders", "CustomerID", "Customers", "CustomerID")])
     assert set(linked.tables) == {"Customers", "Orders"}
     assert "Orders.CustomerID = Customers.CustomerID" in linked.text and "e.g." in linked.text
+
+
+# ------------------------------------------------------------------ the query's shape must fit the question
+def test_a_query_that_cuts_an_each_question_to_one_row_goes_back_for_repair(shop):
+    cut = SQL_2015 + " ORDER BY total DESC LIMIT 1"
+    a, llm = ask(shop, [json.dumps({"answerable": True, "sql": cut, "reason": "top customer"}),
+                        json.dumps({"answerable": True, "sql": SQL_2015 + " ORDER BY total DESC", "reason": "all"}),
+                        "Ada ordered 120.50 in 2015 [Q1]."],
+                 question="How much did each customer order in 2015, and who ordered the most?")
+    assert a.attempts[0]["code"] == "wrong_shape" and "each item" in a.attempts[0]["error"]
+    assert a.status == "verified" and "LIMIT" not in a.sql
+
+
+def test_a_stated_number_may_be_cut_with_limit(shop):
+    top = SQL_2015 + " ORDER BY total DESC LIMIT 2"
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": top, "reason": "top two"}), "Ada ordered 120.50 [Q1]."],
+               question="Which two customers ordered the most in 2015, and how much did each order?")
+    assert a.status == "verified" and a.attempts[0]["ok"]
+
+
+MOST_ORDERS = ("SELECT c.CustomerName, COUNT(o.OrderID) AS orders FROM Customers c JOIN Orders o ON o.CustomerID = "
+               "c.CustomerID GROUP BY c.CustomerName ORDER BY orders DESC LIMIT 1")
+
+
+def _tie_ada_and_bo(settings):
+    conn = sqlite3.connect(settings.sandbox.database)
+    conn.execute("INSERT INTO Orders VALUES (4, 2, '2016-02-01', 5.0)")  # Bo now has 2 orders, like Ada
+    conn.commit()
+    conn.close()
+
+
+def test_a_tie_hidden_by_limit_1_is_sent_back_and_the_fixed_query_is_verified(shop):
+    _tie_ada_and_bo(shop)
+    every_top = ("SELECT c.CustomerName, COUNT(o.OrderID) AS orders FROM Customers c JOIN Orders o ON o.CustomerID = "
+                 "c.CustomerID GROUP BY c.CustomerName ORDER BY orders DESC")
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": MOST_ORDERS, "reason": "most"}),
+                      json.dumps({"answerable": True, "sql": every_top, "reason": "all, tied first"}),
+                      "Ada and Bo each placed 2 orders [Q1]."], question="Which customer placed the most orders?")
+    assert a.attempts[0]["code"] == "hidden_tie" and "tie for the top value (2)" in a.attempts[0]["error"]
+    assert a.status == "verified" and not a.warnings
+
+
+def test_a_tie_still_hidden_after_the_repairs_is_not_verified(shop):
+    _tie_ada_and_bo(shop)
+    plan = json.dumps({"answerable": True, "sql": MOST_ORDERS, "reason": "most"})
+    a, _ = ask(shop, [plan, plan, plan, "Ada placed 2 orders [Q1]."], question="Which customer placed the most orders?")
+    assert [x.get("code") for x in a.attempts] == ["hidden_tie", "hidden_tie", None]
+    assert a.status == "not_verified" and a.warnings and "Not verified: Several rows tie" in a.text
+
+
+def test_a_total_across_all_rows_under_another_parts_filter_goes_back_for_repair(shop):
+    filtered = ("SELECT COUNT(*) AS orders_2016, ROUND(SUM(Total), 2) AS total FROM Orders "
+                "WHERE OrderDate >= '2016-01-01'")
+    fixed = ("SELECT SUM(CASE WHEN OrderDate >= '2016-01-01' THEN 1 ELSE 0 END) AS orders_2016, "
+             "ROUND(SUM(Total), 2) AS total FROM Orders")
+    a, _ = ask(shop, [json.dumps({"answerable": True, "sql": filtered, "reason": "both"}),
+                      json.dumps({"answerable": True, "sql": fixed, "reason": "conditional count"}),
+                      "1 order was placed in 2016, and all rows total 127.75 [Q1]."],
+               question="How many orders were placed in 2016, and what is the total across all rows in Orders?")
+    assert a.attempts[0]["code"] == "wrong_shape" and "across all rows" in a.attempts[0]["error"]
+    assert a.status == "verified" and a.rows == [[1, 127.75]]
+
+
+def test_a_refusal_on_a_shortlist_is_asked_again_with_a_wider_schema(mini_settings, tmp_path):
+    # Thirteen order tables outrank the reporting table on name words, so the first shortlist leaves it out.
+    db = tmp_path / "big.db"
+    conn = sqlite3.connect(db)
+    for i in range(13):
+        cols = ", ".join(f"c{j} TEXT" for j in range(10))
+        conn.execute(f"CREATE TABLE src_order_part{i} (order_id INTEGER, {cols})")
+    conn.execute("CREATE TABLE report_v_sales (line_id INTEGER, order_id INTEGER, order_status TEXT)")
+    conn.executemany("INSERT INTO report_v_sales VALUES (?, ?, ?)", [(1, 10, "Completed"), (2, 10, "Completed"),
+                                                                      (3, 11, "Cancelled"), (4, 12, "Completed")])
+    conn.commit()
+    conn.close()
+    settings = replace(mini_settings, sandbox=SandboxConfig(database=db, system="big", dialect="sqlite", max_rows=50,
+                                                            timeout_ms=2000), extra_sandboxes=[])
+    sql = "SELECT COUNT(DISTINCT order_id) AS completed_orders FROM report_v_sales WHERE order_status = 'Completed'"
+    llm = ScriptedLLM([json.dumps({"answerable": False, "sql": "", "reason": "no order status column"}),
+                       json.dumps({"answerable": True, "sql": sql, "reason": "distinct completed orders"}),
+                       "2 orders were completed [Q1]."])
+    a = asyncio.run(DataAnswerService(settings, llm).ask("How many completed orders were there?", "big"))
+    assert a.attempts[0]["code"] == "unanswerable_on_shortlist" and "report_v_sales" in a.schema_tables
+    assert a.status == "verified" and a.rows == [[2]]
+    assert "report_v_sales" not in llm.seen[0][1]["content"] and "report_v_sales" in llm.seen[1][1]["content"]
