@@ -149,6 +149,82 @@ def check(diagram: dict, graph, sources: set[str] | None, lineage: dict[str, set
     return diagram
 
 
+def named_data_assets(graph, sources: set[str] | None, question: str) -> list[str]:
+    """The tables and views a question names, in the order it names them; a named column counts as its table or view.
+
+    A name counts when written as an identifier (in full, as ``schema.name``, as ``table.column``, or as a bare name
+    with an underscore such as ``v_owner_contacts``) or, for a name of two or more words, in plain words ("owner
+    contacts", "owner-contact"). A single plain word such as "owners" counts only next to "table" or "view"."""
+    g = graph.graph
+    found: dict[str, int] = {}
+    for nid, d in g.nodes(data=True):
+        kind = d.get("kind")
+        if d.get("layer") != "data" or kind not in {"table", "view", "column"}:
+            continue
+        if sources is not None and d.get("source") not in sources:
+            continue
+        name = d.get("name", "")
+        parts = name.split(".")
+        aliases = {name}
+        if len(parts) >= 2:
+            aliases.add(".".join(parts[-2:]))
+        if kind != "column" and "_" in parts[-1]:
+            aliases.add(parts[-1])
+        if kind == "column" and len(parts) >= 3:
+            aliases.add(".".join(parts[-2:]))
+        hits = [m.start() for a in aliases if len(a) >= 4 and re.search(r"[._]", a)
+                for m in re.finditer(r"(?<![\w.])" + re.escape(a) + r"(?![\w])", question, re.I)]
+        if kind != "column" and len(name) >= 4 and not re.search(r"[._]", name):  # "the owners table"
+            word = re.escape(name)
+            hits += [m.start() for m in re.finditer(rf"\b(?:{word}\s+(?:table|view)|(?:table|view)\s+{word})\b",
+                                                    question, re.I)]
+        words = [w for w in re.sub(r"^(?:v|vw)_", "", parts[-1].lower()).split("_") if w]
+        if kind != "column" and len(words) >= 2:  # "owner contacts" or "owner-contact" for v_owner_contacts
+            spoken = r"[\s_-]+".join(re.escape(w.removesuffix("s")) + "s?" for w in words)
+            hits += [m.start() for m in re.finditer(r"\b" + spoken + r"\b", question, re.I)]
+        if not hits:
+            continue
+        owner = nid
+        if kind == "column":
+            owner = next((src for src, _, e in g.in_edges(nid, data=True) if e.get("type") == "contains"), None)
+        if owner is not None:
+            found[owner] = min(found.get(owner, len(question)), min(hits))
+    return sorted(found, key=found.get)
+
+
+def _graph_label(graph, nid: str) -> str:
+    d = graph.graph.nodes[nid]
+    name = d.get("name", nid)
+    return ".".join(name.split(".")[-2:]) if d.get("layer") == "data" else name
+
+
+def anchor_to_question(drawn: dict | None, graph, sources: set[str] | None, lineage: dict[str, set[str]],
+                       named: list[str]) -> dict | None:
+    """The checked diagram, unless it leaves out tables or views the question names (review finding F02: a diagram of
+    the owner-contacts city flow showed the Owner class and its controllers but neither owners nor the view). Then the
+    graph's picture around the named objects is used when it shows more of them; else the gap is recorded."""
+    if drawn is None or not named:
+        return drawn
+    have = {n.get("node_id") for n in drawn.get("nodes", [])}
+    missing = [n for n in named if n not in have]
+    if not missing:
+        return drawn
+    best, shown = None, len(named) - len(missing)
+    for target in named:
+        picture = from_graph(graph, sources, lineage, target)
+        if picture is None:
+            continue
+        covered = sum(n in {x["node_id"] for x in picture["nodes"]} for n in named)
+        if covered > shown:
+            best, shown = picture, covered
+    labels = ", ".join(_graph_label(graph, n) for n in missing)
+    if best is not None:
+        best["replaced"] = f"The drawn diagram left out {labels}; this one is drawn from the knowledge graph."
+        return best
+    drawn["missing"] = [_graph_label(graph, n) for n in missing]
+    return drawn
+
+
 def from_graph(graph, sources: set[str] | None, lineage: dict[str, set[str]], target: str | None = None) -> dict | None:
     """A layered flow from the graph: around one object, or a system's main load and reporting flow."""
     g = graph.graph

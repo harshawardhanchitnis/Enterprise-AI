@@ -111,7 +111,7 @@ def build_runtime(settings: Settings, embedder: Embedder | None = None, reranker
             log.warning("Review model %s unavailable (%s); the answering model checks its own sources.",
                         settings.llm.review_model, exc)
     answers = AnswerService(retriever, llm, template, settings.llm, guard, graph, assistant_template, assistant_verifier,
-                            reviewer)
+                            reviewer, checks=settings.checks)
     router = SystemRouter(store.passages, system_of) if len(settings.systems()) > 1 else None
     from eai.llm.choices import ModelRegistry
 

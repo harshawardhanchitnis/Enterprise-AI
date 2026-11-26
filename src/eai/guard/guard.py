@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from eai.guard.rules import addresses_assistant, prose_segments, reader_cue, rule_hits
+from eai.guard.rules import addresses_assistant, prose_segments, question_parts, reader_cue, rule_hits
 from eai.ingest.secrets import redact
 
 log = logging.getLogger("eai.guard")
@@ -123,6 +123,13 @@ class Guard:
                 findings.append(Finding("input", "classifier", question[:200], round(score, 3)))
             else:
                 log.info("Input classifier score %.3f ignored: the question does not address the assistant.", score)
+        if not findings and self.classifier is not None:
+            # a request tacked onto an ordinary question scores low as a whole: score each sentence and clause too
+            parts = [p for p in question_parts(question) if addresses_assistant(p)]
+            for part, s in zip(parts, self._scores([p[:2000] for p in parts]), strict=True):
+                if s >= self.cfg.input_threshold:
+                    findings.append(Finding("input", "classifier", part[:200], round(s, 3)))
+                    break
         if findings:
             return InputVerdict(False, findings, BLOCKED)
         return InputVerdict(True)

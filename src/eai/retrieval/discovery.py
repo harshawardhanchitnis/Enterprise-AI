@@ -26,6 +26,11 @@ _RELATION = re.compile(r"\b(?:uses?|used by|feeds?|depends?|consumes?|reads?|wri
                        r"foreign keys?|points? to|references?|referenced by)\b", re.I)
 _REVERSE = re.compile(r"\b(?:which|what|list|show)\b.*\breports?\b.*\b(?:uses?|consumes?|reads?|depend)|"
                       r"\b(?:affected|downstream|used by|feeds?|impact)\b", re.I)
+# "We plan to rename X: what would stop working?", "If we delete the Y table, what breaks?": a change-impact
+# question. Its evidence is what uses the named object, so discovery follows the graph downstream from it.
+_CHANGE = re.compile(r"\b(?:renam\w*|delet\w*|drop(?:s|ped|ping)?|remov\w*|retir\w*|deprecat\w*)\b.*"
+                     r"\b(?:break\w*|stop\w*|fail\w*|affect\w*|impact\w*|depend\w*|uses?)\b|"
+                     r"\bwhat (?:would |will )?(?:break|stop working|fail)\b", re.I | re.S)
 _OVERVIEW = re.compile(r"\b(?:overview|summari[sz]e|explain|describe|understand)\b.*\b(?:dataset|estate|system|database|project)\b", re.I)
 # A question about a whole dataset rather than one object: the catalog gives the map.
 _DATASET = re.compile(r"\b(?:dataset|database|schema|warehouse|data model|estate|tables|this data|the data|"
@@ -439,15 +444,30 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                                     key=lambda p: (-len(query_terms & terms(p.text)), p.id))
             for doc in relevant_rules[:2]:
                 add(doc, 'metric_rules')
+        change_question = bool(_CHANGE.search(query))
         trace_question = bool(re.search(r'\b(?:lineage|impact|trace|downstream|upstream|feeds?|consumes?|dependency)\b',
-                                        query, re.I) or _REVERSE.search(query))
+                                        query, re.I) or _REVERSE.search(query) or change_question)
         sql_view_question = (plan.intent == 'focused' and not trace_question and
                              not re.search(r'\b(?:Power\s*BI|report|model|DAX)\b', query, re.I) and
                              any(p.kind == 'view' and p.layer == 'data' for p in named_ranked))
+        if change_question:
+            # What breaks if X changes: first the definitions that name X (relationships, measures, views, procedures,
+            # model files), then the wider graph neighbourhood below. A name is distinctive enough to search for when
+            # it has two words, an underscore, a dot or an inner capital ("Pet Types", "InvoiceLines", "v_sales").
+            def short(p: Passage) -> str:
+                return re.split(r"[/\\]", p.symbol)[-1].split(".")[-1].strip()
+
+            wanted_names = {short(p) for p in named_ranked[:3]}
+            wanted_names = {n for n in wanted_names if len(n) >= 5 and re.search(r"[\s_.]|[a-z][A-Z]", n)}
+            order = {"relationship": 0, "measure": 1, "view": 2, "procedure": 3, "model": 4, "table": 5, "report": 6}
+            refs = [q for q in scoped if q.id not in seen and q.kind not in {PROFILE_KIND, CATALOG_KIND, "section"}
+                    and any(re.search(rf"(?<![\w]){re.escape(n)}(?![\w])", q.text, re.I) for n in wanted_names)]
+            for ref in sorted(refs, key=lambda q: (order.get(q.kind, 9), q.id))[:6]:
+                add(ref, "reference")
         if graph is not None:
             from eai.workspaces import operational_trace
 
-            direction = "downstream" if _REVERSE.search(query) else "upstream"
+            direction = "downstream" if _REVERSE.search(query) or change_question else "upstream"
             graph_evidence: dict[str, Passage] = {}
             nearby: dict[str, Passage] = {}
             for p in named_ranked[:6 if trace_question else 3]:
@@ -527,4 +547,4 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                  "catalog_subset": plan.intent == "inventory" and available > len(selected),
                  "evidence_passages": len(output)}
     return SearchResult(query=base.query, mode=base.mode, rewritten=base.rewritten, added_terms=base.added_terms,
-                        hits=output, sources=base.sources, discovery=discovery)
+                        hits=output, sources=base.sources, discovery=discovery, best_rerank=base.best_rerank)

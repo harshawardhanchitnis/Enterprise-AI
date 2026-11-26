@@ -3,6 +3,9 @@
 arms:
   c0:
     runner: fixed             # the application baseline: retrieve, prompt, answer
+  assistant:
+    runner: assistant         # the production Ask path the web app uses: discovery, explanatory prompt, source
+                              # review, code checks against made-up claims and the one rewrite
   c1:
     runner: single            # one ReAct agent with every read tool; no supervisor, checks or verifier
   c1_text:

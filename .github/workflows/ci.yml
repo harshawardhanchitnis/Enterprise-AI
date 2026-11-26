@@ -18,8 +18,8 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install
@@ -35,8 +35,8 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"   # Angular 21 needs Node 20.19+ or 22.12+
       - run: npm ci --no-audit --no-fund
@@ -67,12 +67,12 @@ jobs:
       EAI_LLM_CHAIN: gemini:gemini-3.5-flash-lite
       EAI_DEVELOPMENT_MINIMUM: ${{ inputs.demonstrate_gate_failure && '1.0' || '0.25' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Cache public embedding and reranking models
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/models
           key: models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('config/settings.yaml', 'pyproject.toml') }}
@@ -110,7 +110,7 @@ jobs:
           gate
       - name: Save the run even when the gate fails
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: development-evaluation
           path: ${{ runner.temp }}/development-evaluation
@@ -122,8 +122,8 @@ jobs:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Verify the source is a completed CI run on main
@@ -135,7 +135,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SCORED_RUN_ID" |
             jq -e '.path == ".github/workflows/ci.yml" and .head_branch == "main" and .status == "completed"'
       - name: Download its scored Gemini answers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: development-evaluation
           run-id: ${{ inputs.scored_run_id }}

@@ -140,4 +140,11 @@ def summarise(rows: list[dict]) -> dict:
             "numbers": mean("numbers", rows), "cited": f"{sum(r['cited'] is True for r in rows)}/"
                                                        f"{sum(r['cited'] is not None for r in rows)}",
             "refusal": f"{sum(r['refusal'] for r in rows)}/{len(rows)}", "grounded": mean("grounded", rows),
+            # names in backticks that the graph and the cited excerpts both lack (eai.answer.names); older runs lack it
+            "answers_with_unknown_names": f"{sum(bool(r.get('unknown_names')) for r in rows)}/"
+                                          f"{sum('unknown_names' in r for r in rows)}",
+            # made-up claims per answer: unknown names + untraced numbers + unconfirmed links (eai.answer.checks)
+            "made_up_claims_per_answer": mean("count", [r["made_up"] for r in rows if r.get("made_up")]),
+            "answers_with_made_up_claims": f"{sum(bool((r.get('made_up') or {}).get('count')) for r in rows)}/"
+                                           f"{sum('made_up' in r for r in rows)}",
             "by_kind": by_kind}

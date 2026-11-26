@@ -93,6 +93,7 @@ WITHHELD = ("I cannot answer this reliably from the available evidence. "
 def build_answer(state: dict) -> dict:
     """The verified draft; or, when its last check failed, the draft without the statements the checks could
     not confirm (marked as such); or, when nothing cited is left, no answer."""
+    from eai.answer.claims import strip_quotes
     from eai.answer.confirmed import keep_confirmed
 
     verdict = state.get("verdict", {})
@@ -100,16 +101,20 @@ def build_answer(state: dict) -> dict:
     verified = bool(verdict.get("passed"))
     removed = 0
     if verified:
-        text = draft
+        text = strip_quotes(draft).strip()  # the hidden quotes were for the checks, not the reader
     else:
         known = {e["handle"] for e in state.get("evidence", {}).values()}
-        text, removed = keep_confirmed(draft, verdict.get("problems", []), known)
+        from eai.answer.claims import LINK_PROBLEM
+
+        # serious findings remove their sentences; of the advisory notes only unconfirmed links act (a marked link)
+        links = [n for n in verdict.get("notes", []) if n.startswith(LINK_PROBLEM)]
+        text, removed = keep_confirmed(draft, verdict.get("problems", []) + links, known)
     withheld = text is None
     if withheld:
         text = WITHHELD
     return {"text": text, "verified": verified, "withheld": withheld, "partial": not verified and not withheld,
-            "removed_statements": removed, "draft": None if verified else draft,
-            "problems": verdict.get("problems", []),
+            "removed_statements": removed, "draft": None if verified else strip_quotes(draft),
+            "problems": verdict.get("problems", []), "notes": verdict.get("notes", []),
             "checked_by": verdict.get("checked_by", []), "citations": verdict.get("citations", {}),
             "evidence": cited_evidence(state), "evidence_found": len(state.get("evidence", {})),
             "contradictions": state.get("contradictions", []), "replans": state.get("replans", 0),
@@ -472,7 +477,8 @@ class AgentService:
         ctx = AgentContext(settings=settings, toolbox=toolbox,
                            llm=runtime.answers.llm if llm == "runtime" else llm,
                            prompts=prompts, graph=knowledge_graph, lookup=lookup, control=control, guard=guard,
-                           use_knowledge_graph=use_knowledge_graph)
+                           use_knowledge_graph=use_knowledge_graph,
+                           lineage_of=runtime.answers.lineage if use_knowledge_graph else None)
         ctx.load_sandbox_catalog()
         from eai.data_answers import DataAnswerService
 

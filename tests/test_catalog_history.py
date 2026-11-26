@@ -252,3 +252,45 @@ def test_chat_saves_history_that_reopens(indexed):
         assert client.patch("/api/history/abc123", json={"title": "Orders"}).json()["title"] == "Orders"
         assert client.delete("/api/history/abc123").status_code == 200
         assert client.get("/api/history/abc123").status_code == 404
+
+
+def _contacts_estate():
+    """A table, one of its columns and a view that reads both, plus a code class mapped to the table."""
+    nodes = [Node(id="data:table:crm.accounts", kind="table", layer="data", name="crm.accounts", source="crm"),
+             Node(id="data:column:crm.accounts.region", kind="column", layer="data", name="crm.accounts.region",
+                  source="crm"),
+             Node(id="data:view:rpt.v_account_contacts", kind="view", layer="data", name="rpt.v_account_contacts",
+                  source="crm"),
+             Node(id="code:class:Account", kind="class", layer="code", name="Account", source="crm"),
+             Node(id="code:method:AccountController.list", kind="method", layer="code",
+                  name="AccountController.list", source="crm")]
+    edges = [Edge(src="data:table:crm.accounts", dst="data:column:crm.accounts.region", type="contains"),
+             Edge(src="data:view:rpt.v_account_contacts", dst="data:table:crm.accounts", type="reads"),
+             Edge(src="data:view:rpt.v_account_contacts", dst="data:column:crm.accounts.region", type="reads"),
+             Edge(src="code:class:Account", dst="data:table:crm.accounts", type="maps_to"),
+             Edge(src="code:method:AccountController.list", dst="code:class:Account", type="uses")]
+    return Graph(nodes, edges)
+
+
+def test_a_diagram_that_leaves_out_the_named_table_and_view_is_redrawn_around_them():
+    graph = _contacts_estate()
+    question = "Draw how crm.accounts.region reaches the account contacts view rpt.v_account_contacts"
+    named = diagrams.named_data_assets(graph, {"crm"}, question)
+    assert named == ["data:table:crm.accounts", "data:view:rpt.v_account_contacts"]  # the column counts as its table
+    # the model drew the code side only: the class and a controller, neither of the objects the question names
+    drawn = diagrams.parse("```diagram\nNODE|Account|class\nNODE|AccountController.list|method\n"
+                           "EDGE|AccountController.list|Account|uses\n```")
+    checked = diagrams.check(drawn, graph, {"crm"}, {})
+    fixed = diagrams.anchor_to_question(checked, graph, {"crm"}, {}, named)
+    ids = {n["node_id"] for n in fixed["nodes"]}
+    assert set(named) <= ids and fixed["origin"] == "graph"
+    assert "crm.accounts" in fixed["replaced"] and "rpt.v_account_contacts" in fixed["replaced"]
+    # a diagram that shows both is kept as drawn
+    good = diagrams.check(diagrams.parse("```diagram\nNODE|crm.accounts|table\nNODE|rpt.v_account_contacts|view\n"
+                                         "EDGE|crm.accounts|rpt.v_account_contacts|read by\n```"), graph, {"crm"}, {})
+    assert diagrams.anchor_to_question(good, graph, {"crm"}, {}, named) is good and "replaced" not in good
+    # plain words are not table names
+    assert diagrams.named_data_assets(graph, {"crm"}, "Which accounts have contacts?") == []
+    # a name of two or more words also counts in plain words
+    assert diagrams.named_data_assets(graph, {"crm"}, "Diagram the account-contact region flow") == [
+        "data:view:rpt.v_account_contacts"]

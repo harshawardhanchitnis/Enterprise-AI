@@ -5,7 +5,7 @@ import {
   fetchAuthConfig,
   fetchMe,
   fetchStatus,
-  hasSession,
+  sessionConfirmed,
   signIn,
   signOut,
   signUp,
@@ -54,10 +54,12 @@ export class SessionService {
       this.allowSignup.set(!!cfg.allow_signup);
       this.signupRoles.set(cfg.signup_roles ?? []);
       if (!cfg.required) this.auth.set({ required: false, user: null });
-      else if (!hasSession()) this.auth.set({ required: true, user: null });
       else {
+        // the session cookie, if any, is invisible to the page: ask the API who is signed in
         try {
-          this.auth.set({ required: true, user: (await fetchMe()).user });
+          const user = (await fetchMe()).user;
+          if (user) sessionConfirmed();
+          this.auth.set({ required: true, user });
         } catch {
           this.auth.set({ required: true, user: null });
         }

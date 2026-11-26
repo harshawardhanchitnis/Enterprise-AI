@@ -33,7 +33,8 @@ Phase 3 (logins), when auth.required is on (the shipped config): every endpoint 
 config and sign-in needs a session (Authorization: Bearer <token>). Roles: developer, data, approver.
 
   GET  /api/auth/config                 whether sign-in is required
-  POST /api/auth/login                  username and password -> session token and the user's roles
+  POST /api/auth/login                  username and password -> session (HttpOnly cookie and token), roles
+  POST /api/auth/logout                 clears the session cookie
   POST /api/auth/signup                 create an account (auth.signup_roles: developer and data) and sign in
   GET  /api/auth/me                     the signed-in user
 
@@ -60,7 +61,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
@@ -207,18 +208,41 @@ class ChatRequest(BaseModel):
 
 # ---------------------------------------------------------------------- sessions and roles (Phase 3)
 
+SESSION_COOKIE = "eai_session"
+REQUEST_HEADER = "x-eai-request"  # set by the web app; a forged cross-site form cannot add it
+
+
 def current_user(request: Request) -> User | None:
-    """The signed-in user; None when logins are off (local development)."""
+    """The signed-in user; None when logins are off (local development).
+
+    The web app's session travels in an HttpOnly cookie that page scripts cannot read; API clients and tests send
+    Authorization: Bearer <token>. A cookie session that changes something must also carry the X-EAI-Request
+    header (SameSite=Strict already keeps the cookie off cross-site requests; this is a second lock)."""
     auth: AuthService = request.app.state.auth
     if not auth.required:
         return None
     header = request.headers.get("authorization", "")
-    if not header.lower().startswith("bearer "):
+    if header.lower().startswith("bearer "):
+        token = header[7:].strip()
+    elif request.cookies.get(SESSION_COOKIE):
+        token = request.cookies[SESSION_COOKIE]
+        if request.method not in ("GET", "HEAD", "OPTIONS") and not request.headers.get(REQUEST_HEADER):
+            raise HTTPException(403, "This request did not come from the app.")
+    else:
         raise HTTPException(401, "Sign in first.", headers={"WWW-Authenticate": "Bearer"})
     try:
-        return auth.user_from_token(header[7:].strip())
+        return auth.user_from_token(token)
     except AuthError as exc:
         raise HTTPException(exc.status, str(exc), headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
+def set_session_cookie(request: Request, response: Response, token: str, seconds: int) -> None:
+    """The web app (which sends X-EAI-Request) gets its session as a cookie; API clients use the returned token."""
+    if not request.headers.get(REQUEST_HEADER):
+        return
+    secure =request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    response.set_cookie(SESSION_COOKIE, token, max_age=seconds, path="/api", httponly=True, samesite="strict",
+                        secure=secure)
 
 
 CurrentUser = Annotated[User | None, Depends(current_user)]
@@ -314,24 +338,33 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
                 "allow_signup": app.state.auth.allow_signup, "signup_roles": app.state.auth.signup_roles}
 
     @app.post("/api/auth/login")
-    def login(req: LoginRequest):
+    def login(req: LoginRequest, request: Request, response: Response):
         if not app.state.auth.required:
             raise HTTPException(404, "Sign-in is turned off (auth.required is false).")
         try:
             token, user = app.state.auth.login(req.username.strip().lower(), req.password)
         except AuthError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
+        set_session_cookie(request, response, token, app.state.auth.token_seconds)
+        # the token is also returned for API clients; the web app ignores it and relies on the cookie
         return {"token": token, "user": user.model_dump(), "expires_in": app.state.auth.token_seconds}
 
     @app.post("/api/auth/signup")
-    def signup(req: SignupRequest):
+    def signup(req: SignupRequest, request: Request, response: Response):
         if not app.state.auth.required:
             raise HTTPException(404, "Sign-in is turned off (auth.required is false).")
         try:
             token, user = app.state.auth.signup(req.username.strip().lower(), req.password, req.display_name)
         except AuthError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
+        set_session_cookie(request, response, token, app.state.auth.token_seconds)
         return {"token": token, "user": user.model_dump(), "expires_in": app.state.auth.token_seconds}
+
+    @app.post("/api/auth/logout")
+    def logout(response: Response):
+        """Clears the web app's session cookie. Sessions are signed tokens that end at their expiry time."""
+        response.delete_cookie(SESSION_COOKIE, path="/api", httponly=True, samesite="strict")
+        return {"signed_out": True}
 
     @app.get("/api/auth/me")
     def me(user: CurrentUser):

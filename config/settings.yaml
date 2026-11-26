@@ -343,6 +343,28 @@ guard:
     - docs.getdbt.com
   links_from_evidence: false            # true: also keep any link that appears in the evidence (the old rule)
 
+# Code checks that catch made-up claims in written answers (docs/accuracy-work.md, "Made-up claims"). Each
+# serious finding fails the source check and triggers the one rewrite; the agent team removes those sentences.
+# EAI_CHECKS=off turns them all off (the before/after comparison does).
+checks:
+  names: true                           # backticked names the index, the question and the excerpts all lack
+  quotes: true                          # the writer quotes the excerpt behind each claim in a hidden note
+  numbers: true                         # numbers in no question, excerpt or query result
+  links: true                           # "X reads/loads/feeds Y" between graph objects with no path (shown, not serious)
+  factcheck: true                       # local NLI model (`eai factcheck download`, about 580 MB once); off without it
+  factcheck_dir: data/models/factcheck
+  factcheck_contradiction: 0.9
+  factcheck_entailment: 0.5
+  # Calibrated on dev reference answers (2026-11-26): at 0.9 it flagged 8 of 34 true sentences and caught 11 of
+  # 23 altered ones, so its findings are shown as notes; true makes them fail the source check like the others.
+  factcheck_serious: false
+  # Best reranker score under which the answer says the sources don't show it (no model call). Measured on dev
+  # questions only (2026-11-26): answerable ones score as low as -2.79, questions the estates cannot answer
+  # -0.83 to -3.63, so the scores overlap; -3.0 never fires on the 80 answerable dev questions and catches only
+  # the clearest gaps. Questions that name an indexed object never abstain. null turns it off.
+  abstain_below: -3.0
+  self_consistency: false               # hosted models only: a second sample (one more call per answer)
+
 # Phase 3 logins: every API call except health and sign-in needs a session; roles developer, data,
 # approver. Manage users with `eai users ...` (EAI_AUTH_REQUIRED=false turns logins off for local work).
 auth:

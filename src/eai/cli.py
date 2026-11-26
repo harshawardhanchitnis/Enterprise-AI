@@ -607,6 +607,27 @@ def cmd_guard(args) -> int:
     return 0
 
 
+def cmd_eval_recall(args) -> int:
+    from eai.eval.recall import run
+
+    report = run(load_settings(args.config), args.split, Path(args.out))
+    for r in report["rows"]:
+        if r["gold_retrieved"] is False:
+            print(f"{r['id']}: gold not retrieved: {', '.join(r['missing'])}")
+    print(f"{report['split']}: gold retrieved for {report['gold_retrieved']}/{report['with_gold']} cases "
+          f"(recall {report['recall']}); report: {args.out}")
+    return 0
+
+
+def cmd_factcheck(args) -> int:
+    from eai.answer.factcheck import REPO, REVISION, download
+
+    folder = load_settings(args.config).checks.factcheck_dir
+    print(f"Downloading the fact-check model {REPO}@{REVISION[:7]} (Apache-2.0, about 580 MB, once) into {folder} ...")
+    print(f"Done: {download(folder)}")
+    return 0
+
+
 def cmd_agent_graph(args) -> int:
     from eai.agents.graph import build_graph, mermaid
 
@@ -825,6 +846,11 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--schema-only", action="store_true", help="only what may break, not data lineage")
     i.set_defaults(func=cmd_impact)
 
+    gr = sub.add_parser("eval-recall", help="was each golden case's gold source retrieved at all (no model)")
+    gr.add_argument("--split", default="dev", choices=["dev", "heldout"])
+    gr.add_argument("--out", default=str(PROJECT_ROOT / "eval" / "reports" / "recall-dev-latest.json"))
+    gr.set_defaults(func=cmd_eval_recall)
+
     e = sub.add_parser("eval-retrieval", help="Recall@k on the labelled queries")
     e.add_argument("--queries", default=str(PROJECT_ROOT / "eval" / "retrieval_queries.jsonl"))
     e.add_argument("--k", type=int, default=5)
@@ -980,6 +1006,10 @@ def main(argv: list[str] | None = None) -> int:
     gd = sub.add_parser("guard", help="Phase 3: download the local prompt-injection classifier")
     gd.add_argument("action", choices=["download"])
     gd.set_defaults(func=cmd_guard)
+
+    fc = sub.add_parser("factcheck", help="download the local fact-check model (NLI) used by checks.factcheck")
+    fc.add_argument("action", choices=["download"])
+    fc.set_defaults(func=cmd_factcheck)
 
     ag = sub.add_parser("agent-graph", help="write the agent workflow as a Mermaid diagram")
     ag.add_argument("--out", default=str(PROJECT_ROOT / "docs" / "agent-graph.md"))

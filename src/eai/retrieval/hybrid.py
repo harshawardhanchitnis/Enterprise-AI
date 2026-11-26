@@ -38,6 +38,7 @@ class SearchResult:
     hits: list[Hit]
     sources: list[str] | None = None  # the scope searched; None = every source
     discovery: dict | None = None  # optional production evidence planning; baseline search is unchanged
+    best_rerank: float | None = None  # the cross-encoder's best score for the question (None: no reranker ran)
 
 
 class HybridRetriever:
@@ -91,10 +92,12 @@ class HybridRetriever:
         else:
             ordered = rrf([[p for p, _ in lexical], [p for p, _ in semantic]], k=self.cfg.rrf_k)[:n]
 
+        best = None
         if mode == "hybrid_rerank" and ordered:
             pool = [pid for pid, _ in ordered if pid in self.store.by_id][: max(self.cfg.rerank_top, k)]
             scores = self.reranker.scores(query, [self.store.by_id[p].text[:RERANK_TEXT_CHARS] for p in pool])
             reranked = sorted(zip(pool, scores, strict=True), key=lambda x: -x[1])
+            best = round(float(reranked[0][1]), 4) if reranked else None
             for r, pid in enumerate(pool, start=1):
                 ranks.setdefault(pid, {})["fused"] = r
             for r, (pid, _) in enumerate(reranked, start=1):
@@ -108,4 +111,4 @@ class HybridRetriever:
                 for pid, score in ordered[:k] if pid in self.store.by_id]
         return SearchResult(query=query, mode=mode, rewritten=bm25_query,
                             added_terms=rw.added if rw else [], hits=hits,
-                            sources=sorted(sources) if sources is not None else None)
+                            sources=sorted(sources) if sources is not None else None, best_rerank=best)

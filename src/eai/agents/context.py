@@ -65,6 +65,8 @@ class AgentContext:
     guard: object | None = None  # eai.guard.Guard: input, content and output checks
     data_answers: object | None = None  # eai.data_answers.DataAnswerService: the Data & BI Analyst's data steps
     use_knowledge_graph: bool = True
+    # load statements (which tables fill which), parsed once; the link check confirms "X loads Y" with them
+    lineage_of: Callable[[], dict] | None = None
 
     @property
     def cfg(self):

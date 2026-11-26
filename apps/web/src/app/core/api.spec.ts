@@ -55,7 +55,7 @@ describe('session handling', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the token from sign-in and drops it when the API answers 401', async () => {
+  it('keeps no token: the session is the HttpOnly cookie the API sets, and a 401 signs the app out', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'tok-1', user: { username: 'dev' } }), { status: 200 }))
       .mockResolvedValueOnce(new Response('expired', { status: 401 }));
@@ -66,10 +66,20 @@ describe('session handling', () => {
     await signIn('dev', 'not-a-real-password');
     expect(hasSession()).toBe(true);
 
+    expect(localStorage.getItem('eai.session')).toBeNull();
+
     await expect(fetchStatus()).rejects.toThrow('401');
-    expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer tok-1' });
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ 'X-EAI-Request': '1' });  // no Authorization header
     expect(hasSession()).toBe(false);
     expect(signedOut).toHaveBeenCalledOnce();
+  });
+
+  it('signing out asks the API to clear the cookie', () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    signOut();
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: { 'X-EAI-Request': '1' } });
+    expect(hasSession()).toBe(false);
   });
 
   it('turns a refused sign-in into a readable error', async () => {

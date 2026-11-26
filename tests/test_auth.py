@@ -300,3 +300,49 @@ def test_metrics_need_the_local_network_or_the_scrape_token_when_logins_are_on(s
     monkeypatch.setenv("EAI_METRICS_TOKEN", "scrape-secret-for-tests")
     assert local.get("/metrics").status_code == 401  # with a token, the address alone is not enough
     assert local.get("/metrics", headers={"Authorization": "Bearer scrape-secret-for-tests"}).status_code == 200
+
+
+def test_sql_injection_in_the_sign_in_and_sign_up_forms_gets_nobody_in(secured):
+    """Every user query uses ? placeholders, so typed text is data, never SQL: no sign-in, no change to the users."""
+    client, _, settings = secured
+    store = UserStore(settings.auth.users_db)
+    store.add("mallory", PW, ["developer"])
+    before = sorted((u.username, tuple(u.roles), u.disabled) for u in store.list())
+    attempts = [("' OR '1'='1", "' OR '1'='1"), ("' OR 1=1 --", "anything at all"), ("asha' --", "anything at all"),
+                ("asha'; DROP TABLE users; --", PW), ("mallory", "' OR '1'='1"), ("mallory", "x' OR 'x'='x'; --"),
+                ('" OR ""="', '" OR ""="'), ("mallory' /*", "*/ OR 1=1 --"),
+                ("x' UNION SELECT 'asha','h','[\"approver\"]','A',0,'t' --", PW)]
+    for username, password in attempts:
+        r = client.post("/api/auth/login", json={"username": username, "password": password})
+        assert r.status_code in (401, 422, 429), (username, r.status_code)
+        assert "token" not in r.json()
+    for name in ("x' OR '1'='1", "bob'; DROP TABLE users; --", "eve' --"):
+        assert client.post("/api/auth/signup", json={"username": name, "password": PW}).status_code == 422
+    assert sorted((u.username, tuple(u.roles), u.disabled) for u in store.list()) == before  # nothing added or changed
+    assert client.post("/api/auth/login", json={"username": "mallory", "password": PW}).status_code == 200
+
+
+def test_the_web_app_session_is_an_httponly_cookie_that_needs_the_app_header_to_change_things(secured):
+    """Session tokens no longer sit in browser storage: the web app's sign-in sets an HttpOnly SameSite cookie."""
+    client, _, _ = secured
+    client.cookies.clear()
+    app_header = {"X-EAI-Request": "1"}
+    try:
+        # an API client (no app header) gets only the token, as before
+        assert "set-cookie" not in client.post("/api/auth/login", json={"username": "ravi", "password": PW}).headers
+        r = client.post("/api/auth/login", json={"username": "ravi", "password": PW}, headers=app_header)
+        cookie = r.headers["set-cookie"].lower()
+        assert r.status_code == 200 and "eai_session=" in cookie
+        assert "httponly" in cookie and "samesite=strict" in cookie and "path=/api" in cookie
+        assert "secure" not in cookie  # plain http on the laptop; set behind https
+        # reading works with the cookie alone
+        assert client.get("/api/auth/me").json()["user"]["username"] == "ravi"
+        # a change carried only by the cookie needs the app header (a forged cross-site form cannot add it)
+        body = {"query": "How many customers have a phone?"}
+        assert client.post("/api/chat", json=body).status_code == 403
+        # signing out clears the cookie
+        out = client.post("/api/auth/logout", headers=app_header)
+        assert out.status_code == 200 and "eai_session=" in out.headers["set-cookie"]
+        assert client.get("/api/auth/me").status_code == 401
+    finally:
+        client.cookies.clear()

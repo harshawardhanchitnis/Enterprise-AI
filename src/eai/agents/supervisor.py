@@ -319,6 +319,23 @@ async def verify(ctx: AgentContext, state: dict) -> tuple[dict, list[dict]]:
     problems = []
     if cit["unknown"]:
         problems.append(f"These handles do not exist: {', '.join(cit['unknown'])}. Use only listed handles.")
+    from eai.answer import checks
+    from eai.answer.claims import strip_quotes
+
+    systems = state.get("systems")
+    # what the writer saw: each excerpt with its path and symbol (generated passages have no graph node), and
+    # the rows of each query result (values such as a customer's name are names too)
+    excerpts = {e["handle"]: f"{e.get('path') or ''} lines {e.get('start_line') or ''}-{e.get('end_line') or ''}\n"
+                             + "\n".join(str(e.get(k) or "") for k in ("symbol", "text", "query_rows"))
+                for e in state.get("evidence", {}).values()}
+    settings = getattr(ctx, "settings", None)
+    lineage_of = getattr(ctx, "lineage_of", None)
+    found = checks.run(getattr(settings, "checks", None), draft, state.get("question", ""), excerpts,
+                       getattr(ctx, "graph", None), set(settings.sources_for(systems)) if systems and settings else None,
+                       list(settings.systems()) if settings else [], lineage_of() if lineage_of else None, slow=True)
+    cit["checks"], cit["unknown_names"] = found, found["unknown_names"]
+    problems += found["problems"]
+    draft = strip_quotes(draft)  # the model verifier reads what the reader will see
     if handles and not cit["cited"]:
         problems.append("The answer cites no evidence at all.")
     elif cit["claims"] and cit["coverage"] < MIN_COVERAGE:
@@ -368,4 +385,7 @@ async def verify(ctx: AgentContext, state: dict) -> tuple[dict, list[dict]]:
                     problems.append("The verifier found claims the cited evidence does not support.")
         except LLMUnavailable as exc:
             checked_by.append(f"model unavailable ({unavailable(exc)}); code checks only")
-    return {"passed": not problems, "problems": problems, "citations": cit, "checked_by": checked_by}, calls
+    # advisory code findings (links the graph does not confirm, the fact-check model's contradictions) are shown
+    # with the answer but do not fail it
+    return {"passed": not problems, "problems": problems, "notes": found["notes"], "citations": cit,
+            "checked_by": checked_by}, calls

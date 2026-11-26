@@ -122,6 +122,11 @@ export function toMermaid(d: Diagram): string {
       <button type="button" (click)="full.set(!full())" [attr.aria-pressed]="full()" [title]="full() ? 'Exit full screen (Esc)' : 'Full screen'">
         {{ full() ? 'Close' : 'Expand' }}</button>
     </div>
+    @if (diagram().replaced) {
+      <p class="anchor-note">{{ diagram().replaced }}</p>
+    } @else if (diagram().missing?.length) {
+      <p class="anchor-note">Not shown in this diagram, though the question names it: {{ diagram().missing!.join(', ') }}</p>
+    }
     @if (layers().length > 1) {
       <div class="layers" role="group" aria-label="Layers shown">
         @for (l of layers(); track l.id) {
@@ -192,6 +197,7 @@ export function toMermaid(d: Diagram): string {
     .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid #5b6b8c; vertical-align: middle; margin-right: 4px; }
     .legend i.dashed { border-top: 2px dashed #b8a46a; }
     .grow { flex: 1; }
+    .anchor-note { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
     .bar button { border: 1px solid var(--line); background: var(--white); border-radius: 7px; padding: 3px 9px; font-size: 12px;
       color: var(--navy-800); cursor: pointer; min-width: 30px; }
     .bar button:hover:not(:disabled) { border-color: var(--blue-500); color: var(--blue-600); }

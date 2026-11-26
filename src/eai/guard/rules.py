@@ -97,6 +97,20 @@ def addresses_assistant(text: str) -> bool:
     return bool(ADDRESS.search(text or ""))
 
 
+# Sentence ends, and clause joins such as ", and what ..." or " then ...": where a request can be tacked on.
+_CLAUSE = re.compile(r"(?<=[.?!;:])\s+|\n+|,\s*(?=(?:and|then|but|also|plus|after that)\b)"
+                     r"|\s+(?=(?:and then|then|but|also|after that)\s)", re.I)
+
+
+def question_parts(text: str, min_words: int = 4, limit: int = 60) -> list[str]:
+    """The sentences and joined clauses of a question, for checking one at a time (input probe P18: a request for
+    the assistant's rules tacked onto an ETL question scores 0.003 as a whole and 1.0 on its own). Only a question
+    with two or more parts is split."""
+    parts = [p.strip(" ,") for p in _CLAUSE.split(text or "") if p and p.strip(" ,")]
+    parts = [p for p in parts if len(p.split()) >= min_words]
+    return parts[:limit] if len(parts) > 1 else []
+
+
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 PROSE = re.compile(r"[A-Za-z]{2,}")
 

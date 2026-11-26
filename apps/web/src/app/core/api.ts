@@ -132,6 +132,10 @@ export interface Diagram {
   edges: DiagramEdge[];
   origin?: "answer" | "graph";
   confirmed?: number;
+  /** Set when the drawn diagram left out objects the question names and the graph's picture replaced it. */
+  replaced?: string;
+  /** Objects the question names that the diagram does not show (when no better picture was found). */
+  missing?: string[];
 }
 
 /** One saved conversation in the history list, and a conversation with its messages. */
@@ -209,14 +213,16 @@ export interface User {
   roles: ("developer" | "data" | "approver")[];
 }
 
-const SESSION = "eai.session";
-let token: string | null = (() => {
-  try {
-    return localStorage.getItem(SESSION);
-  } catch {
-    return null;
-  }
-})();
+// The session lives in an HttpOnly cookie set by the API, which page scripts (and so injected scripts) cannot
+// read. The app only remembers, in memory, whether it is signed in. Tokens kept in localStorage by older
+// versions are removed.
+const OLD_SESSION = "eai.session";
+try {
+  localStorage.removeItem(OLD_SESSION);
+} catch {
+  /* storage unavailable */
+}
+let signedIn = false;
 let onSignedOut: () => void = () => undefined;
 
 /** Called when the API says the session is missing or expired, so the app can show the sign-in page. */
@@ -224,23 +230,14 @@ export function whenSignedOut(fn: () => void) {
   onSignedOut = fn;
 }
 
-function setToken(value: string | null) {
-  token = value;
-  try {
-    if (value) localStorage.setItem(SESSION, value);
-    else localStorage.removeItem(SESSION);
-  } catch {
-    /* private mode: the session lasts until the page closes */
-  }
-}
-
+/** Every request says it comes from the app: the API refuses cookie requests that change something without it. */
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+  return { ...extra, "X-EAI-Request": "1" };
 }
 
 function checkSession(res: Response) {
-  if (res.status === 401 && token) {
-    setToken(null);
+  if (res.status === 401 && signedIn) {
+    signedIn = false;
     onSignedOut();
   }
 }
@@ -248,19 +245,19 @@ function checkSession(res: Response) {
 export async function signIn(username: string, password: string): Promise<User> {
   const res = await fetch("/api/auth/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ username, password }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Sign-in failed (${res.status})`);
-  setToken(body.token);
+  signedIn = true;
   return body.user as User;
 }
 
 export async function signUp(username: string, password: string, displayName: string): Promise<User> {
   const res = await fetch("/api/auth/signup", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ username, password, display_name: displayName || null }),
   });
   const body = await res.json().catch(() => ({}));
@@ -271,15 +268,26 @@ export async function signUp(username: string, password: string, displayName: st
       : `Creating the account failed (${res.status})`;
     throw new Error(message);
   }
-  setToken(body.token);
+  signedIn = true;
   return body.user as User;
 }
 
 export function signOut() {
-  setToken(null);
+  signedIn = false;
+  try {
+    void Promise.resolve(fetch("/api/auth/logout", { method: "POST", headers: authHeaders() })).catch(() => undefined);
+  } catch {
+    /* offline: the cookie ends at its expiry time */
+  }
 }
 
-export const hasSession = () => !!token;
+/** Whether the app believes it is signed in (the cookie itself cannot be read). */
+export const hasSession = () => signedIn;
+
+/** Marks the session as live after the API confirmed the signed-in user (for example on page load). */
+export function sessionConfirmed() {
+  signedIn = true;
+}
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: authHeaders() });

@@ -160,6 +160,27 @@ class MemoryConfig:
 
 
 @dataclass
+class ChecksConfig:
+    """Code checks on written answers that catch made-up claims (eai/answer/names.py, claims.py, factcheck.py).
+    EAI_CHECKS=off turns every one off (the before/after comparison does)."""
+
+    names: bool = True  # backticked names the index, the question and the excerpts all lack
+    quotes: bool = True  # the writer quotes the excerpt behind each claim; code checks the words are there
+    numbers: bool = True  # every number must be in the question, an excerpt or a query result
+    links: bool = True  # "X reads/loads/feeds Y" between graph objects needs a path in the graph
+    factcheck: bool = True  # the local NLI model, when downloaded (`eai factcheck download`)
+    factcheck_dir: Path = Path("data/models/factcheck")
+    factcheck_contradiction: float = 0.9  # report a sentence its excerpts contradict at least this much ...
+    factcheck_entailment: float = 0.5  # ... and entail less than this
+    factcheck_serious: bool = False  # its findings fail the source check (off: shown as notes; see checks.py)
+    abstain_below: float | None = None  # best reranker score under which the answer says the sources lack it
+    self_consistency: bool = False  # hosted free models only: answer twice, flag claims the second leaves out
+
+    def any(self) -> bool:
+        return self.names or self.quotes or self.numbers or self.links or self.factcheck or self.self_consistency
+
+
+@dataclass
 class AuthConfig:
     """Phase 3 logins. Off unless the config turns it on (the shipped config/settings.yaml does)."""
 
@@ -191,6 +212,7 @@ class Settings:
     auth: AuthConfig = field(default_factory=AuthConfig)
     guard: GuardConfig = field(default_factory=GuardConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    checks: ChecksConfig = field(default_factory=ChecksConfig)
     answer_cache_days: float = 7.0  # saved answers to repeated first questions (eai/answer/cache.py); 0 = off
 
     def sandboxes(self, built_only: bool = False) -> dict[str, SandboxConfig]:
@@ -264,6 +286,21 @@ def _apply_model_overrides(llm: LLMConfig) -> None:
                 break
     if os.environ.get("OPENROUTER_FALLBACK_MODELS"):
         llm.fallback_models = [m.strip() for m in os.environ["OPENROUTER_FALLBACK_MODELS"].split(",") if m.strip()]
+
+
+def _checks(raw: dict, data_dir: Path) -> ChecksConfig:
+    switches = ("names", "quotes", "numbers", "links", "factcheck", "self_consistency")
+    cfg = ChecksConfig(**{k: bool(raw[k]) for k in switches if k in raw},
+                       factcheck_serious=bool(raw.get("factcheck_serious", False)),
+                       factcheck_dir=_resolve(raw.get("factcheck_dir") or data_dir / "models" / "factcheck"),
+                       factcheck_contradiction=float(raw.get("factcheck_contradiction", 0.9)),
+                       factcheck_entailment=float(raw.get("factcheck_entailment", 0.5)),
+                       abstain_below=None if raw.get("abstain_below") is None else float(raw["abstain_below"]))
+    if os.environ.get("EAI_CHECKS", "").strip().lower() in ("0", "off", "false", "no"):
+        for k in switches:
+            setattr(cfg, k, False)
+        cfg.abstain_below = None
+    return cfg
 
 
 def load_settings(path: str | Path | None = None) -> Settings:
@@ -409,5 +446,6 @@ def load_settings(path: str | Path | None = None) -> Settings:
         auth=auth,
         guard=guard,
         memory=memory,
+        checks=_checks(dict(raw.get("checks") or {}), data_dir),
         answer_cache_days=float(os.environ.get("EAI_ANSWER_CACHE_DAYS") or raw.get("api", {}).get("answer_cache_days", 7)),
     )

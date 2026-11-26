@@ -95,27 +95,37 @@ async def answer_case(svc, runtime, arm: dict, case: dict, background: str = "")
     """One case through one arm, as the uniform record the checker reads, plus what the run cost."""
     systems = [case["system"]]
     t0 = time.perf_counter()
-    if arm["runner"] == "fixed":
+    if arm["runner"] in ("fixed", "assistant"):
         from eai.agents.graph import cost_summary
 
-        passages, done = {}, {}
+        # fixed: the C0 baseline. assistant: the production Ask path the web app uses (evidence discovery, the
+        # explanatory prompt, the source review, the code checks and the one rewrite).
+        production = {"verify_support": True, "enhance_evidence": True, "answer_mode": "auto"}
+        passages, done, first = {}, {}, None
         async for name, payload in runtime.answers.stream(
-                case["question"], sources=runtime.settings.sources_for(systems), include_evidence=True):
+                case["question"], sources=runtime.settings.sources_for(systems), include_evidence=True,
+                **(production if arm["runner"] == "assistant" else {})):
             if name == "retrieval":
                 passages = {p["handle"]: p for p in payload["passages"]}
+            elif name == "answer":
+                first = payload.get("final_text")
             elif name == "done":
                 done = payload
         citations = done["citations"]
         if done.get("blocked"):
             return _blocked_answer(done["final_text"], t0)
         shown = done.get("evidence", {})
-        evidence = [{"path": passages[h]["path"], "text": shown[h]} for c in citations["cited"]
+        evidence = [{"path": passages[h]["path"], "start_line": passages[h].get("start_line"),
+                     "end_line": passages[h].get("end_line"), "text": shown[h]} for c in citations["cited"]
                     if (h := c["handle"]) in shown]
         call = done.get("llm_call")
         llm = cost_summary([call] if call else [])
         text = done["final_text"]
-        degraded = not llm["model_calls"]
-        extra = {"verified": citations["valid"] and bool(evidence), "tool_calls": 0}
+        degraded = not llm["model_calls"] and not citations.get("abstained")
+        extra = {"verified": citations["valid"] and bool(evidence), "tool_calls": 0,
+                 "own_checks": citations.get("checks"),
+                 "support": (citations.get("support") or {}).get("status"),
+                 "rewritten": first is not None and first != text, "abstained": bool(citations.get("abstained"))}
     elif arm["runner"] == "single":
         from eai.agents.baseline import run_single_agent
 
@@ -141,14 +151,37 @@ async def answer_case(svc, runtime, arm: dict, case: dict, background: str = "")
         a = state["answer"]
         evidence, llm, text = a["evidence"], a["llm"], a["text"]
         extra = {"verified": a["verified"], "tool_calls": a["tool_calls"], "replans": a["replans"],
+                 "own_checks": (a.get("citations") or {}).get("checks"),
                  "plan_source": a["plan_source"], "plan": [f"{s['agent']}: {s['goal']}" for s in a["plan"]],
                  "problems": a["problems"], "thread_id": state.get("thread_id"),
                  "partial": a.get("partial", False), "removed_statements": a.get("removed_statements", 0),
                  "draft": a.get("draft"), "seed": state.get("seed"),
                  "tools": [e["tool"] for e in events if e["event"] == "tool_result"]}
         degraded = _degraded([a["plan_source"], a["checked_by"], state.get("trace"), a["problems"]])
+    from eai.answer import checks as code_checks
+    from eai.config import ChecksConfig
+
+    cited_text = [e.get("text") or "" for e in evidence]
+    # Made-up claims, measured the same way for every arm (and with the checks on or off in the app): the final
+    # text against the graph and the cited excerpts. Quotes are already removed from a final text and the
+    # fact-check model is left out here (seconds per answer); the run's own record keeps both.
+    shown = {f"E{i}": f"{e.get('path') or ''} lines {e.get('start_line') or ''}-{e.get('end_line') or ''}\n{t}"
+             for i, (e, t) in enumerate(zip(evidence, cited_text, strict=True))}
+    settings = getattr(runtime, "settings", None)
+    answers = getattr(runtime, "answers", None)
+    measured = code_checks.run(ChecksConfig(quotes=False, factcheck=False), text, case["question"], shown,
+                               getattr(runtime, "graph", None), settings.sources_for(systems) if settings else None,
+                               list(settings.systems()) if hasattr(settings, "systems") else [],
+                               answers.lineage() if hasattr(answers, "lineage") else None)
+    own = (extra.pop("own_checks", None) or {}) if isinstance(extra, dict) else {}
+    extra["made_up"] = {"names": measured["unknown_names"], "numbers": measured["untraced_numbers"],
+                        "links": measured["unconfirmed_links"], "count": code_checks.made_up_claims(measured),
+                        "quotes_given": own.get("quotes", {}).get("given"),
+                        "quotes_failed": len(own.get("quotes", {}).get("failed", [])) if own else None,
+                        "contradicted": len(own.get("contradicted", [])) if own else None,
+                        "checks_ran": own.get("ran")}
     return {"text": text, "cited_paths": [e.get("path") or "" for e in evidence],
-            "cited_text": [e.get("text") or "" for e in evidence],
+            "cited_text": cited_text, "unknown_names": measured["unknown_names"],
             "degraded": degraded or not llm["model_calls"],
             "model_calls": llm["model_calls"], "served_by": llm["served_by"],
             "reported_cost_total": llm["reported_cost_total"],
@@ -194,9 +227,14 @@ def run_arm(settings, arm_name: str, split: str, run: int = 1, ids: list[str] | 
     async def go():
         nonlocal stopped
         misses = 0
+        from eai.eval.heat import HeatGuard
+
+        heat = HeatGuard.from_env()  # EAI_HEAT_GUARD=1: GPU freeze/resume and batch pauses between cases
         async with AgentService.open(settings, rt, checkpoints="memory",
                                      use_knowledge_graph=arm.get("knowledge_graph", True)) as svc:
             for c in todo:
+                if heat is not None:
+                    heat.before_case()
                 try:
                     with operation("evaluation", case=c["id"], arm=arm_name, split=split) as record:
                         ans = await answer_case(svc, rt, arm, c, background)
