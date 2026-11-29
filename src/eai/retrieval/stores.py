@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from pathlib import Path
@@ -97,6 +98,48 @@ class VectorIndex:
                             payload={"pid": p.id, "layer": p.layer, "source": p.source, "kind": p.kind})
                 for p, v in zip(chunk, vectors, strict=True)
             ])
+
+    def sync(self, passages: list[Passage], embedder: Embedder, batch: int = 64) -> dict[str, int]:
+        """Make the collection hold exactly these passages, embedding only the new or changed ones. A point keeps
+        a hash of the embedder and the text it embedded; a passage whose hash matches keeps its vector. A different
+        embedder or vector size rebuilds everything."""
+        from qdrant_client.models import Distance, PointIdsList, PointStruct, VectorParams
+
+        def text_hash(p: Passage) -> str:
+            return hashlib.sha256(f"{embedder.name}\x00{p.text[:EMBED_TEXT_CHARS]}".encode()).hexdigest()[:32]
+
+        existing: dict[str, tuple[str, str | None]] = {}  # passage id -> (point id, text hash)
+        if self.client.collection_exists(self.collection):
+            size = self.client.get_collection(self.collection).config.params.vectors.size
+            if size != embedder.dim:
+                self.client.delete_collection(self.collection)
+        if not self.client.collection_exists(self.collection):
+            self.client.create_collection(self.collection,
+                                          vectors_config=VectorParams(size=embedder.dim, distance=Distance.COSINE))
+        else:
+            offset = None
+            while True:
+                points, offset = self.client.scroll(self.collection, limit=1024, offset=offset, with_payload=True,
+                                                    with_vectors=False)
+                for pt in points:
+                    existing[pt.payload["pid"]] = (pt.id, pt.payload.get("h"))
+                if offset is None:
+                    break
+        want = {p.id for p in passages}
+        stale = [pt for pid, (pt, _h) in existing.items() if pid not in want]
+        if stale:
+            self.client.delete(self.collection, points_selector=PointIdsList(points=stale))
+        todo = [p for p in passages if existing.get(p.id, (None, None))[1] != text_hash(p)]
+        for i in range(0, len(todo), batch):
+            chunk = todo[i:i + batch]
+            vectors = embedder.embed_documents([p.text[:EMBED_TEXT_CHARS] for p in chunk])
+            self.client.upsert(self.collection, points=[
+                PointStruct(id=_point_id(p.id), vector=v,
+                            payload={"pid": p.id, "layer": p.layer, "source": p.source, "kind": p.kind,
+                                     "h": text_hash(p)})
+                for p, v in zip(chunk, vectors, strict=True)
+            ])
+        return {"embedded": len(todo), "kept": len(passages) - len(todo), "removed": len(stale)}
 
     def count(self) -> int:
         if not self.client.collection_exists(self.collection):

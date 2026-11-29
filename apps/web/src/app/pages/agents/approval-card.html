@@ -29,6 +29,25 @@
         <p class="hint">{{ p.affected.length }} affected objects · {{ p.evidence.length }} cited passages</p>
       </div>
     }
+    @if (!editing() && payload()?.change; as ch) {
+      <div class="patch">
+        <p><b>Patch made by code</b>: rename <code>{{ ch.table }}.{{ ch.column }}</code> to <code>{{ ch.new_name }}</code>
+          in {{ ch.files.length }} file{{ ch.files.length === 1 ? '' : 's' }}. Approving approves this exact diff; after
+          approval it is applied to a sandbox copy of the sources and checked there. The original sources are never changed.</p>
+        @for (f of ch.files; track f.source + f.path) {
+          <details class="file">
+            <summary><code>{{ f.source }}/{{ f.path }}</code> <span class="plus">+{{ f.added }}</span> <span class="minus">−{{ f.removed }}</span></summary>
+            <pre>@for (line of f.diff.split('\n'); track $index) {<span [class.add]="line.startsWith('+') && !line.startsWith('+++')" [class.del]="line.startsWith('-') && !line.startsWith('---')">{{ line }}</span>
+}</pre>
+          </details>
+        }
+        @if (ch.note) { <p class="hint">{{ ch.note }}</p> }
+        @if (ch.manual.length) {
+          <p class="hint warn">Left for a person: @for (m of ch.manual; track m.name) { <code>{{ m.name }}</code> ({{ m.path }}) }</p>
+        }
+        <p class="hint">The patch itself cannot be edited here: reject the request and ask again to change it.</p>
+      </div>
+    }
 
     @if (r.requested_by) { <p class="hint">Requested by the run of <b>{{ r.requested_by }}</b>.</p> }
     @if (open() && user() && ownRun()) { <p class="hint">This change was requested by your run, so another approver must approve it.</p> }

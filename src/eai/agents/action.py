@@ -111,9 +111,32 @@ async def propose_ticket(ctx: AgentContext, state: dict) -> tuple[dict, list[dic
     evidence = [p for p in cited if not p.startswith(TOOL_FACTS)] or \
         [e["id"] for e in state.get("evidence", {}).values() if not e["id"].startswith(TOOL_FACTS)][:5]
     affected = list(dict.fromkeys(i for f in state.get("findings", []) for i in f.get("facts", {}).get("impacted", [])))
-    payload = TicketPayload(title=text.title.strip(), summary=text.summary.strip(), priority=text.priority,
-                            affected=affected[:50], evidence=list(dict.fromkeys(evidence))[:50])
-    return payload.model_dump(), calls
+    change, summary = change_plan(ctx, state, text.summary.strip())
+    payload = TicketPayload(title=text.title.strip(), summary=summary, priority=text.priority,
+                            affected=affected[:50], evidence=list(dict.fromkeys(evidence))[:50], change=change)
+    return payload.approved_form(), calls
+
+
+def change_plan(ctx: AgentContext, state: dict, summary: str) -> tuple[dict | None, str]:
+    """A patch made by code when the person asked to rename a column to a named new column ("rename
+    owners.telephone to phone_number"); it is part of what the approver approves. The question is the only source
+    of the request: a model never chooses what to change."""
+    from eai.changes import find_rename, plan_rename
+    from eai.changes.rename import ChangeError, plan_summary
+
+    asked = find_rename(state.get("question", ""))
+    if not asked:
+        return None, summary
+    try:
+        plan = plan_rename(ctx.settings, ctx.graph, *asked, systems=state.get("systems"))
+    except ChangeError as exc:
+        note = f"\n\nNo patch attached: {exc}"
+        return None, summary[:4000 - len(note)] + note
+    if not plan["files"]:
+        note = "\n\nNo patch attached: no SQL or Java file needs this change."
+        return None, summary[:4000 - len(note)] + note
+    note = "\n\n" + plan_summary(plan)
+    return plan, (summary[:max(20, 4000 - len(note))] + note)[:4000]
 
 
 def _ticket_event(outcome, request_id: str) -> dict:

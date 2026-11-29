@@ -49,6 +49,22 @@
     <p class="note error">The API is not reachable. Start it with <code>eai serve</code> and reload.</p>
   }
 
+  @if (freshness(); as f) {
+    @if (f.stale) {
+      <section class="freshness" role="status" aria-label="Sources changed since the index was built">
+        <b>Sources changed since the index was built{{ builtAt() ? ' (' + builtAt() + ')' : '' }}</b>
+        <ul>
+          @for (s of f.systems; track s.system) {
+            <li><span class="sys">{{ s.system }}</span> {{ changes(s) }}
+              <span class="files">{{ s.files.join(', ') }}</span>
+              <code>eai ingest --system {{ s.system }}</code></li>
+          }
+        </ul>
+        <small>Answers still use the indexed version until it is re-indexed; only changed passages are embedded again.</small>
+      </section>
+    }
+  }
+
   <section class="starts">
     @for (s of starts; track s.path) {
       <a class="start" [routerLink]="s.path">

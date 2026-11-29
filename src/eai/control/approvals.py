@@ -40,7 +40,10 @@ def canonical(payload: dict) -> str:
 
 
 def payload_hash(payload: dict) -> str:
-    return hashlib.sha256(canonical(payload).encode("utf-8")).hexdigest()
+    """SHA-256 of the payload. A field set to null counts as absent, so adding an optional field (a ticket's patch)
+    does not change the hash of payloads that do not use it."""
+    present = {k: v for k, v in payload.items() if v is not None}
+    return hashlib.sha256(canonical(present).encode("utf-8")).hexdigest()
 
 
 def _b64(data: bytes) -> str:

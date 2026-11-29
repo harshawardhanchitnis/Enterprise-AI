@@ -102,6 +102,7 @@ def build_answer(state: dict) -> dict:
     removed = 0
     if verified:
         text = strip_quotes(draft).strip()  # the hidden quotes were for the checks, not the reader
+        removed = verdict.get("removed_before_verify", 0)  # statements dropped before the passing re-check
     else:
         known = {e["handle"] for e in state.get("evidence", {}).values()}
         from eai.answer.claims import LINK_PROBLEM
@@ -121,6 +122,32 @@ def build_answer(state: dict) -> dict:
             "plan": state.get("plan", []), "plan_source": state.get("plan_source"),
             "tool_calls": len(state.get("tool_events", [])), "ticket": state.get("ticket"),
             "approval": state.get("approval"), "llm": cost_summary(state.get("llm_calls", []))}
+
+
+async def prune_and_reverify(ctx: AgentContext, state: dict, verdict: dict) -> dict | None:
+    """The last draft failed and no revision is left: drop the statements the checks could not confirm, then
+    check what remains in full (code checks and the model verifier). Only a draft that passes that second check
+    counts as verified, and the answer says how many statements were removed. None when nothing was removed or
+    nothing cited is left."""
+    from eai.answer.claims import LINK_PROBLEM
+    from eai.answer.confirmed import NOTE, keep_confirmed
+
+    known = {e["handle"] for e in state.get("evidence", {}).values()}
+    links = [n for n in verdict.get("notes", []) if n.startswith(LINK_PROBLEM)]
+    text, removed = keep_confirmed(state.get("draft", ""), verdict.get("problems", []) + links, known)
+    if not text or not removed:
+        return None
+    note = NOTE.format(n=removed, s="" if removed == 1 else "s", them="it" if removed == 1 else "them")
+    checked = text.replace(note, "").rstrip()  # the reader's note is not a claim; check only the statements
+    second, calls = await verify(ctx, {**state, "draft": checked})
+    second["revise"] = False
+    second["removed_before_verify"] = removed
+    emit("verify", passed=second["passed"], problems=second["problems"], checked_by=second["checked_by"],
+         revise=False, pruned=removed)
+    trace = [{"node": "verify", "pruned": removed, "passed": second["passed"], "problems": second["problems"]}]
+    if not second["passed"]:  # keep the first verdict: its problems are the ones that removed the statements
+        return {"llm_calls": calls, "trace": trace}
+    return {"draft": text, "verdict": second, "llm_calls": calls, "trace": trace}
 
 
 SEED_HITS = 6
@@ -344,7 +371,13 @@ def build_graph(ctx: AgentContext, checkpointer=None):
                   "trace": [{"node": "verify", "passed": verdict["passed"], "problems": verdict["problems"]}]}
         if verdict["revise"]:
             update["revisions"] = revisions + 1
+        elif not verdict["passed"]:
+            pruned = await prune_and_reverify(ctx, state, verdict)
+            if pruned is not None:
+                update.update(pruned, llm_calls=calls + pruned["llm_calls"],
+                              trace=update["trace"] + pruned["trace"])
         return update
+
 
     def after_verify(state: AgentState) -> str:
         verdict = state.get("verdict", {})

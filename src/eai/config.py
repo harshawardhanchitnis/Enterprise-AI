@@ -286,6 +286,10 @@ def _apply_model_overrides(llm: LLMConfig) -> None:
                 break
     if os.environ.get("OPENROUTER_FALLBACK_MODELS"):
         llm.fallback_models = [m.strip() for m in os.environ["OPENROUTER_FALLBACK_MODELS"].split(",") if m.strip()]
+    if os.environ.get("EAI_BUDGET_LLM", "").strip():
+        # An approved paid check: every model call of this process goes to that capped model (it must also be
+        # listed in EAI_BUDGET_MODELS, with OPENROUTER_IITB_KEY set, or the client refuses it).
+        llm.provider, llm.model, llm.review_model = "budget", os.environ["EAI_BUDGET_LLM"].strip(), ""
 
 
 def _checks(raw: dict, data_dir: Path) -> ChecksConfig:

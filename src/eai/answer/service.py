@@ -23,6 +23,11 @@ from eai.retrieval.hybrid import Hit, HybridRetriever, SearchResult
 LONG_ANSWER_TOKENS = 3072  # production answers: a direct answer, several sections and a diagram block
 QUICK_ANSWER_TOKENS = 900  # quick answers: the direct answer and a few supporting facts
 QUICK_PASSAGES = 10  # quick answers read fewer excerpts, so the prompt is read faster
+NO_TEXT = "The model returned no answer text. Nothing was written from the sources; please ask again or choose " \
+          "another model."
+NO_TEXT_CUT = "The model used its whole output allowance before writing any answer text (its hidden reasoning " \
+              "counts against that allowance). Nothing was written from the sources; please ask again or choose " \
+              "another model."
 
 
 def passage_summary(p: Passage, handle: str, score: float, ranks: dict) -> dict:
@@ -309,6 +314,12 @@ class AnswerService:
 
         raw = "".join(parts).strip()  # as written: hidden quotes (checked in code) included
         answer = strip_quotes(raw).strip() if direct_answer is None else raw
+        if not answer and direct_answer is None and model is not None:
+            # A model can spend its whole output allowance on hidden reasoning and write nothing: say so plainly
+            # instead of showing a blank answer.
+            cut = bool((getattr(model, "last_call", {}) or {}).get("truncated"))
+            answer = raw = NO_TEXT_CUT if cut else NO_TEXT
+            yield "token", {"text": answer}
         if guard is not None:
             out = guard.check_output(answer, [p.text for p in handles.values()])
             guarded["output"] = [f.dict() for f in out.findings]

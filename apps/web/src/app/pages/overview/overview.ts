@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { type Freshness, fetchFreshness } from '../../core/api';
 import { SessionService } from '../../core/session.service';
 import { Icon } from '../../shared/icon';
 import { LANE_TITLES } from '../../shared/lanes';
@@ -40,4 +41,17 @@ export class Overview {
     const at = this.session.status()?.index.built_at;
     return at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null;
   });
+
+  /** Which systems' sources changed since the index was built (null until known; a failed check shows nothing). */
+  protected readonly freshness = signal<Freshness | null>(null);
+
+  constructor() {
+    fetchFreshness().then((f) => this.freshness.set(f)).catch(() => this.freshness.set(null));
+  }
+
+  protected changes(s: Freshness['systems'][number]): string {
+    const parts = [[s.changed, 'changed'], [s.added, 'added'], [s.removed, 'removed']]
+      .filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`);
+    return `${parts.join(', ')} file${s.changed + s.added + s.removed === 1 ? '' : 's'}`;
+  }
 }

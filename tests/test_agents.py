@@ -195,6 +195,77 @@ def test_an_edit_voids_an_approval_and_only_the_approved_payload_is_filed(team, 
     assert len(filed) == 1 and filed[0]["ok"] and filed[0]["args"]["approval"].startswith("approval by Asha")
 
 
+def test_an_approved_rename_is_applied_to_a_sandbox_copy_and_checked(team):
+    """A rename with a named new column carries a patch made by code; the approval covers the exact diff, and
+    filing the ticket applies it to a copy of the sources and checks it there."""
+    settings, rt = team
+    question = "If I rename customers.phone to phone_number, what breaks? Draft a change ticket."
+    originals = {s.name: {p.name: p.read_bytes() for p in s.path.rglob("*.sql")} for s in settings.sources}
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints="memory") as svc:
+            paused = await svc.run(question, allow_actions=True)
+            rid = paused["approval"]["request_id"]
+            payload = svc.ctx.control.get(rid).payload
+            svc.ctx.control.approve(rid, "Asha (approver)")
+            return payload, await svc.resume(paused["thread_id"])
+    payload, final = run(go())
+    change = payload["change"]
+    assert change["table"] == "customers" and change["new_name"] == "phone_number"
+    assert {f["path"] for f in change["files"]} == {"db/schema.sql", "views.sql", "src/com/acme/shop/Customer.java"}
+    assert "Patch (applied to a sandbox copy after approval)" in payload["summary"]
+    applied = final["ticket"]["applied"]
+    assert applied["ok"] and applied["files_changed"] == 3, applied
+    assert {c["name"]: c["status"] for c in applied["checks"]}["Sample database"] == "passed"
+    assert originals == {s.name: {p.name: p.read_bytes() for p in s.path.rglob("*.sql")} for s in settings.sources}
+
+
+def test_a_failed_last_draft_is_rechecked_without_its_unconfirmed_statements(team):
+    from eai.agents.graph import build_answer, prune_and_reverify
+    from eai.agents.supervisor import verify
+
+    settings, rt = team
+    evidence = {
+        'sandbox:query-test': {'id': 'sandbox:query-test', 'handle': 'S1', 'source': 'data-sandbox',
+            'path': 'sandbox/shop', 'layer': 'data', 'kind': 'query_result', 'symbol': 'count',
+            'start_line': 0, 'end_line': 0, 'text': 'Query result: orders 7', 'query_rows': [[7]]},
+        'graph:test': {'id': 'graph:test', 'handle': 'S2', 'source': 'knowledge-graph',
+            'path': 'graph', 'layer': 'data', 'kind': 'dependencies_walk', 'symbol': 'upstream',
+            'start_line': 0, 'end_line': 0, 'text': '60 upstream objects reached'},
+    }
+    state = {'question': 'How many orders?', 'evidence': evidence,
+             'draft': 'There are 60 upstream objects [S2].\nThe query returned 999 orders [S1].'}
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints='memory') as svc:
+            bad, _ = await verify(svc.ctx, state)
+            return bad, await prune_and_reverify(svc.ctx, state, bad)
+    bad, pruned = run(go())
+    assert not bad["passed"] and pruned is not None, bad
+    assert pruned['verdict']['passed'] and pruned['verdict']['removed_before_verify'] == 1
+    assert '999' not in pruned['draft'] and '60 upstream objects' in pruned['draft']
+    answer = build_answer({**state, **pruned})
+    assert answer['verified'] and answer['removed_statements'] == 1 and '999' not in answer['text']
+
+
+def test_a_tool_call_written_as_text_by_the_writer_is_asked_again(team):
+    from eai.agents.supervisor import write_answer
+
+    settings, rt = team
+    text_call = ChatTurn("**Impact Analyst**\n<tool_call>\n<function=get_passage>\n<parameter=id>\nS5\n</parameter>\n"
+                         "</function>\n</tool_call>", [])
+    llm = ScriptedLLM({"writer": [text_call, ChatTurn("Renaming it breaks the view [S1].\nSources: [S1]", [])]})
+    state = {"question": "What breaks?", "findings": [], "evidence": {}, "contradictions": []}
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=llm, checkpoints="memory") as svc:
+            return await write_answer(svc.ctx, state)
+    text, how, records = run(go())
+    assert how == "model" and len(records) == 2
+    assert text.startswith("Renaming it breaks the view [S1].") and "tool_call" not in text
+    assert "You have no tools in this step" in llm.prompts[-1][-1]["content"]
+
+
 def test_a_rejected_request_files_nothing_and_no_request_without_permission(team):
     settings, rt = team
     desk = ChangeDesk(settings.agents.change_desk)

@@ -664,6 +664,10 @@ def make_llm(cfg: LLMConfig, catalogue: Catalogue | None = None) -> ChatLLM | No
     if provider == "ollama":
         base_url = cfg.base_url or os.environ.get("OLLAMA_BASE_URL") or OLLAMA_URL
         return OllamaLLM(cfg.model, base_url)
+    if provider == "budget":  # an approved paid check only (EAI_BUDGET_LLM), capped in dollars by its ledger
+        from eai.llm.budget import budget_client
+
+        return budget_client(cfg.model, cfg.retry_attempts)
     if provider not in ("free", "openrouter", "gemini"):
         raise ValueError(f"Unknown llm.provider '{cfg.provider}'. Use 'free', 'openrouter', 'gemini', 'ollama' "
                          "or 'none'.")

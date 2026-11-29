@@ -14,7 +14,7 @@ const SAVED_THREAD = 'eai.agent.thread';
 export interface ToolRow extends Partial<ToolEvent> { tool: string; args: Record<string, unknown>; pending?: boolean }
 export interface StepView extends PlanStep { running?: boolean; tools: ToolRow[]; finding?: Finding }
 export interface Replan { reason: string[]; added: PlanStep[]; dropped: string[]; how: string }
-export interface Verification { passed: boolean; problems: string[]; checked_by: string[]; revise: boolean }
+export interface Verification { passed: boolean; problems: string[]; checked_by: string[]; revise: boolean; pruned?: number }
 export interface Run {
   threadId?: string;
   question: string;
@@ -88,7 +88,9 @@ export function apply(run: Run, event: string, d: any): Run {
     case 'draft':
       return { ...run, phase: d.revision ? 'Revising the answer…' : 'Verifying…' };
     case 'verify':
-      return { ...run, verifications: [...run.verifications, d], phase: d.passed ? 'Verified' : d.revise ? 'Sent back for revision…' : 'Not verified' };
+      return { ...run, verifications: [...run.verifications, d],
+               phase: d.passed ? (d.pruned ? `Verified after removing ${d.pruned} unconfirmed statement${d.pruned > 1 ? 's' : ''}` : 'Verified')
+                 : d.revise ? 'Sent back for revision…' : 'Not verified' };
     case 'approval':
       return { ...run, approvalId: d.id, approvalVersion: run.approvalVersion + 1, phase: 'Ticket proposed: waiting for a person' };
     case 'approval_required':

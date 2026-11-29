@@ -90,7 +90,10 @@
         @for (v of failedChecks(); track $index) {
           <section class="card warn-card">
             <h3><eai-icon name="shield" [size]="16" /> Verifier: {{ v.revise ? 'sent back for revision' : 'not verified' }}</h3>
-            <ul>@for (p of v.problems; track $index) { <li>{{ p }}</li> }</ul>
+            <ul>@for (p of v.problems; track $index) {
+              <li>{{ problem(p).short }}
+                @if (problem(p).detail; as detail) { <details class="raw"><summary>Details</summary><p>{{ detail }}</p></details> }</li>
+            }</ul>
           </section>
         }
 
@@ -100,9 +103,15 @@
               <span class="badge" [class.ok]="a.verified" [class.bad]="!a.verified">
                 <eai-icon [name]="a.verified ? 'shield' : 'alert'" [size]="13" />{{ a.verified ? 'Verified' : 'Not verified' }}</span>
               <span class="hint">checked by {{ a.checked_by.join(' and ') }}</span>
+              @if (a.verified && a.removed_statements) {
+                <span class="hint">· verified after removing {{ a.removed_statements }} unconfirmed statement{{ a.removed_statements > 1 ? 's' : '' }}</span>
+              }
             </div>
             @if (!a.verified && a.problems.length) {
-              <ul class="problems">@for (p of a.problems; track $index) { <li>{{ p }}</li> }</ul>
+              <ul class="problems">@for (p of a.problems; track $index) {
+                <li>{{ problem(p).short }}
+                  @if (problem(p).detail; as detail) { <details class="raw"><summary>Details</summary><p>{{ detail }}</p></details> }</li>
+              }</ul>
             }
             <eai-answer [text]="a.text" (cite)="team.highlight.set($event)" />
             <div class="meta">
@@ -127,6 +136,18 @@
             <p><b>{{ t.title }}</b></p>
             <p class="hint">Filed in the mock tracker after <b>{{ t.approved_by }}</b> approved exactly this payload
               ({{ t.approval_hash.slice(0, 12) }}…). {{ t.affected.length }} affected objects, {{ t.evidence.length }} cited passages.</p>
+            @if (t.applied; as ap) {
+              <div class="applied" [class.ok]="ap.ok" [class.bad]="!ap.ok">
+                <p><b>{{ ap.ok ? 'Change applied and checked' : 'Change applied, but a check failed' }}</b>:
+                  {{ ap.change }} in {{ ap.files_changed }} file{{ ap.files_changed === 1 ? '' : 's' }}, in a sandbox copy
+                  (<code>{{ ap.where }}</code>{{ ap.branch ? ', branch ' + ap.branch : '' }}). The original sources are unchanged.</p>
+                <ul class="checks">
+                  @for (c of ap.checks; track c.name) {
+                    <li [class]="c.status"><span class="mark">{{ checkMark(c.status) }}</span> <b>{{ c.name }}</b>: {{ c.detail }}</li>
+                  }
+                </ul>
+              </div>
+            }
           </section>
         }
         @if (asRejection(r.ticket); as rj) {

@@ -47,9 +47,14 @@ def build_server(name: str, settings: Settings, runtime=None) -> FastMCP:
                 return False
             return idem_key == f"{request.thread_id}:{request_id}" and control.token(request_id) == approval
 
+        def apply_change(plan: dict, ticket_id: str) -> dict:
+            from eai.changes import apply_plan
+
+            return apply_plan(settings, plan, ticket_id)  # a sandbox copy under data/changes/; sources untouched
+
         return change_desk.build(desk, signer, known_passage=passages.by_id.__contains__,
                                  known_node=lambda nid: graph.node(nid) is not None,
-                                 current_approval=current_approval)
+                                 current_approval=current_approval, apply_change=apply_change)
     raise KeyError(f"Unknown MCP server '{name}'. Known: {list(SERVERS)}")
 
 

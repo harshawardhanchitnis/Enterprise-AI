@@ -75,7 +75,7 @@ def test_production_ask_repairs_coverage_without_changing_baseline_prompt(indexe
         response = client.post('/api/chat', json={'query': 'List 10 main tables', 'systems': ['shop'], 'mode': 'bm25'})
     events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith('data: ')]
     done = events[-1]
-    assert done['prompt'] == 'answer_assistant@v3' and done['coverage']['status'] == 'complete'
+    assert done['prompt'] == 'answer_assistant@v4' and done['coverage']['status'] == 'complete'
     assert done['coverage']['covered'] == 10 and done['citations']['valid'] and writer.corrections == 1
 
 

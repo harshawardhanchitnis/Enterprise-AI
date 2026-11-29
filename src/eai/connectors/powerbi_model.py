@@ -636,9 +636,12 @@ class TmdlConnector:
         tables: list[BiTable] = []
         relationships: list[BiRelationship] = []
         is_model_file = False
+        refs: list[str] = []
         for obj in objects:
             if obj.kind == "model":
                 is_model_file = True
+            elif obj.kind == "ref table":
+                refs.append(obj.name)
             elif obj.kind == "table":
                 t = BiTable(name=obj.name, span=(obj.start, obj.end), text=line_slice(ctx.text, obj.start, obj.end),
                             date_marked=obj.props.get("dataCategory", "").casefold() == "time",
@@ -668,7 +671,24 @@ class TmdlConnector:
                                                         obj.props.get("fromCardinality", "many"),
                                                         obj.props.get("toCardinality", "one"),
                                                         obj.props.get("crossFilteringBehavior", "oneDirection")))
-        return build_model_result(model, tables, relationships, ctx, model_node=is_model_file)
+        result = build_model_result(model, tables, relationships, ctx, model_node=is_model_file)
+        if is_model_file:  # model.tmdl: which tables the model holds (ref table) and their load order
+            result.passages.append(model_file_passage(model, refs, ctx))
+        return result
+
+
+def model_file_passage(model: str, refs: list[str], ctx: FileContext) -> Passage:
+    """The model file as evidence: deleting a table from the model also means removing its `ref table` line
+    (and its place in the PBI_QueryOrder annotation) here."""
+    lines = ctx.text.count("\n") + 1
+    order = re.search(r"annotation\s+PBI_QueryOrder\s*=\s*(\[.*?\])", ctx.text)
+    head = (f"Power BI model {model} ({PurePosixPath(ctx.path).name}): the model lists {len(refs)} tables "
+            f"(ref table): {', '.join(refs) or 'none'}.")
+    if order:
+        head += f" PBI_QueryOrder annotation: {order.group(1)}."
+    return Passage(id=passage_id(ctx.source, ctx.commit, ctx.path, 1, lines), source=ctx.source, path=ctx.path,
+                   layer="bi", language="tmdl", kind="model", symbol=f"{model}/model", start_line=1, end_line=lines,
+                   commit=ctx.commit, commit_date=ctx.commit_date, text=f"{head}\n\n{ctx.text.strip()}")
 
 
 class PbixConnector:

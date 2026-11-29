@@ -29,9 +29,13 @@ def cmd_ingest(args) -> int:
         for where, err in report.errors:
             print(f"  ERROR {where}: {err}", file=sys.stderr)
         return 1 if report.errors else 0
-    report = run_ingest(settings)
+    report = run_ingest(settings, systems=args.system or None)
+    scope = f" (re-read: {', '.join(args.system)}; the rest kept as stored)" if args.system else ""
     print(f"Indexed {report.passages} passages, {report.nodes} graph nodes and {report.edges} edges "
-          f"in {report.seconds}s with {report.embedder}.")
+          f"in {report.seconds}s with {report.embedder}{scope}.")
+    if report.vectors:
+        v = report.vectors
+        print(f"Vectors: {v['embedded']} embedded, {v['kept']} unchanged and kept, {v['removed']} removed.")
     print("By layer:", report.by_layer)
     for name, s in report.sources.items():
         print(f"  {name}: {s['files']} files {s['by_connector']}")
@@ -39,6 +43,22 @@ def cmd_ingest(args) -> int:
     for where, err in report.errors:
         print(f"  ERROR {where}: {err}", file=sys.stderr)
     return 1 if report.errors else 0
+
+
+def cmd_freshness(args) -> int:
+    from eai.ingest.pipeline import freshness
+
+    f = freshness(load_settings(args.config))
+    if not f["known"]:
+        print("No file fingerprints yet: run `eai ingest` once to record them.")
+        return 0
+    print(f"Index built {f['built_at']}.")
+    if not f["stale"]:
+        print("Every indexed file is as it was then.")
+    for s in f["systems"]:
+        print(f"  {s['system']}: {s['changed']} changed, {s['added']} added, {s['removed']} removed "
+              f"(e.g. {', '.join(s['files'])}). Re-index: eai ingest --system {s['system']}")
+    return 0
 
 
 def cmd_search(args) -> int:
@@ -364,7 +384,7 @@ def cmd_approvals(args) -> int:
                 raise KeyError(f"No request {args.id}.")
             changes = {k: v for k, v in (("title", args.title), ("summary", args.summary),
                                          ("priority", args.priority)) if v is not None}
-            store.edit(args.id, TicketPayload.model_validate({**req.payload, **changes}).model_dump(), args.by)
+            store.edit(args.id, TicketPayload.model_validate({**req.payload, **{k: v for k, v in changes.items() if k != 'change'}}).approved_form(), args.by)
         req = store.get(args.id)
         if req is None:
             raise KeyError(f"No request {args.id}.")
@@ -826,7 +846,12 @@ def main(argv: list[str] | None = None) -> int:
 
     ing = sub.add_parser("ingest", help="index every configured source")
     ing.add_argument("--graph-only", action="store_true", help="rebuild the dependency graph only (no embedding)")
+    ing.add_argument("--system", action="append", default=[], metavar="NAME",
+                     help="re-read only this system's sources (repeatable); the rest of the index is kept as stored")
     ing.set_defaults(func=cmd_ingest)
+
+    fr = sub.add_parser("freshness", help="what changed in the sources since the index was built")
+    fr.set_defaults(func=cmd_freshness)
 
     s = sub.add_parser("search", help="search the index")
     s.add_argument("query")

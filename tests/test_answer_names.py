@@ -119,3 +119,15 @@ def test_unknown_names_fail_the_source_check_even_when_the_reviewer_passed_it():
              "support": {"status": "supported", "problems": []}}
     checks.merge_into_support(clean)
     assert clean["support"]["status"] == "supported"
+
+
+def test_a_new_name_the_question_asks_for_is_known_in_any_case_style():
+    from eai.answer.names import unknown_names
+
+    class _G:
+        graph = __import__("networkx").MultiDiGraph()
+
+    answer = "Rename the Java field to `phoneNumber` and the column to `phone_number`, and add `faxNumber` to the form."
+    found = unknown_names(answer, "If I rename owners.telephone to phone_number, what breaks?", [], _G(), None,
+                          index=set(), columns={})
+    assert found == ["faxNumber"]

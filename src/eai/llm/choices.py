@@ -85,6 +85,13 @@ class ModelRegistry:
             label = "a random free model" if model == FREE_ROUTER else model
             out.append(ModelChoice(f"{provider}:{model}", f"{label} · {_PROVIDER_LABEL[provider]} (free)", provider,
                                    False, not reason, reason))
+        from eai.llm.budget import budget_ledger, budget_models
+
+        if budget_models():  # an approved paid check only: listed by name in EAI_BUDGET_MODELS, capped in dollars
+            cap = budget_ledger().cap
+            for model in budget_models():
+                out.append(ModelChoice(f"budget:{model}", f"{model} · IIT Bombay key (paid, capped at ${cap:.2f})",
+                                       "openrouter-budget", False, True))
         return out
 
     def get(self, choice_id: str | None, think: bool = False):
@@ -108,6 +115,10 @@ class ModelRegistry:
                 provider, _, model = choice_id.partition(":")
                 if provider == "ollama":
                     self._clients[key] = OllamaLLM(model, _ollama_base(self.settings), think=think)
+                elif provider == "budget":
+                    from eai.llm.budget import budget_client
+
+                    self._clients[key] = budget_client(model)
                 else:
                     api_key = os.environ[PROVIDERS_WITH_KEYS[provider]].strip()
                     self._clients[key] = make_member(provider, model, api_key, self.settings.llm.retry_attempts,

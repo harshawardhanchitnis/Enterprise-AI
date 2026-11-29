@@ -302,6 +302,16 @@ export const fetchMe = () => getJson<{ required: boolean; user: User | null }>("
 
 export const fetchStatus = () => getJson<Status>("/api/status");
 
+/** Files changed, added or removed in each system since the index was built. */
+export interface Freshness {
+  built_at: string | null;
+  known: boolean;
+  stale: boolean;
+  systems: { system: string; changed: number; added: number; removed: number; files: string[] }[];
+}
+
+export const fetchFreshness = () => getJson<Freshness>("/api/index/freshness");
+
 export const searchNodes = (q: string) =>
   getJson<{ nodes: GraphNodeRef[] }>(`/api/graph/search?q=${encodeURIComponent(q)}&limit=12`);
 
@@ -450,6 +460,31 @@ export interface Ticket {
   approved_by: string;
   approval_hash: string;
   created_at: string;
+  change?: ChangePlan | null;
+  applied?: ChangeResult | null;
+}
+
+/** A patch made by code (a column rename): part of what the approver approves, applied to a sandbox copy. */
+export interface ChangePlan {
+  kind: string;
+  system: string;
+  table: string;
+  column: string;
+  new_name: string;
+  files: { source: string; path: string; kind: string; added: number; removed: number; diff: string }[];
+  manual: { name: string; kind: string; path: string; why: string }[];
+  note?: string;
+}
+
+/** The approved patch applied to a sandbox copy of the sources, and the checks run on the result. */
+export interface ChangeResult {
+  ok: boolean;
+  where: string;
+  branch: string | null;
+  commits: Record<string, string>;
+  files_changed: number;
+  change: string;
+  checks: { name: string; status: 'passed' | 'failed' | 'skipped'; detail: string }[];
 }
 
 export interface Rejection {
@@ -482,6 +517,7 @@ export interface TicketPayload {
   priority: "low" | "medium" | "high";
   affected: string[];
   evidence: string[];
+  change?: ChangePlan | null;
 }
 
 /** Thumbs up or down (or null to clear) on the turn-th answer of a conversation; turn 1 is the first answer. */
@@ -520,6 +556,7 @@ export const rejectRequest = (id: string, reason: string, by: string) =>
 export interface AgentAnswer {
   text: string;
   verified: boolean;
+  removed_statements?: number;
   problems: string[];
   checked_by: string[];
   citations: Citations;

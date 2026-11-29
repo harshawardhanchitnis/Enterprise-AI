@@ -64,6 +64,11 @@ def norm(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[`'\"]", "", text or "")).strip().casefold()
 
 
+def _squash(name: str) -> str:
+    """One identifier in any case style: phone_number, phoneNumber and PhoneNumber are the same."""
+    return re.sub(r"[^a-z0-9]", "", (name or "").casefold())
+
+
 def _name(span: str) -> str | None:
     """The span as a name to look up, or None when it is not shaped like one."""
     text = span.strip()
@@ -196,6 +201,9 @@ def unknown_names(answer: str, question: str, evidence: list[str], graph, source
     known = name_index(graph, sources, extra) if index is None else index
     columns = column_index(graph, sources) if columns is None else columns
     text = norm(question + "\n" + "\n".join(evidence or []))
+    # A name the person wrote counts in any case style: "rename owners.telephone to phone_number" makes the Java
+    # field phoneNumber a known (new) name too.
+    asked = {_squash(w) for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", question or "") if len(w) >= 4}
     found: list[str] = []
     for name, _ in candidates(answer):
         if name in found:
@@ -203,7 +211,7 @@ def unknown_names(answer: str, question: str, evidence: list[str], graph, source
 
         def seen(piece: str) -> bool:
             n = norm(piece)
-            return n in known or _contains(text, n)
+            return n in known or _contains(text, n) or _squash(piece) in asked
 
         if seen(name):
             continue

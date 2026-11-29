@@ -7,6 +7,7 @@ import { type Evidence, type Rejection, type Ticket } from '../../core/api';
 import { AgentRunService, ROLE, type Replan } from '../../core/agent-run.service';
 import { SessionService } from '../../core/session.service';
 import { Answer } from '../../shared/answer';
+import { problemView } from '../../shared/problems';
 import { Icon, Mark } from '../../shared/icon';
 import { SourceCard } from '../../shared/source-card';
 import { ApprovalCard } from './approval-card';
@@ -123,6 +124,12 @@ export class Agents implements OnDestroy {
 
   protected kindLabel(kind: string): string {
     return kind.replace(/_/g, ' ');
+  }
+
+  protected readonly problem = problemView;
+
+  protected checkMark(status: string): string {
+    return status === 'passed' ? '✓' : status === 'failed' ? '✗' : '–';
   }
 
   protected asTicket(t: unknown): Ticket | null {

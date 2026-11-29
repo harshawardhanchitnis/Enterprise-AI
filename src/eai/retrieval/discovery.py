@@ -266,6 +266,27 @@ def _related_evidence(passage: Passage, graph, by_id: dict[str, Passage], source
     return found
 
 
+SAME_FILE = 3  # search hits from one file before other files get a turn
+ROUTINES = {"procedure", "function"}
+
+
+def _callees(passage: Passage, graph, by_id: dict[str, Passage], sources, limit: int = 1) -> list[str]:
+    """Passages of the database routines a retrieved step calls (an ETL task's stored procedure)."""
+    if graph is None or not passage.node_id or passage.node_id not in graph.graph:
+        return []
+    g = graph.graph
+    found = []
+    for _src, dst, edge in g.out_edges(passage.node_id, data=True):
+        node = g.nodes[dst]
+        pid = node.get("passage_id")
+        if edge.get("type") in {"calls", "executes"} and node.get("kind") in ROUTINES and pid in by_id \
+                and (sources is None or node.get("source") in sources) and pid not in found:
+            found.append(pid)
+            if len(found) >= limit:
+                break
+    return found
+
+
 def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite: bool | None,
              sources: set[str] | None, graph=None) -> SearchResult:
     from eai.answer.overview import is_bi_storage_question, storage_guide
@@ -518,12 +539,30 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                     if len(identities) >= 3:
                         break
         final_budget = min(MAX_PASSAGES, max(budget, len(output), 16 if named else budget))
+        # Fill with the search hits. One file gives at most SAME_FILE of them before other files get a turn (eight
+        # near-identical steps of one ETL package must not crowd out everything else), and a retrieved step brings
+        # the database routine it calls: the step says that it runs it, the routine says what it does.
+        per_file: dict[tuple[str, str], int] = {}
+        deferred: list[Passage] = []
         for hit in base.hits:
             if len(output) >= final_budget:
                 break
             if sql_view_question and hit.passage.layer == 'bi':
                 continue
+            key = (hit.passage.source, hit.passage.path)
+            if hit.passage.id not in seen and per_file.get(key, 0) >= SAME_FILE:
+                deferred.append(hit.passage)
+                continue
+            if hit.passage.id not in seen:
+                per_file[key] = per_file.get(key, 0) + 1
             add(hit.passage, "hybrid")
+            for pid in _callees(hit.passage, graph, by_id, sources):
+                if len(output) < final_budget:
+                    add(by_id[pid], "callee")
+        for p in deferred:
+            if len(output) >= final_budget:
+                break
+            add(p, "hybrid")
 
     exact_candidates = [p for p in named if p.kind in {'table', 'view', 'report', 'workspace', 'procedure', 'measure', 'class', 'method'}]
     exact_candidates += [p for p in named if _declared_kind(p) and not any(

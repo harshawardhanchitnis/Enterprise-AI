@@ -156,12 +156,26 @@ async def write_answer(ctx: AgentContext, state: dict) -> tuple[str, str, list[d
                  + "\n\nAnswer only from the findings and evidence, with a handle after every claim."}]
     try:
         turn, record = await ctx.ask("answer", messages)
+        records = [record]
+        if TOOL_MARKUP.search(turn.content or ""):
+            # The writer has no tools, but a model sometimes answers with a tool call written as text
+            # ("<tool_call><function=get_passage>..."): ask once more, saying so, before it counts as a draft.
+            messages += [{"role": "assistant", "content": turn.content},
+                         {"role": "user", "content": "You have no tools in this step and none will run. Write the "
+                                                     "answer now from the findings and evidence above, with a handle "
+                                                     "after every claim."}]
+            turn, record = await ctx.ask("answer", messages)
+            records.append(record)
     except LLMUnavailable as exc:
         return rules_answer(state), f"rules (no free model could answer: {unavailable(exc)})", []
-    text = turn.content.strip()
+    text = TOOL_MARKUP.sub("", turn.content or "").strip()
     if not text:
-        return rules_answer(state), "rules (the model returned no answer)", [record]
-    return source_definitions(ctx, state, text), "model", [record]
+        return rules_answer(state), "rules (the model returned no answer)", records
+    return source_definitions(ctx, state, text), "model", records
+
+
+# A tool call written into a text answer: <tool_call>...</tool_call> or <function=...>...</function>.
+TOOL_MARKUP = re.compile(r"<tool_call>.*?(?:</tool_call>|\Z)|<function=[^>]*>.*?(?:</function>|\Z)", re.S)
 
 
 def source_definitions(ctx: AgentContext, state: dict, text: str) -> str:

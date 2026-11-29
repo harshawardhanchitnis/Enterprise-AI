@@ -28,6 +28,7 @@ with POST /api/agent/resume.
   POST /api/approvals/{id}/edit         change the payload; this voids any approval
   POST /api/approvals/{id}/reject       reject it; the run finishes without the write
   GET  /api/audit?thread_id=...         every tool call agents made, allowed or denied
+  GET  /api/index/freshness              files changed, added or removed in each system since the last ingest
 
 Phase 3 (logins), when auth.required is on (the shipped config): every endpoint except health, the auth
 config and sign-in needs a session (Authorization: Bearer <token>). Roles: developer, data, approver.
@@ -384,6 +385,19 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"status": "ok", "version": __version__}
+
+    fresh_cache: dict = {}
+
+    @app.get("/api/index/freshness", dependencies=signed_in)
+    def index_freshness():
+        """What changed in the sources since the index was built (re-read at most once a minute)."""
+        import time
+
+        from eai.ingest.pipeline import freshness
+
+        if not fresh_cache or time.monotonic() - fresh_cache["at"] > 60:
+            fresh_cache.update(at=time.monotonic(), value=freshness(rt().settings))
+        return fresh_cache["value"]
 
     @app.get("/api/status", dependencies=signed_in)
     def status():
@@ -1153,7 +1167,9 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if req.tool != "file_ticket":
             raise HTTPException(422, f"Requests for {req.tool} cannot be edited here.")
         try:
-            payload = TicketPayload.model_validate({**req.payload, **d.payload}).model_dump()
+            # the patch itself is made by code and cannot be edited here: reject the request and ask again instead
+            edits = {k: v for k, v in d.payload.items() if k != "change"}
+            payload = TicketPayload.model_validate({**req.payload, **edits}).approved_form()
         except ValidationError as exc:
             raise HTTPException(422, f"The edited ticket is not valid: {exc.error_count()} problems, "
                                      f"{exc.errors()[0]['loc']}: {exc.errors()[0]['msg']}") from exc

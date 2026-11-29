@@ -11,6 +11,16 @@ h3 { display: flex; align-items: center; gap: 8px; }
 .title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .summary { white-space: pre-wrap; margin-bottom: 6px; color: var(--ink-2); }
 .form { display: flex; flex-direction: column; gap: 10px; }
+.patch { padding: 12px 14px; border-radius: 12px; background: var(--white); border: 1px solid var(--line-strong);
+  font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.patch code { font-size: 12px; }
+.patch .file summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.patch .plus { color: var(--ok); font-family: var(--mono); font-size: 12px; }
+.patch .minus { color: var(--bad); font-family: var(--mono); font-size: 12px; }
+.patch pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--navy-950, #0b1630); color: #dfe7f7;
+  font-size: 11.5px; line-height: 1.45; overflow-x: auto; max-height: 260px; }
+.patch pre .add { color: #8fe0b0; } .patch pre .del { color: #f3a6a0; }
+.patch .warn { color: var(--warn); }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
 .who { font-size: 13px; color: var(--ink-2); margin-right: 6px; }
 .inline { flex-direction: row; align-items: center; gap: 7px; }
