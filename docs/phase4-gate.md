@@ -8,7 +8,7 @@ The roadmap's Phase 4 (signature challenges and workspace) asks for:
 
 Its gate: **A and B measured on development cases.** Both are measured below. The roadmap's rule
 for this phase is to freeze the ground truth for both challenges before tuning either. That was done
-in its own commit, `f483fc0`, before any change to the graph or the data answers.
+in its own commit, `ccf8ef0`, before any change to the graph or the data answers.
 
 ## The frozen ground truth
 
@@ -61,7 +61,7 @@ The eight cases hold 60 *must* objects across:
 
 | | Recall | Precision | Verified-only recall | Verified-only precision | False positives |
 |---|---|---|---|---|---|
-| **At the freeze** (`f483fc0`) | 0.683 (41/60) | 0.25 | 0.417 | 0.49 | 123 |
+| **At the freeze** (`ccf8ef0`) | 0.683 (41/60) | 0.25 | 0.417 | 0.49 | 123 |
 | **Now** (14 November 2026) | **1.0 (60/60)** | **1.0** | 0.65 | 1.0 | 0 |
 
 Recall by layer now: code 16/16, database 25/25, Power BI 18/18, ETL 1/1.

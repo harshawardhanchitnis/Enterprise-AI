@@ -1,6 +1,6 @@
-# The "before" side of the accuracy work: the system as it was (code at 27fbf76, the index without field
+# The "before" side of the accuracy work: the system as it was (code at fa4a719, the index without field
 # passages) on the frozen held-out set v2, three repeats, the way E3 ran it (Ollama's 4,096-token default
-# context). Needs a worktree of 27fbf76 at ..\Enterprise AI System-base whose data folder holds the old
+# context). Needs a worktree of fa4a719 at ..\Enterprise AI System-base whose data folder holds the old
 # index (data\index -> data\index-pre-fields, data\graph.db from data\graph-pre-fields.db) and whose
 # eval\golden\cases.jsonl is a copy of eval\golden\heldout-v2.jsonl (the old runner reads only that file).
 # Start the model server for it with: scripts\start_local_model.ps1 -Context 4096
@@ -30,7 +30,7 @@ $env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434/v1'
 $env:EAI_GOLDEN_REPORTS = $reports
 $env:HF_HUB_OFFLINE = '1'
 $env:PYTHONUTF8 = '1'
-@{ model = $model; digest = $loaded.digest; server_context = $loaded.context_length; code = '27fbf76'
+@{ model = $model; digest = $loaded.digest; server_context = $loaded.context_length; code = 'fa4a719'
    index = 'data/index-pre-fields' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $reports 'model.json')
 $python = Join-Path $project '.venv/Scripts/python.exe'
 Push-Location $Base

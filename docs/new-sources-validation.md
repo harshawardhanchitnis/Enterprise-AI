@@ -140,7 +140,7 @@ selecting individual held-out cases is rejected.
 
 The final runner summary confirms frozen inputs and historical results unchanged. An independent
 post-run hash comparison also confirms unchanged graph, passages and all three sandbox databases:
-`data/verification/new-sources/evaluation-integrity.json`. The snapshot records HEAD `3fac814` plus the
+`data/verification/new-sources/evaluation-integrity.json`. The snapshot records HEAD `bae78e6` plus the
 actual hashes of the uncommitted implementation under test; the commit ID alone is not its full version.
 Derived per-case counts are in `data/verification/new-sources/evaluation-summary.json`.
 

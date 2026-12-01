@@ -14,7 +14,7 @@ for this work. The Phase 5 results (E1 to E4) and their files are unchanged.
 - **Held-out set v2** (`eval/golden/heldout-v2.jsonl`): 36 cases over five systems (PetClinic,
   WideWorldImporters, Shopizer, the sales warehouse, CommerceOps) and all seven kinds. AI reviewer A wrote them
   from the source files and the sample databases **before any change**, froze them in their own commit
-  (`a7a6ac4`), and ran them only at the end. `eval/golden/build_heldout_v2.py` checks every expected fact
+  (`2f3ad52`), and ran them only at the end. `eval/golden/build_heldout_v2.py` checks every expected fact
   against its source line and recomputes every number with SQL on the read-only sandboxes; each reference
   answer passes its own case. As in Phase 5, the same model wrote the cases and changed the system. That is
   the main threat to these results. The cases were written before the changes and not read again.
@@ -23,7 +23,7 @@ for this work. The Phase 5 results (E1 to E4) and their files are unchanged.
   AI reviewer A and frozen before the next accuracy changes. It answers the main threat above: the writers never saw
   the system. How it was made, every review edit and its hash: [heldout-v3.md](heldout-v3.md).
 - **Checker.** The frozen Phase 5 checker (`src/eai/eval/golden.py`), unchanged.
-- **Before and after.** "Before" is the system as it was: code `27fbf76`, the index without the new
+- **Before and after.** "Before" is the system as it was: code `fa4a719`, the index without the new
   passages, and the model server as E3 ran it. "After" is the final code and index. Both answer the 36
   held-out cases three times and are scored by the same checker.
 
@@ -129,7 +129,7 @@ default: on this laptop it is too slow for an interactive assistant.
 36 cases, three repeats on each side, scored by the frozen checker (`scripts/compare_before_after.py`;
 figures in `eval/reports/accuracy/before-after-v2.json`, run files under `eval/reports/accuracy/`).
 
-| | Before (`27fbf76`, old index, 4,096-token server) | After (`d0a44f8`, new index, 16,384) |
+| | Before (`fa4a719`, old index, 4,096-token server) | After (`55f4578`, new index, 16,384) |
 |---|---|---|
 | **Checklist pass rate, mean of 3 runs (lowest to highest)** | **60.2%** (58.3% to 61.1%): 21, 22, 22 of 36 | **69.4%** (66.7% to 72.2%): 24, 26, 25 of 36 |
 | Expected facts stated | 66.4% | 80.2% |
@@ -161,7 +161,7 @@ In the first "after" repeat the runner was given `-Runs 1,2,3`, which PowerShell
 that repeat is the file `run123.jsonl`. It is the first of the three repeats, on the same code. The runner
 now takes a comma list. The "before" runs used the old runner, which reads only `eval/golden/cases.jsonl`,
 so that file was replaced by a copy of `heldout-v2.jsonl` in the old-code worktree; its answers are
-therefore labelled `27fbf76+changes` (the case file, not the code).
+therefore labelled `fa4a719+changes` (the case file, not the code).
 
 **The context alone.** One more run of the old code and old index, but with the 16,384-token server
 (`eval/reports/accuracy/before-16k-v2`): 21 of 36 (58.3%), inside the "before" range. Expected facts rose to
@@ -187,14 +187,14 @@ taken as it is, the gain in pass rate comes from the code and index changes, not
 ./scripts/run_accuracy_eval.ps1 -Cases eval/golden/heldout-v2.jsonl -Split heldout -Runs 1,2,3 -Final `
     -ReportsDirectory eval/reports/accuracy/after-v2
 ./scripts/start_local_model.ps1 -Context 4096         # the server as E3 ran it
-./scripts/run_before_heldout_v2.ps1                   # needs the 27fbf76 worktree described in the script
+./scripts/run_before_heldout_v2.ps1                   # needs the fa4a719 worktree described in the script
 .venv/Scripts/python.exe scripts/compare_before_after.py
 ```
 
 ## After merging the dbt and wiki sources (17 November 2026)
 
 The accuracy branch and the dbt/wiki sources branch were merged into `phase1/completion` and the index was
-rebuilt with every source (1,644 passages). One run of held-out set v2 on the merged code (`4de0580`)
+rebuilt with every source (1,644 passages). One run of held-out set v2 on the merged code (`776c63a`)
 passed **23 of 36** (63.9%), one case below the three final repeats (24 to 26). The three cases that had
 passed all three repeats and failed here (V20, V22, V29) cite no dbt or wiki passage: one names a blank
 telephone as "NULL or an empty string" where the checker wants "blank", one did not find `ROW_NUMBER`, and
@@ -226,7 +226,7 @@ One run cannot separate these changes from the usual run-to-run spread. Results 
 
 Every score above used local `qwen3.5:9b`. The app's default model is now the free
 `nvidia/nemotron-3-ultra-550b-a55b:free` on OpenRouter, with free Gemini models behind it, so the same 36 cases
-were run on today's code (`9efeca9`) with each model pinned alone (no fallback chain), the same frozen
+were run on today's code (`bb26c29`) with each model pinned alone (no fallback chain), the same frozen
 checker and `eai golden run --arm c2 --split heldout --final`. AI reviewer A ran and read the runs.
 Comparison script: `scripts/compare_models_v2.py`; figures in
 `eval/reports/accuracy/models-v2.json` (git-ignored, with the run files).
@@ -328,7 +328,7 @@ source needs its own source entry (the Dagster example does this; see `docs/new-
 The frozen 79 cases of held-out set v3, written by two AI models and labelled by them and AI reviewer A, with no
 human labels ([heldout-v3.md](heldout-v3.md)). Both sides used local `qwen3.5:9b` (digest `56671c2a…`, 16,384-token
 context), arm c2, three runs, `--final`. **Before** is the snapshot of the code from before the changes above
-(a separate copy). **After** is commit `0f0d70a` with the saved-answer cache and both agent-team
+(a separate copy). **After** is commit `3e1b863` with the saved-answer cache and both agent-team
 options off, as shipped. Reports: `eval/reports/accuracy/after-v3/` and the separate copy's own run folder.
 
 | | Before | After |

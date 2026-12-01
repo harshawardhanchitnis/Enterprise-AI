@@ -48,7 +48,7 @@ For a separate MacBook, use the [clean-machine commands and evidence checklist](
 
 ### Clean install on a MacBook (23 November 2026)
 
-**Pass: all seven items of the evidence checklist.** A MacBook that had never run the project cloned `main` at `087451d` from GitHub and started everything with one `docker compose up`. The model was free-tier `gemini-3.5-flash-lite` only. The run took about 39 minutes from clone to stop, and no project file was changed. The evidence, with its own [RESULT.md](submission/mac-clean-install/RESULT.md), is in [submission/mac-clean-install](submission/mac-clean-install/).
+**Pass: all seven items of the evidence checklist.** A MacBook that had never run the project cloned `main` at `c34a963` from GitHub and started everything with one `docker compose up`. The model was free-tier `gemini-3.5-flash-lite` only. The run took about 39 minutes from clone to stop, and no project file was changed. The evidence, with its own [RESULT.md](submission/mac-clean-install/RESULT.md), is in [submission/mac-clean-install](submission/mac-clean-install/).
 
 | Check | Result |
 | --- | --- |

@@ -8,8 +8,8 @@ Every model call went to a free model; the column "served by" names the models t
 | When (UTC) | Split | Arm | Run | Code | Answered | Passed | Facts | Cited | Refusal right | Grounded | Model calls | Served by | Minutes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-14T16:23 | dev | c2 | 1 | not recorded | 19/20 | 7 | 0.703 | 14/17 | 14/19 | 0.9 | 123 | gemini-3.5-flash-lite | 15.7 |
-| 2026-11-14T16:26 to 2026-11-14T16:35 | dev | c1 | 1 | 7a0943d+changes, not recorded | 20/20 | 12 | 0.781 | 17/17 | 20/20 | 0.715 | 86 | gemini-3.5-flash-lite, gemini-3.6-flash | 12.4 |
-| 2026-11-14T16:38 to 2026-11-14T16:54 | dev | c2 | 2 | 7a0943d+changes | 17/20 | 9 | 0.673 | 12/14 | 15/17 | 1.0 | 114 | gemini-3.5-flash-lite | 12.7 |
+| 2026-11-14T16:26 to 2026-11-14T16:35 | dev | c1 | 1 | ed655b4+changes, not recorded | 20/20 | 12 | 0.781 | 17/17 | 20/20 | 0.715 | 86 | gemini-3.5-flash-lite, gemini-3.6-flash | 12.4 |
+| 2026-11-14T16:38 to 2026-11-14T16:54 | dev | c2 | 2 | ed655b4+changes | 17/20 | 9 | 0.673 | 12/14 | 15/17 | 1.0 | 114 | gemini-3.5-flash-lite | 12.7 |
 
 Passed: every expected fact and number stated, an expected file cited, and a refusal exactly when
 expected (the frozen checker, `src/eai/eval/golden.py`). Facts: mean share of expected facts stated.
@@ -67,7 +67,7 @@ Grounded: mean share of an answer's numbers found in its cited evidence.
 
 ### 15 November 2026: merged-source integration and separate C2 evaluation
 
-- The main checkout at `3fac814` includes Shopizer, the sales warehouse project, selected restored
+- The main checkout at `bae78e6` includes Shopizer, the sales warehouse project, selected restored
   WideWorldImporters warehouse rows and CommerceOps. Its index has 1,307 passages, 3,222 nodes and 6,567
   edges. The earlier E1/E2/E4 files and golden cases are preserved; they describe their earlier corpus.
 - Repaired the new-source runner's obsolete `answer_case` signature. Fixed the Java-only estate overview
@@ -124,43 +124,43 @@ Grounded: mean share of an answer's numbers found in its cited evidence.
   (weighted 0.626, 23/30). Two models agreeing; the labeller also wrote the cases.
 - **AI reviewer A also decided the 7 proposed lessons** (3 approved, 4 rejected, each with a reason in
   `eval/golden/lesson-decisions.jsonl`) without reading the held-out cases. The playbook was frozen as
-  `eval/golden/playbook.md` and committed in `a95b80b` before any `c2_playbook` run.
+  `eval/golden/playbook.md` and committed in `1e9f62b` before any `c2_playbook` run.
 
 ### 15–16 November 2026: E3 on the held-out cases
 
 - `scripts/run_e3_evaluation.ps1`: `c2` and `c2_playbook` alternating, three repeats, local
   `qwen3.5:9b` (digest `56671c2a…`; the scripts assumed an 8,192-token context, the server gave 4,096, as
   found on 16 November), results in ignored `eval/reports/qwen35-e3/`.
-- The first `c2` run 1 began two minutes before `a95b80b` was committed, so its answers are labelled
-  `3fac814+changes`. It was renamed `run1.pre-commit-3fac814+changes.jsonl`, kept and not scored; run 1
-  was made again at `a95b80b`.
+- The first `c2` run 1 began two minutes before `1e9f62b` was committed, so its answers are labelled
+  `bae78e6+changes`. It was renamed `run1.pre-commit-bae78e6+changes.jsonl`, kept and not scored; run 1
+  was made again at `1e9f62b`.
 - An unplanned laptop restart stopped the runs once; Ollama was started again and the runner resumed.
   P15 got no model answer twice (rules fallback, `c2` runs 1 and 3); it was retried and answered.
-  All six runs: 42 answers each, all at `a95b80b`, all served by `qwen3.5:9b`.
+  All six runs: 42 answers each, all at `1e9f62b`, all served by `qwen3.5:9b`.
 - **Result:** `c2` passed 17, 17, 18 of 42 (41.3%); `c2_playbook` 16, 17, 19 (41.3%). Facts 55.6% against
   49.8%, expected files cited 87.4% against 77.5%, grounded 85.8% against 92.2%. No improvement from the
   playbook. Nothing was tuned on these answers.
 
 ### 16–17 November 2026: accuracy work (branch `accuracy/answers`)
 
-- Held-out set v2 (36 cases) written from the sources and frozen in `a7a6ac4` before any change; the 62
+- Held-out set v2 (36 cases) written from the sources and frozen in `2f3ad52` before any change; the 62
   Phase 5 cases became development material. Details and the full write-up: [accuracy-work.md](accuracy-work.md).
 - Found: the Ollama server gave `qwen3.5:9b` a 4,096-token context (its default on an 8 GB GPU), not the
   8,192 the scripts assumed; about 5% of calls were cut. Now 16,384, all layers on the GPU
   (`scripts/start_local_model.ps1`); the runner refuses less.
-- Round 1 (`a5535e4`): rejected drafts keep their confirmed statements instead of being withheld whole; a
+- Round 1 (`971c551`): rejected drafts keep their confirmed statements instead of being withheld whole; a
   seed search before planning; routing and writer rules. Development: 3 of 19.
-- Round 2 (`58a50b5`, index rebuilt): Java field passages, walk-first impact with the full walk listed,
+- Round 2 (`24fd390`, index rebuilt): Java field passages, walk-first impact with the full walk listed,
   joins only on declared keys, the transactional database by default. Development: 8 of 19; former
   held-out split 24 of 40 (E3 on the same cases: 43%).
-- Round 3 (`d0a44f8`, index rebuilt): parent, callee and getter passages in the seed, index lines in table
+- Round 3 (`55f4578`, index rebuilt): parent, callee and getter passages in the seed, index lines in table
   passages, change wording, distinct counts, a correct `GROUP_CONCAT` example, retries for malformed local
   tool calls, a 300-second local timeout. Development: 9 of 19; former held-out split 24 of 41 (one run
   varies by several cases).
 - A trial of local reasoning before writing and verifying was stopped after 4 cases (about 200 s an
   answer); left as an option, off by default.
-- **Final, held-out v2, three repeats each:** before (`27fbf76`, old index, 4,096) 21, 22, 22 of 36
-  (60.2%); after (`d0a44f8`) 24, 26, 25 (69.4%). The first "after" repeat is `run123.jsonl` (a runner
+- **Final, held-out v2, three repeats each:** before (`fa4a719`, old index, 4,096) 21, 22, 22 of 36
+  (60.2%); after (`55f4578`) 24, 26, 25 (69.4%). The first "after" repeat is `run123.jsonl` (a runner
   argument slip); one "before" answer (V27) got no model answer and was retried. Nothing was changed
   after the held-out runs started.
 - **The context alone:** the old code and index with the 16,384-token server, one run: 21 of 36 (58.3%),
@@ -169,9 +169,9 @@ Grounded: mean share of an answer's numbers found in its cited evidence.
 
 ### 17 November 2026: both branches merged into `phase1/completion`
 
-- `accuracy/answers` fast-forwarded into `phase1/completion`, then `sources/dbt-wiki` merged (`d4b4501`, no
+- `accuracy/answers` fast-forwarded into `phase1/completion`, then `sources/dbt-wiki` merged (`776c63a`, no
   conflicts). dbt-codegen and the WideWorldImporters wiki fetched again at their pins; index rebuilt with all
   sources: 1,644 passages, 3,400 nodes, 6,902 edges. Two lint fixes and a 16k option for the dbt/wiki
-  runner (`4de0580`). 401 tests pass, one skipped; Ruff passes.
-- Re-check on `4de0580`, local `qwen3.5:9b`, 16,384-token context: held-out v2 one run 23 of 36 (63.9%;
+  runner (`776c63a`). 401 tests pass, one skipped; Ruff passes.
+- Re-check on `776c63a`, local `qwen3.5:9b`, 16,384-token context: held-out v2 one run 23 of 36 (63.9%;
   the final repeats were 24 to 26); dbt and wiki held-out 18 of 18 over three repeats, all verified.

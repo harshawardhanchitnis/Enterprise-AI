@@ -12,7 +12,7 @@ Run date: 23 November 2026, 21:05 to 21:44 IST (UTC+5:30).
 
 | Item | Value |
 |---|---|
-| Commit cloned | `087451db6e4f7166e539004a3838a3196b21f9f8` on `main`, "Update the MacBook clean-install check for nine systems". `bf9c69b` is an ancestor. |
+| Commit cloned | `c34a9637737fbb78e38f4d8e147d7ba3f5004844` on `main`, "Update the MacBook clean-install check for nine systems". `24a27bb` is an ancestor. |
 | Repository | `https://github.com/harshawardhanchitnis/Enterprise-AI` (private). Cloned with `git clone --branch main` after `gh auth login` and `gh auth setup-git`. |
 | macOS | 27.2.1 (build 26B131) |
 | Chip / architecture | Apple M1 / arm64, 8 GB memory |
@@ -153,7 +153,7 @@ My attempt to read `ravi`'s password from the api container was blocked by the s
 - **Extra browser window.** Section 3's `open "$prom/alerts"` also opened Prometheus in the default macOS browser. The screenshots were taken in a separate browser pane.
 - **Branch.** The repository's default branch is `phase1/completion`. The doc clones `--branch main`, so `main` was used.
 - **401s on the dashboard.** The HTTP errors panel shows status 401 between 21:27 and 21:31. These are the web app's calls made before `ravi` signed in, which is expected.
-- **Nine systems already in the doc.** At commit 087451d the doc already lists nine systems with Dagster, so it was no longer out of date.
+- **Nine systems already in the doc.** At commit c34a963 the doc already lists nine systems with Dagster, so it was no longer out of date.
 
 ## How the steps were run
 

@@ -5,9 +5,9 @@
 ## Scope and controls
 
 - Four source-derived questions per system. The set covers code, API routes, data values, BI, ETL and two unanswerable questions. The three sample row or aggregate answers were checked by independent read-only SQLite queries before the run.
-- The question set and reference answers were frozen in commit `60144ea` before inference. The normalized question strings were checked against 259 existing JSONL prompts in the evaluation tree. New wording and questions can still involve previously indexed source objects.
+- The question set and reference answers were frozen in commit `b9ce516` before inference. The normalized question strings were checked against 259 existing JSONL prompts in the evaluation tree. New wording and questions can still involve previously indexed source objects.
 - The configured chain was exactly `gemini:gemini-3.5-flash-lite`. All 32 records identify `gemini-3.5-flash-lite`, with one completed generation call per answer. The run used the existing free-tier confirmation interlock. The provider response contained no cost field. No model judge, paid route or fallback model was used.
-- The run used the existing local index and recorded build `60144ea+changes` because the checkout had local working files. This exercise measures the fixed retrieval and generation workflow. It does not benchmark multi-agent tool execution, the live deployment, or every supported answer mode.
+- The run used the existing local index and recorded build `b9ce516+changes` because the checkout had local working files. This exercise measures the fixed retrieval and generation workflow. It does not benchmark multi-agent tool execution, the live deployment, or every supported answer mode.
 
 ## Results by system
 

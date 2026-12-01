@@ -320,7 +320,7 @@ The earlier checkpoint figures in `docs/estate-operations.md` describe the index
 
 ## 11. Follow-up verification in the main checkout (15 November 2026)
 
-The merge was subsequently committed as `3fac814`. Sections 7–10 above are historical snapshots of the
+The merge was subsequently committed as `bae78e6`. Sections 7–10 above are historical snapshots of the
 integration process. Current follow-up results, fixes, new-source answer evaluations and remaining limits
 are recorded in [new-sources-validation.md](new-sources-validation.md).
 
@@ -343,7 +343,7 @@ have been strengthened. Current tests, versioned model results and their limits 
 ## 13. dbt lineage and WideWorldImporters wiki
 
 16 November 2026. Implementation and verification ran in the `sources/dbt-wiki` worktree from
-`d761b89`. The fetcher verifies both exact revisions and records the fetched files and licence paths
+`deea1b1`. The fetcher verifies both exact revisions and records the fetched files and licence paths
 in `data/repos/fetched.json`.
 
 | System | Repository and pin | Licence | Fetched and indexed | Graph addition |
@@ -423,13 +423,13 @@ python eval/sources/dbt_wiki/run.py heldout --out data/model-evaluation/new-held
 
 ### Merged with the accuracy work (17 November 2026)
 
-`sources/dbt-wiki` was merged into `phase1/completion` after `accuracy/answers` (merge `d4b4501`, no
+`sources/dbt-wiki` was merged into `phase1/completion` after `accuracy/answers` (merge `776c63a`, no
 conflicts; the shared files were additions only on this side and untouched on the other). The two
 repositories were fetched again in the main checkout at the same pins, and the index was rebuilt with
 every source: 1,644 passages, 3,400 nodes and 6,902 edges. The runner now also accepts the 16,384-token
 context that the local server uses since the accuracy work (`scripts/start_local_model.ps1`).
 
-On the merged code (`4de0580`), local `qwen3.5:9b` with that context, the dbt and wiki held-out cases
+On the merged code (`776c63a`), local `qwen3.5:9b` with that context, the dbt and wiki held-out cases
 passed **18 of 18** over three repeats, every answer also approved by the verifier
 (`data/model-evaluation/merged-heldout-16k/summary.json`; inputs unchanged during the run). The earlier
 miss (the Sale fact question answered from the wrong warehouse) did not recur. 401 tests pass, one is

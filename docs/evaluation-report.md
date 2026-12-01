@@ -60,7 +60,7 @@ AI reviewer A wrote the cases and contributed to system tuning. The recorded pro
 - The cases were written from the source files only, not from the system's answers.
 - A second model checked every expected fact against the source files before the freeze. It corrected 22
   cases and dropped none.
-- The cases and the checker were frozen in their own commit (`dcf661b`) before any Phase 5 tuning.
+- The cases and the checker were frozen in their own commit (`3d12e1d`) before any Phase 5 tuning.
 - The held-out cases are run only at the end. The code asks for an explicit `--final` flag to run them.
 - All tuning (one code fix and the playbook) used the development cases only; section 5 lists it.
 
@@ -241,7 +241,7 @@ and in zero graph-disabled repeats. The warehouse SQL confirms the first column 
 `GetLineageKey` and `MigrateStagedSaleData`, and the second is written by `MigrateStagedCityData` and
 `Configuration_ReseedETL`.
 
-**E3: the playbook did not help.** Both arms were run on the same commit (`a95b80b`), index and local
+**E3: the playbook did not help.** Both arms were run on the same commit (`1e9f62b`), index and local
 model, alternating, three repeats each (`eval/reports/qwen35-e3/`). Without the playbook the team passed
 17, 17 and 18 of 42; with it, 16, 17 and 19. The means are equal (41.3%) and the spread with the playbook
 is wider. 30 of the 42 cases had the same number of passes in both arms; of the other 12, the playbook
@@ -259,7 +259,7 @@ results are kept as they were.
 
 Two E3 attempts got no model answer (case P15, `c2` runs 1 and 3, rules fallback); they were not saved and
 were retried, so every run has 42 answers. A first `c2` run 1, started two minutes before the code was
-committed, is labelled `3fac814+changes`; it is kept beside the others, renamed, and not scored. A laptop
+committed, is labelled `bae78e6+changes`; it is kept beside the others, renamed, and not scored. A laptop
 restart interrupted the runs once; the runner resumed them.
 
 E1 and E4 share the C2 results for the seven impact cases. E2 uses an isolated copy of sample sources and

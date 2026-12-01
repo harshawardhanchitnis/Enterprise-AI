@@ -1,6 +1,6 @@
 # SQL and Power BI work
 
-The 30 evaluation questions were frozen in commit `7bf5181` before feature work. The file is
+The 30 evaluation questions were frozen in commit `d21fca4` before feature work. The file is
 `eval/sql_powerbi_heldout.jsonl`.
 
 ## Compute a Power BI measure on the SQLite sample

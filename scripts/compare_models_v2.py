@@ -21,7 +21,7 @@ ARMS = {
     "Qwen 3.5 9B, local (today's code)": ACC / "qwen-now-v2/heldout/c2",
     "Gemini 3.5 Flash-Lite, free": ACC / "gemini-lite-v2/heldout/c2",
     "Nemotron 3 Ultra, free (partial)": ACC / "nemotron-v2/heldout/c2",
-    "Qwen 3.5 9B, local (d0a44f8, 17 Nov)": ACC / "after-v2/heldout/c2",
+    "Qwen 3.5 9B, local (55f4578, 17 Nov)": ACC / "after-v2/heldout/c2",
 }
 
 
