@@ -218,7 +218,7 @@ llm:
   model: nvidia/nemotron-3-ultra-550b-a55b:free   # for provider openrouter alone; OPENROUTER_MODEL overrides
   model_verified_on: 2026-11-08       # OpenRouter catalogue (every price 0) and Google's free-tier list checked
   fallback_models: []                 # provider openrouter alone: verified ':free' IDs or openrouter/free
-  retry_attempts: 2                   # per model, for rate limits and outages
+  retry_attempts: 3                   # per model, for rate limits and outages (free models are often busy)
   base_url: null                      # must stay unset: the free providers' addresses are fixed
   temperature: 0.1
   max_tokens: 2048                    # room for hidden reasoning, which counts against this limit on most free models

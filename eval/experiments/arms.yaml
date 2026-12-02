@@ -6,6 +6,10 @@ arms:
   assistant:
     runner: assistant         # the production Ask path the web app uses: discovery, explanatory prompt, source
                               # review, code checks against made-up claims and the one rewrite
+  chat:
+    runner: assistant
+    routes: true              # the web app's whole Chat: the checked project tools first (column impact, SQL and
+                              # Power BI reviews, measures, rows of a sample database), then the Ask path above
   c1:
     runner: single            # one ReAct agent with every read tool; no supervisor, checks or verifier
   c1_text:

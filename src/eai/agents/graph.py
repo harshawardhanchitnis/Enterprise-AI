@@ -124,30 +124,46 @@ def build_answer(state: dict) -> dict:
             "approval": state.get("approval"), "llm": cost_summary(state.get("llm_calls", []))}
 
 
+PRUNE_ROUNDS = 2  # a re-check that still finds unconfirmed statements gets one more pass of the same rule
+
+
 async def prune_and_reverify(ctx: AgentContext, state: dict, verdict: dict) -> dict | None:
     """The last draft failed and no revision is left: drop the statements the checks could not confirm, then
-    check what remains in full (code checks and the model verifier). Only a draft that passes that second check
-    counts as verified, and the answer says how many statements were removed. None when nothing was removed or
-    nothing cited is left."""
+    check what remains in full (code checks and the model verifier). When that check finds more statements it
+    cannot confirm, those are dropped too and the rest is checked once more (PRUNE_ROUNDS passes in all). Only a
+    draft that passes a full check counts as verified, and the answer says how many statements were removed in all.
+    None when nothing was removed or nothing cited is left."""
     from eai.answer.claims import LINK_PROBLEM
     from eai.answer.confirmed import NOTE, keep_confirmed
 
+    def note(n: int) -> str:
+        return NOTE.format(n=n, s="" if n == 1 else "s", them="it" if n == 1 else "them")
+
     known = {e["handle"] for e in state.get("evidence", {}).values()}
-    links = [n for n in verdict.get("notes", []) if n.startswith(LINK_PROBLEM)]
-    text, removed = keep_confirmed(state.get("draft", ""), verdict.get("problems", []) + links, known)
-    if not text or not removed:
+    draft, current, total, calls, trace = state.get("draft", ""), verdict, 0, [], []
+    for _ in range(PRUNE_ROUNDS):
+        links = [n for n in current.get("notes", []) if n.startswith(LINK_PROBLEM)]
+        text, removed = keep_confirmed(draft, current.get("problems", []) + links, known)
+        if not text or not removed:
+            break
+        total += removed
+        checked = text.replace(note(removed), "").rstrip()  # the reader's note is not a claim; check the statements
+        second, more = await verify(ctx, {**state, "draft": checked})
+        calls += more
+        second["revise"] = False
+        second["removed_before_verify"] = total
+        emit("verify", passed=second["passed"], problems=second["problems"], checked_by=second["checked_by"],
+             revise=False, pruned=removed)
+        trace.append({"node": "verify", "pruned": removed, "passed": second["passed"], "problems": second["problems"]})
+        if second["passed"]:
+            body, _, sources = checked.rpartition("\n\nSources: ")
+            final = (f"{body.rstrip()}\n\n{note(total)}\n\nSources: {sources}" if body
+                     else f"{checked}\n\n{note(total)}")
+            return {"draft": final, "verdict": second, "llm_calls": calls, "trace": trace}
+        draft, current = checked, second
+    if not trace:
         return None
-    note = NOTE.format(n=removed, s="" if removed == 1 else "s", them="it" if removed == 1 else "them")
-    checked = text.replace(note, "").rstrip()  # the reader's note is not a claim; check only the statements
-    second, calls = await verify(ctx, {**state, "draft": checked})
-    second["revise"] = False
-    second["removed_before_verify"] = removed
-    emit("verify", passed=second["passed"], problems=second["problems"], checked_by=second["checked_by"],
-         revise=False, pruned=removed)
-    trace = [{"node": "verify", "pruned": removed, "passed": second["passed"], "problems": second["problems"]}]
-    if not second["passed"]:  # keep the first verdict: its problems are the ones that removed the statements
-        return {"llm_calls": calls, "trace": trace}
-    return {"draft": text, "verdict": second, "llm_calls": calls, "trace": trace}
+    return {"llm_calls": calls, "trace": trace}  # keep the first verdict: its problems removed the statements
 
 
 SEED_HITS = 6

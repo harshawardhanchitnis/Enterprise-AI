@@ -131,3 +131,33 @@ def test_a_new_name_the_question_asks_for_is_known_in_any_case_style():
     found = unknown_names(answer, "If I rename owners.telephone to phone_number, what breaks?", [], _G(), None,
                           index=set(), columns={})
     assert found == ["faxNumber"]
+
+
+def test_a_column_written_with_a_short_sql_alias_is_known_when_the_column_is():
+    from eai.answer.names import unknown_names
+
+    class _G:
+        graph = __import__("networkx").MultiDiGraph()
+
+    answer = "In the view, `f.refunded_cents` replaces `f.refund_cents`. Also update `f.discount_cents` in the load."
+    found = unknown_names(answer, "Rename fact_sales.refund_cents to refunded_cents. What breaks?",
+                          ["SELECT SUM(f.gross_cents - f.refund_cents) FROM fact_sales AS f"], _G(), None,
+                          index=set(), columns={})
+    assert found == ["f.discount_cents"]
+
+
+def test_names_a_rename_creates_are_known_with_their_table_and_as_java_accessors():
+    from eai.answer.names import unknown_names
+
+    class _G:
+        graph = __import__("networkx").MultiDiGraph()
+
+    columns = {"fact_sales": {"refund_cents", "order_id"}, "owners": {"telephone", "city"}}
+    answer = ("After the change `fact_sales.refunded_cents` holds the refund and `Owner.getRefundedCents()` returns it; "
+              "`setRefundedCents()` sets it. Also `fact_sales.refund_total` and `getRefundTotal()` change.")
+    found = unknown_names(answer, "If I rename fact_sales.refund_cents to refunded_cents, what breaks?", [], _G(), None,
+                          index={"fact_sales", "owner"}, columns=columns)
+    assert found == ["fact_sales.refund_total", "getRefundTotal"]
+    # without a rename in the question, a column the table lacks is still reported
+    assert unknown_names("`owners.phone_number` holds it.", "Which column holds the phone_number?", [], _G(), None,
+                         index={"owners"}, columns=columns) == ["owners.phone_number"]

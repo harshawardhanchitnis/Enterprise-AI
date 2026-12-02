@@ -189,6 +189,20 @@ def _parts(name: str) -> list[str]:
             and not re.fullmatch(r"[\d\s]+", p)]
 
 
+_RENAME = re.compile(r"\brenam\w*\s+[`'\"]?[A-Za-z_][\w.]*[`'\"]?\s+(?:to|as|into)\s+[`'\"]?([A-Za-z_][A-Za-z0-9_]*)",
+                     re.I)
+
+
+def _created_names(question: str) -> set[str]:
+    """The names a rename in the question would create, in any case style: the new name and the Java accessors a
+    renamed field gets ("rename owners.telephone to phone_number" -> phoneNumber, getPhoneNumber, setPhoneNumber)."""
+    out: set[str] = set()
+    for new in _RENAME.findall(question or ""):
+        s = _squash(new)
+        out |= {s, "get" + s, "set" + s, "is" + s}
+    return out
+
+
 def unknown_names(answer: str, question: str, evidence: list[str], graph, sources: set[str] | None,
                   index: set[str] | None = None, extra: set[str] | list[str] = (),
                   columns: dict[str, set[str]] | None = None) -> list[str]:
@@ -204,6 +218,7 @@ def unknown_names(answer: str, question: str, evidence: list[str], graph, source
     # A name the person wrote counts in any case style: "rename owners.telephone to phone_number" makes the Java
     # field phoneNumber a known (new) name too.
     asked = {_squash(w) for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", question or "") if len(w) >= 4}
+    created = _created_names(question)
     found: list[str] = []
     for name, _ in candidates(answer):
         if name in found:
@@ -211,9 +226,19 @@ def unknown_names(answer: str, question: str, evidence: list[str], graph, source
 
         def seen(piece: str) -> bool:
             n = norm(piece)
-            return n in known or _contains(text, n) or _squash(piece) in asked
+            return n in known or _contains(text, n) or _squash(piece) in asked or _squash(piece) in created
 
         if seen(name):
+            continue
+        # The renamed column written with its table (``fact_sales.refunded_cents``) is the column the question
+        # creates, so the table not listing it yet is expected.
+        table, dot, column = name.rpartition(".")
+        if dot and _squash(column) in created and seen(table):
+            continue
+        # A column written with a short SQL alias (``f.refunded_cents``, ``s.order_id``) is known when its column is:
+        # the alias is the query's own name for a table, not a name of the estate.
+        aliased = re.fullmatch(r"([a-z]{1,3})\.([A-Za-z_][A-Za-z0-9_]*)", name)
+        if aliased and seen(aliased[2]):
             continue
         if _wrong_column(name, columns):
             found.append(name)

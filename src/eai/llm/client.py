@@ -167,6 +167,9 @@ def _classify(exc: Exception) -> str:
 
 
 MAX_RETRY_WAIT = 60.0  # seconds; a free tier's per-minute limit resets within a minute
+# A rate limit that names no wait: free models are often busy upstream for tens of seconds, and two retries two
+# seconds apart gave up on 3 of 35 agent-team questions on 1 Dec 2026 (the team then fell back to rules).
+RATE_LIMIT_WAIT = 10.0
 
 
 def _retry_delay(exc: Exception) -> float | None:
@@ -229,8 +232,14 @@ class _GuardedLLM:
         self._client = AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0, http_client=http_client,
                                    timeout=REQUEST_TIMEOUT)
 
-    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None) -> dict:
+    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None,
+                 light: bool = False) -> dict:
         raise NotImplementedError
+
+    def _can_lighten(self, model: str | None) -> bool:
+        """Whether the model can be asked again with less (or no) hidden reasoning when its first reply spent the
+        whole output allowance thinking and wrote nothing."""
+        return False
 
     def _settle(self, model: str, served: str | None, usage, attempts: list[str], finish: str | None = None) -> None:
         raise NotImplementedError
@@ -256,9 +265,22 @@ class _GuardedLLM:
             skip.add(model)
         elif attempt < self.attempts:
             asked = _retry_delay(exc)
+            if asked is None and self.backoff > 0 and _status(exc) == 429:
+                asked = min(max(self.backoff, RATE_LIMIT_WAIT) * attempt, MAX_RETRY_WAIT)
             await asyncio.sleep(self.backoff * attempt if asked is None else asked)
 
     async def stream(self, messages: list[dict], temperature: float, max_tokens: int) -> AsyncIterator[str]:
+        wrote = False
+        async for piece in self._stream_once(messages, temperature, max_tokens):
+            wrote = True
+            yield piece
+        # Nothing written because the hidden reasoning used the whole allowance: ask once more, reasoning less.
+        if not wrote and self.last_call.get("truncated") and self._can_lighten(self.last_call.get("requested")):
+            async for piece in self._stream_once(messages, temperature, max_tokens, light=True):
+                yield piece
+
+    async def _stream_once(self, messages: list[dict], temperature: float, max_tokens: int,
+                           light: bool = False) -> AsyncIterator[str]:
         notes: list[str] = []
         skip: set[str] = set()
         for model, attempt in self._plan():
@@ -269,7 +291,7 @@ class _GuardedLLM:
                 with operation("model", provider=self.provider, model=model, purpose=PURPOSE.get(),
                                streaming=True, attempt=attempt) as record:
                     response = await self._client.chat.completions.create(
-                        **self._request(model, messages, temperature, max_tokens, stream=True))
+                        **self._request(model, messages, temperature, max_tokens, stream=True, light=light))
                     served, usage, finish = None, None, None
                     async for chunk in response:
                         served = getattr(chunk, "model", None) or served
@@ -292,6 +314,17 @@ class _GuardedLLM:
         raise LLMUnavailable("No verified free model could answer: " + "; ".join(notes))
 
     async def _create(self, messages: list[dict], temperature: float, max_tokens: int, tools=None, tool_choice=None):
+        """One non-streaming completion; asked once more with less hidden reasoning if the first one spent the whole
+        output allowance thinking and wrote nothing (no text, no tool call)."""
+        response = await self._create_once(messages, temperature, max_tokens, tools, tool_choice)
+        message = response.choices[0].message if response.choices else None
+        empty = message is None or not ((message.content or "").strip() or getattr(message, "tool_calls", None))
+        if empty and self.last_call.get("truncated") and self._can_lighten(self.last_call.get("requested")):
+            response = await self._create_once(messages, temperature, max_tokens, tools, tool_choice, light=True)
+        return response
+
+    async def _create_once(self, messages: list[dict], temperature: float, max_tokens: int, tools=None,
+                           tool_choice=None, light: bool = False):
         """One non-streaming completion through the bounded, verified loop."""
         notes: list[str] = []
         skip: set[str] = set()
@@ -302,7 +335,8 @@ class _GuardedLLM:
                 with operation("model", provider=self.provider, model=model, purpose=PURPOSE.get(),
                                streaming=False, attempt=attempt) as record:
                     response = await self._client.chat.completions.create(
-                        **self._request(model, messages, temperature, max_tokens, False, tools, tool_choice))
+                        **self._request(model, messages, temperature, max_tokens, False, tools, tool_choice,
+                                        light=light))
                     finish = response.choices[0].finish_reason if response.choices else None
                     model_usage(record.span, response.model, response.usage)
                     self._settle(model, getattr(response, "model", None), getattr(response, "usage", None),
@@ -330,6 +364,22 @@ class _GuardedLLM:
 
 # ----------------------------------------------------------------------------------------------- OpenRouter
 
+def _reasoning_of(entry: object) -> dict | None:
+    """A catalogue entry's reasoning details when the model reasons before answering ({} when it only lists the
+    parameter), else None."""
+    if not isinstance(entry, dict):
+        return None
+    info = entry.get("reasoning")
+    if isinstance(info, dict):
+        return info
+    return {} if "reasoning" in (entry.get("supported_parameters") or []) else None
+
+
+def _lightest_effort(thinking: dict) -> str | None:
+    efforts = thinking.get("supported_efforts") or []
+    return next((e for e in ("none", "minimal", "low") if e in efforts), None)
+
+
 class OpenRouterFreeLLM(_GuardedLLM):
     """OpenRouter chat with free models only; see ``free_only.py`` for the four checks."""
 
@@ -352,15 +402,36 @@ class OpenRouterFreeLLM(_GuardedLLM):
             log.warning("%s Starting without it; each request is verified first.", exc)
         super().__init__(checked, api_key, OPENROUTER_URL, attempts, backoff, http_client)
 
-    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None) -> dict:
-        self.catalogue.verify(model)  # re-checked before every request (cached; refreshed every few minutes)
+    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None,
+                 light: bool = False) -> dict:
+        entry = self.catalogue.verify(model)  # re-checked before every request (cached; refreshed every few minutes)
         provider: dict = {"max_price": dict(ZERO_MAX_PRICE)}
         body = {"model": model, "messages": _for_openrouter(messages), "temperature": temperature,
                 "max_tokens": max_tokens, "stream": stream, "extra_body": {"provider": provider}}
+        thinking = _reasoning_of(entry)
+        if thinking is not None:
+            # A model that reasons first counts its hidden reasoning against max_tokens: on 1 Dec 2026 free Nemotron
+            # (default effort "high") spent all 3,072 tokens thinking on 9 of 79 chat answers and wrote nothing.
+            # The answer keeps its own budget and the reasoning gets a capped THINK_TOKENS of its own, as for the
+            # reasoning Gemini models; a retry after an empty reply asks for the lightest effort the model offers.
+            lightest = _lightest_effort(thinking)
+            if light and lightest:
+                body["extra_body"]["reasoning"] = {"effort": lightest, "exclude": True}
+            else:
+                body["max_tokens"] = max_tokens + THINK_TOKENS
+                body["extra_body"]["reasoning"] = ({"max_tokens": THINK_TOKENS, "exclude": True}
+                                                   if thinking.get("supports_max_tokens") else {"exclude": True})
+                body["timeout"] = THINK_TIMEOUT  # the reasoning comes first; REQUEST_TIMEOUT cut long replies off
         if tools:  # route only to endpoints that run tools; otherwise OpenRouter may silently drop them
             body["tools"], body["tool_choice"] = check_tools(tools), check_tool_choice(tool_choice, tools)
             provider["require_parameters"] = True
         return body
+
+    def _can_lighten(self, model: str | None) -> bool:
+        try:
+            return bool(model) and _lightest_effort(_reasoning_of(self.catalogue.verify(model)) or {}) is not None
+        except Exception:  # noqa: BLE001 - no retry when the catalogue cannot say
+            return False
 
     def _settle(self, model: str, served: str | None, usage, attempts: list[str], finish: str | None = None) -> None:
         """Check the response's reported cost and serving model; record what happened."""
@@ -415,7 +486,8 @@ class GeminiFreeLLM(_GuardedLLM):
         answer stopped at 390 tokens (finish_reason "length")."""
         return "flash-lite" not in model
 
-    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None) -> dict:
+    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None,
+                 light: bool = False) -> dict:
         # The answer keeps its own budget; a reasoning model gets THINK_TOKENS more for the thinking it does first.
         limit = max_tokens + THINK_TOKENS if self.reasons(model) else max_tokens
         body = {"model": check_gemini_model(model), "messages": _for_gemini(messages), "temperature": temperature,

@@ -248,6 +248,42 @@ def test_a_failed_last_draft_is_rechecked_without_its_unconfirmed_statements(tea
     assert answer['verified'] and answer['removed_statements'] == 1 and '999' not in answer['text']
 
 
+def test_a_recheck_that_finds_one_more_unconfirmed_statement_prunes_once_more(team, monkeypatch):
+    from eai.agents import graph as graph_mod
+
+    settings, rt = team
+    evidence = {"graph:test": {"id": "graph:test", "handle": "S1", "source": "knowledge-graph", "path": "graph",
+                               "layer": "data", "kind": "dependencies_walk", "symbol": "downstream", "start_line": 0,
+                               "end_line": 0, "text": "the view reads the column; the report page reads the view"}}
+    draft = ("The view reads the renamed column directly [S1]. The report page reads the view through its query [S1]. "
+             "The nightly export also copies the column to a partner feed [S1]. The billing screen shows the raw "
+             "column value to every clerk [S1].\n\nSources: [S1]")
+    first = {"passed": False, "problems": ["claim 'The nightly export also copies the column to a partner feed' is not "
+                                           "supported by [S1]"], "notes": [], "checked_by": "code and model"}
+    verdicts = iter([
+        {"passed": False, "problems": ["claim 'The billing screen shows the raw column value to every clerk' is not "
+                                       "supported by [S1]"], "notes": [], "checked_by": "code and model"},
+        {"passed": True, "problems": [], "notes": [], "checked_by": "code and model"}])
+    checked = []
+
+    async def fake_verify(ctx, state):
+        checked.append(state["draft"])
+        return next(verdicts), [{"role": "verifier"}]
+
+    monkeypatch.setattr(graph_mod, "verify", fake_verify)
+
+    async def go():
+        async with AgentService.open(settings, rt, llm=None, checkpoints="memory") as svc:
+            return await graph_mod.prune_and_reverify(svc.ctx, {"question": "What breaks?", "evidence": evidence,
+                                                                "draft": draft}, first)
+    out = run(go())
+    assert len(checked) == 2 and "partner feed" not in checked[0] and "billing screen" in checked[0]
+    assert out["verdict"]["passed"] and out["verdict"]["removed_before_verify"] == 2
+    assert "partner feed" not in out["draft"] and "billing screen" not in out["draft"]
+    assert "The report page reads the view" in out["draft"] and "2 statements removed" in out["draft"]
+    assert out["draft"].rstrip().endswith("Sources: [S1]") and len(out["llm_calls"]) == 2 and len(out["trace"]) == 2
+
+
 def test_a_tool_call_written_as_text_by_the_writer_is_asked_again(team):
     from eai.agents.supervisor import write_answer
 

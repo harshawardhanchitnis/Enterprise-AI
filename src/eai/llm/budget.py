@@ -72,7 +72,8 @@ class BudgetOpenRouterLLM(_GuardedLLM):
         self.ledger = ledger
         super().__init__([model], api_key, OPENROUTER_URL, attempts, backoff)
 
-    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None) -> dict:
+    def _request(self, model, messages, temperature, max_tokens, stream, tools=None, tool_choice=None,
+                 light: bool = False) -> dict:
         self.ledger.reserve()  # before anything is sent
         # Both approved models reason before they answer, and the reasoning counts against max_tokens: on 27 Nov
         # 2026 Claude Haiku 5.5 spent all 3,072 tokens thinking and wrote nothing. The answer keeps its own

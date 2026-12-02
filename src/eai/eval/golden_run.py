@@ -2,6 +2,8 @@
 
 Golden-set arms (eval/experiments/arms.yaml):
   c0           the fixed retrieval and answer pipeline
+  assistant    the web app's Ask path (retrieved sources, the explanatory prompt, the checks)
+  chat         the web app's whole Chat: the checked project tools first, then the Ask path
   c1           the single agent with every read tool
   c1_text      the single agent with the text tools only (search, get_passage): no graph, no database
   c2           the team, hybrid retrieval with the reranker, no playbook
@@ -91,15 +93,43 @@ def _blocked_answer(message: str, started_at: float) -> dict:
             "model_calls": 0, "tool_calls": 0, "served_by": [], "seconds": round(time.perf_counter() - started_at, 1)}
 
 
+async def _routed(runtime, question: str, systems: list[str]):
+    """The web app's Chat routes (checked project tools) for this question, or None. A question the guard stops
+    is left to the normal path, which reports the block the same way for every arm."""
+    from eai.answer.routes import routed_answer
+
+    guard = getattr(runtime, "guard", None)
+    if guard is not None and not guard.check_input(question).allowed:
+        return None
+    return await routed_answer(runtime, question, {"systems": systems, "how": "chosen", "reason": "the case's system"})
+
+
 async def answer_case(svc, runtime, arm: dict, case: dict, background: str = "") -> dict:
     """One case through one arm, as the uniform record the checker reads, plus what the run cost."""
     systems = [case["system"]]
     t0 = time.perf_counter()
-    if arm["runner"] in ("fixed", "assistant"):
+    routed = await _routed(runtime, case["question"], systems) if arm.get("routes") else None
+    if routed is not None:
+        # chat: a checked project tool answered first, as in the web app's Chat (eai.answer.routes).
+        from eai.agents.graph import cost_summary
+
+        text, info, _ = routed
+        shown = {p["handle"]: p for p in (info["passages"] if "passages" in info else [info["passage"]])}
+        evidence = [{"path": shown[h]["path"], "start_line": shown[h].get("start_line"),
+                     "end_line": shown[h].get("end_line"), "text": shown[h].get("excerpt") or ""}
+                    for c in info["citations"]["cited"] if (h := c["handle"]) in shown]
+        llm = cost_summary(info.get("calls") or [])
+        degraded = False  # an answer of the arm even when no model was needed (the impact check, a review)
+        extra = {"verified": bool(info["citations"].get("valid")) and bool(evidence), "tool_calls": 0,
+                 "route": "data_answer" if info.get("data") is not None and "passage" in info else info.get("prompt"),
+                 "support": (info["citations"].get("support") or {}).get("status"), "rewritten": False,
+                 "abstained": False}
+    elif arm["runner"] in ("fixed", "assistant"):
         from eai.agents.graph import cost_summary
 
         # fixed: the C0 baseline. assistant: the production Ask path the web app uses (evidence discovery, the
-        # explanatory prompt, the source review, the code checks and the one rewrite).
+        # explanatory prompt, the source review, the code checks and the one rewrite). With "routes" (the chat
+        # arm) the checked project tools above came first and none of them took the question.
         production = {"verify_support": True, "enhance_evidence": True, "answer_mode": "auto"}
         passages, done, first = {}, {}, None
         async for name, payload in runtime.answers.stream(

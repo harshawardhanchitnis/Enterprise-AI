@@ -287,6 +287,25 @@ def _callees(passage: Passage, graph, by_id: dict[str, Passage], sources, limit:
     return found
 
 
+PART_HITS = 3  # search hits kept per part of a question with several parts
+_PART_SPLIT = re.compile(
+    r"\?\s+|;\s+|,?\s+and\s+(?=(?:how|what|which|who|whose|where|when|why|under what|in what|at what)\b)|"
+    r",\s+(?=(?:how|what|which|who|whose|where|when|why|under what|in what|at what)\b)", re.I)
+_DISTINCT = re.compile(r"[\w.]*[A-Za-z][\w]*(?:[._][\w]+)+|\b[A-Z][a-z]+[A-Z]\w*|\b[A-Z]{2,}\w*|(?<=[a-z] )[A-Z][a-z]+\b")
+
+
+def question_parts(query: str) -> list[str]:
+    """The separate asks of a question ("How does X work, and what does Y return?" -> two parts), each carrying the
+    question's distinctive names (CamelCase, dotted, underscored or capitalised words) so a later part that only
+    says "it" still searches the right objects. One part when the question asks one thing."""
+    pieces = [p.strip(" ?.,;") for p in _PART_SPLIT.split(query) if p and p.strip(" ?.,;")]
+    pieces = [p for p in pieces if len(p.split()) >= 4]
+    if len(pieces) < 2:
+        return [query]
+    names = list(dict.fromkeys(m.group().strip(".") for m in _DISTINCT.finditer(query)))
+    return [" ".join([p] + [n for n in names if n.lower() not in p.lower()]) for p in pieces[:4]]
+
+
 def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite: bool | None,
              sources: set[str] | None, graph=None) -> SearchResult:
     from eai.answer.overview import is_bi_storage_question, storage_guide
@@ -539,6 +558,23 @@ def discover(retriever, query: str, top_k: int | None, mode: str | None, rewrite
                     if len(identities) >= 3:
                         break
         final_budget = min(MAX_PASSAGES, max(budget, len(output), 16 if named else budget))
+        # A question with several asks: each ask gets its own search and its best few hits, so the evidence for a
+        # later part is not crowded out by the first one ("how does the load work, and what happens to X?").
+        parts = question_parts(query) if plan.intent != "inventory" else [query]
+        if len(parts) > 1:
+            final_budget = min(MAX_PASSAGES, final_budget + PART_HITS * len(parts))
+            for part in parts:
+                part_hits = retriever.search(part, max(budget, PART_HITS * 2), mode, rewrite, sources).hits
+                taken = 0
+                for hit in part_hits:
+                    if taken >= PART_HITS or len(output) >= final_budget:
+                        break
+                    if hit.passage.id in seen or hit.passage.id not in by_id:
+                        continue
+                    if sql_view_question and hit.passage.layer == 'bi':
+                        continue
+                    add(hit.passage, "question_part")
+                    taken += 1
         # Fill with the search hits. One file gives at most SAME_FILE of them before other files get a turn (eight
         # near-identical steps of one ETL package must not crowd out everything else), and a retrieved step brings
         # the database routine it calls: the step says that it runs it, the routine says what it does.
