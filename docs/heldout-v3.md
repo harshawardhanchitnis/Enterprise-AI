@@ -1,17 +1,19 @@
 # Held-out set v3
 
-`eval/golden/heldout-v3.jsonl`: **79 cases over nine systems**, frozen on 23 November 2026 before any accuracy
-change was tuned on it.
+`eval/golden/heldout-v3.jsonl` contains **79 cases over nine systems**. The questions, reference
+answers and scoring checks were frozen on 23 November 2026 before any accuracy changes were tuned
+on them.
 
-**SHA-256** (line endings normalised, as `eai.eval.golden.file_hash` computes it):
-`ad36f39be7f6ca58bc078fbd72567965dc72f1067e73b542eebd4df5938c88a1`
+**Current SHA-256** (line endings normalised by `eai.eval.golden.file_hash`):
+`b647e405b6f26ffa4a1314e55a82d7879c75868a44cb8e1914783fbd7282d883`
 
-The writer labels in the `author` field were renamed on 30 November 2026 (`writer-a`, `writer-b`,
-`reviewer-a`). The questions, reference answers and checks are unchanged; runs before that date recorded the
-hash of the file with the earlier labels.
+The writer labels in the `author` field were renamed on 30 November 2026 to `writer-a`, `writer-b`
+and `reviewer-a`. The latest metadata edit updates the wording of case `C01`'s `review_note`.
+The [previous file snapshot](https://github.com/harshawardhanchitnis/Enterprise-AI/blob/c63cf69bae6b78906bc29943c72d795c30c56591/eval/golden/heldout-v3.jsonl)
+has SHA-256 `ad36f39be7f6ca58bc078fbd72567965dc72f1067e73b542eebd4df5938c88a1`.
 
-Every scored run records the hash of the case file it used (`cases_sha256` in the run report), so a run on a
-changed file can be told apart.
+Every scored run records the fingerprint of the file it used in `cases_sha256`. Use that value
+to identify the snapshot for a recorded run.
 
 ## Who wrote it
 
