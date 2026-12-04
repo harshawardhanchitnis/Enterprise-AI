@@ -7,10 +7,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from eai.answer.service import NO_TEXT_CUT
+from eai.answer.service import CUT_NOTE, NO_TEXT_CUT
 from eai.api.main import create_app
 from eai.llm.budget import RESERVE_USD, BudgetExceeded, BudgetOpenRouterLLM, Ledger, budget_models
-from eai.llm.client import THINK_TOKENS
+from eai.llm.client import THINK_TOKENS, LLMUnavailable
 from eai.runtime import build_runtime
 
 
@@ -107,3 +107,41 @@ def test_a_model_that_writes_nothing_gets_a_plain_notice_not_a_blank_answer(inde
             events = dict(_events(response))
     assert events["answer"]["final_text"] == NO_TEXT_CUT
     assert events["done"]["final_text"] == NO_TEXT_CUT
+
+
+class DroppedLLM:
+    """Its streamed reply stops in the middle of the first sentence; asked again, it answers or fails."""
+
+    name = "dropped-model"
+    provider = "openrouter"
+    whole = "Customer phones are stored in the customers table, in the phone column [S1]."
+
+    def __init__(self, recovers: bool):
+        self.recovers, self.last_call, self.asked = recovers, {}, 0
+
+    async def stream(self, messages, temperature, max_tokens):
+        self.asked += 1
+        yield "Customer phones are"
+        self.last_call = {"finish_reason": None, "truncated": True}
+
+    async def complete(self, messages, temperature, max_tokens):
+        if "evidence" not in messages[-1]["content"] or not self.recovers:
+            raise LLMUnavailable("not now")
+        self.last_call = {"finish_reason": "stop", "truncated": False}
+        return self.whole
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_an_answer_that_stops_early_is_asked_for_again_or_marked_as_cut(indexed, recovers):
+    settings, _ = indexed
+    llm = DroppedLLM(recovers)
+    with TestClient(create_app(build_runtime(settings, reranker=None, llm=llm))) as client:
+        for _ in range(2):
+            with client.stream("POST", "/api/chat", json={"query": "where are customer phones stored?",
+                                                          "answer_mode": "explain"}) as response:
+                events = dict(_events(response))
+            text = events["done"]["final_text"]
+            assert text == events["answer"]["final_text"]
+            assert text == (llm.whole if recovers else "Customer phones are" + CUT_NOTE)
+    if not recovers:
+        assert llm.asked == 2  # an unfinished answer is never saved and given again

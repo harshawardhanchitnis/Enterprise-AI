@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-from eai.answer.prompt import HISTORY_CHARS, HISTORY_TURNS, PASSAGE_CHARS, PromptTemplate
+from eai.answer.prompt import HISTORY_CHARS, HISTORY_MESSAGES, PASSAGE_CHARS, PromptTemplate
 from eai.models import Passage
 from eai.source_evidence import excerpt
 
@@ -40,7 +40,7 @@ def build_assistant_messages(template: PromptTemplate, question: str, handles: d
                              prepared: str | None = None) -> list[dict]:
     system = template.system()
     recent = [{'role': m['role'], 'content': m['content'][:HISTORY_CHARS]}
-              for m in (history or [])[-HISTORY_TURNS:] if m.get('role') in {'user', 'assistant'} and m.get('content')]
+              for m in (history or [])[-HISTORY_MESSAGES:] if m.get('role') in {'user', 'assistant'} and m.get('content')]
     # Reserve the system prompt, retained history and requested output before allocating evidence.
     plan = {k: discovery[k] for k in ('intent', 'requested_count', 'available_assets', 'returned_assets',
                                      'selection_basis', 'selected_assets', 'ambiguous_names') if k in discovery}

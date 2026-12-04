@@ -156,7 +156,7 @@ def tie_probe(sql: str, question: str) -> tuple[str, int] | None:
         return None
     try:
         tree = sqlglot.parse_one(sql, read="sqlite")
-    except sqlglot.errors.ParseError:
+    except sqlglot.errors.SqlglotError:
         return None
     order = tree.args.get("order") if isinstance(tree, exp.Select) else None
     if order is None or _limit(tree) != 1 or not order.expressions:

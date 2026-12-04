@@ -123,6 +123,9 @@ def test_answers_cut_off_by_the_token_limit_are_flagged(run):
     whole, _ = gemini([(200, GEMINI, None)])
     run(whole)
     assert whole.last_call["truncated"] is False
+    dropped, _ = gemini([(200, GEMINI, None)], finish=None)  # the provider closed the reply without an ending
+    run(dropped)
+    assert dropped.last_call["truncated"] is True
 
 
 @PATHS

@@ -7,7 +7,7 @@ from collections import defaultdict
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.scope import traverse_scope
 
 from eai.answer.feature_reply import FeatureReply
@@ -54,7 +54,7 @@ def parse_ddl(text: str) -> exp.Expression:
             rows = [r for r in sqlglot.parse(text, read=dialect) if r is not None]
             if len(rows) == 1 and isinstance(rows[0], (exp.Alter, exp.Create)):
                 return rows[0]
-        except ParseError:
+        except SqlglotError:
             continue
     raise ValueError("Paste one complete ALTER TABLE or CREATE OR ALTER VIEW definition.")
 
@@ -136,7 +136,7 @@ def parsed_statement_reference(sql: str, relation: tuple[str, ...], column: str)
     body = re.sub(r"(?is)^\s*BEGIN\s+", "", body, count=1)
     try:
         tree = sqlglot.parse_one(body, read="tsql")
-    except ParseError:
+    except SqlglotError:
         return False
     for scope in traverse_scope(tree):
         aliases = {a.casefold(): tuple(p.name.casefold() for p in v.parts)
@@ -253,7 +253,7 @@ def check(runtime, text: str, systems: list[str] | None) -> dict:
                 raise ValueError("Use a qualified column name or paste a supported SQL change.")
             targets = [pick(runtime, parts(found[0]), {"column"}, systems)]
         return {"changes": [impacts(runtime, t, systems) for t in targets], "messages": warnings}
-    except (ParseError, ValueError, KeyError) as exc:
+    except (SqlglotError, ValueError, KeyError) as exc:
         return {"changes": [], "messages": [str(exc)]}
 
 

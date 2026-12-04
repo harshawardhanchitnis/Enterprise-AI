@@ -30,7 +30,7 @@ STRUCTURED_TOKENS = 4096
 
 
 def _unusable(record: dict, why: str) -> str:
-    return "cut off by the token limit" if record.get("truncated") else why
+    return "cut off before it was finished" if record.get("truncated") else why
 
 
 CODE_WORDS = re.compile(r"\b(class|method|java|endpoint|api|controller|repository|code|implemented|implementation|"

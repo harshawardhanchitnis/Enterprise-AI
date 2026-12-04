@@ -74,6 +74,7 @@ def test_sandbox_build_translates_postgres(sandbox):
     ("SELECT * FROM secrets", "not_found"),
     ("SELECT load_extension('evil')", "invalid_sql"),
     ("SELECT FROM WHERE", "invalid_sql"),
+    ("SELECT id FROM customers WHERE full_name = 'O'Brien'", "invalid_sql"),  # the quote is never closed
 ])
 def test_sandbox_refuses_anything_but_one_select(sandbox, sql, code):
     cfg, _ = sandbox
@@ -82,6 +83,13 @@ def test_sandbox_refuses_anything_but_one_select(sandbox, sql, code):
         SandboxDB(cfg.database).select(sql)
     assert exc.value.code == code
     assert hashlib.sha256(cfg.database.read_bytes()).hexdigest() == before
+
+
+def test_sandbox_cuts_a_result_cell_that_holds_a_whole_column(sandbox):
+    cfg, _ = sandbox
+    cell = SandboxDB(cfg.database).select("SELECT hex(zeroblob(50000)) AS joined, 'short' AS other").rows[0]
+    assert cell[0].startswith("0000") and len(cell[0]) < 600 and "100000 characters in all" in cell[0]
+    assert cell[1] == "short"
 
 
 def test_sandbox_caps_rows_and_stops_slow_queries(sandbox):
@@ -275,3 +283,6 @@ def test_data_sandbox_picks_the_database_that_holds_the_tables(two_sandboxes):
     assert call(srv, "describe_table", {"name": "Sales.Invoices"}).structured_content["system"] == "wwi"
     assert error_of(call(srv, "run_select", {"sql": "SELECT * FROM Invoices JOIN customers ON 1=1"}))["code"] == "not_found"
     assert error_of(call(srv, "list_tables", {"system": "nope"}))["code"] == "unknown_system"
+    unclosed = {"sql": "SELECT id FROM customers WHERE full_name = 'O'Brien'"}
+    assert error_of(call(srv, "run_select", unclosed))["code"] == "not_found"  # no table name can be read from it
+    assert error_of(call(srv, "run_select", {**unclosed, "system": "shop"}))["code"] == "invalid_sql"

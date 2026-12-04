@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import OptimizeError, ParseError
+from sqlglot.errors import OptimizeError, SqlglotError
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.scope import traverse_scope
 
@@ -49,7 +49,7 @@ def statement(sql: str, dialect: str) -> exp.Select:
         try:
             statements = [s for s in sqlglot.parse(sql, read=lang) if s is not None]
             break
-        except ParseError as exc:
+        except SqlglotError as exc:  # TokenError too: an unclosed quote
             err = exc
     else:
         raise ValueError("The SQL could not be parsed.") from err

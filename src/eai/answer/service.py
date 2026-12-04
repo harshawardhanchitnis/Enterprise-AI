@@ -20,6 +20,7 @@ from eai.llm.client import ChatLLM
 from eai.models import Passage
 from eai.retrieval.hybrid import Hit, HybridRetriever, SearchResult
 
+CUT_NOTE = "\n\n_This answer was cut off before it was finished. Ask me to continue for the rest._"
 LONG_ANSWER_TOKENS = 3072  # production answers: a direct answer, several sections and a diagram block
 QUICK_ANSWER_TOKENS = 900  # quick answers: the direct answer and a few supporting facts
 QUICK_PASSAGES = 10  # quick answers read fewer excerpts, so the prompt is read faster
@@ -79,6 +80,10 @@ def extractive_answer(question: str, handles: dict[str, Passage]) -> str:
     lines += ["", "Add OPENROUTER_API_KEY to .env (free models only) or set `llm.provider: ollama` in "
               "config/settings.yaml to get written answers."]
     return "\n".join(lines)
+
+
+def _was_cut(model) -> bool:
+    return bool((getattr(model, "last_call", None) or {}).get("truncated"))
 
 
 class AnswerService:
@@ -317,9 +322,25 @@ class AnswerService:
         if not answer and direct_answer is None and model is not None:
             # A model can spend its whole output allowance on hidden reasoning and write nothing: say so plainly
             # instead of showing a blank answer.
-            cut = bool((getattr(model, "last_call", {}) or {}).get("truncated"))
-            answer = raw = NO_TEXT_CUT if cut else NO_TEXT
+            answer = raw = NO_TEXT_CUT if _was_cut(model) else NO_TEXT
             yield "token", {"text": answer}
+        elif direct_answer is None and _was_cut(model):
+            # The page replaces what it streamed with final_text, so a reply that stopped early is asked for once more.
+            # One that filled its allowance would only be cut again.
+            again = ""
+            if len(raw) < output_limit and callable(getattr(model, "complete", None)):
+                from eai.llm.client import LLMUnavailable
+
+                try:
+                    again = (await model.complete(messages, self.llm_cfg.temperature, output_limit)).strip()
+                except LLMUnavailable:
+                    pass
+            unfinished = not again or _was_cut(model)
+            if again and (not unfinished or len(again) > len(raw)):
+                raw, answer = again, strip_quotes(again).strip()
+            if unfinished:
+                end = ("\n```" if answer.count("```") % 2 else "") + CUT_NOTE  # never inside an open code block
+                raw, answer = raw + end, answer + end
         if guard is not None:
             out = guard.check_output(answer, [p.text for p in handles.values()])
             guarded["output"] = [f.dict() for f in out.findings]

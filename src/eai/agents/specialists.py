@@ -94,7 +94,7 @@ class StepRun:
                 try:
                     tree = sqlglot.parse_one(o.args.get("sql", ""), read="postgres")
                     used += [t.name for t in tree.find_all(exp.Table) if t.name]
-                except sqlglot.errors.ParseError:
+                except sqlglot.errors.SqlglotError:
                     pass
         return {"nodes": nodes, "impacted": impacted[:50], "sandbox_used": sorted(set(used)), "not_found": missing}
 

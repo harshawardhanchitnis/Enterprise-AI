@@ -109,6 +109,9 @@ def test_named_table_facts_use_the_dictionary_and_ddl_keys():
     unique = table.model_copy(update={'text': table.text.replace('shipment_id INT NOT NULL', 'shipment_id INT UNIQUE NOT NULL')})
     assert render_grain('What is the row grain of raw.shipment_lines? Can one shipment appear in multiple rows?',
                         {**handles, 'S1': unique}) is None
+    unclosed = table.model_copy(update={'text': table.text.replace('INT NOT NULL', "INT DEFAULT 'x")})
+    assert render_grain('What is the row grain of raw.shipment_lines? Can one shipment appear in multiple rows?',
+                        {**handles, 'S1': unclosed}) is None
 
 
 def test_documented_bi_storage_does_not_claim_live_refresh():

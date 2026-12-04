@@ -15,7 +15,7 @@ import yaml
 from eai.models import Passage
 
 PASSAGE_CHARS = 2400
-HISTORY_TURNS = 4
+HISTORY_MESSAGES = 6  # the three questions and answers memory keeps word for word (memory.window_turns)
 HISTORY_CHARS = 1500
 
 
@@ -84,7 +84,7 @@ def build_messages(template: PromptTemplate, question: str, handles: dict[str, P
     lessons), fenced and labelled as background: it may guide the answer but is never cited as evidence."""
     budget_chars = int(context_window_tokens * 3.5) - 6000 - len(background)  # room for the prompt and answer
     messages = [{"role": "system", "content": template.system()}]
-    for msg in (history or [])[-HISTORY_TURNS:]:
+    for msg in (history or [])[-HISTORY_MESSAGES:]:
         if msg.get("role") in ("user", "assistant") and msg.get("content"):
             messages.append({"role": msg["role"], "content": msg["content"][:HISTORY_CHARS]})
     memory = (f"<background>\nFrom memory, not evidence: use it to understand the question, never cite it.\n"

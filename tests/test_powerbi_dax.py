@@ -164,7 +164,8 @@ def test_sql_review_fanout_and_refused_statements(datamodel):
     assert result["corrected"]["rows"] == [[4]]
     original = datamodel.settings.sandbox.database.read_bytes()
     with TestClient(create_app(datamodel)) as client:
-        for proposal in ("SELECT missing FROM orders", "DELETE FROM orders", "SELECT * FROM orders; DELETE FROM orders"):
+        for proposal in ("SELECT missing FROM orders", "DELETE FROM orders", "SELECT * FROM orders; DELETE FROM orders",
+                         "SELECT id FROM orders WHERE note = 'O'Brien'"):
             response = client.post("/api/sql/review", json={"system": "retail", "sql": proposal})
             assert response.status_code == 200 and response.json()["original"]["status"] == "refused"
         response = client.post("/api/chat", json={

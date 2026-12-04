@@ -77,6 +77,8 @@ class AnswerCache:
         """Save a finished answer if it is safe to give again. Returns whether it was saved."""
         if not self.enabled or payload.get("blocked") or payload.get("error") or not payload.get("final_text"):
             return False
+        if (payload.get("llm_call") or {}).get("truncated"):  # an unfinished answer is not given again
+            return False
         status = ((payload.get("citations") or {}).get("support") or {}).get("status")
         if status not in SAFE_STATUSES:
             return False

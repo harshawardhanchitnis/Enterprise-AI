@@ -40,6 +40,7 @@ _TRUNC_UNITS = {"month": "start of month", "year": "start of year"}
 _SKIP = re.compile(
     r"\s*(CREATE\s+(OR\s+REPLACE\s+)?(UNIQUE\s+)?(INDEX|SCHEMA|FUNCTION|PROCEDURE|TRIGGER|EXTENSION|TYPE|SEQUENCE"
     r"|ROLE|USER)|ALTER\s+(SEQUENCE|ROLE|USER|SCHEMA)|GRANT|REVOKE|COMMENT\s+ON|SET|SELECT\s+setval)\b", re.I)
+MAX_CELL = 500  # characters kept from one result cell: a joined column can fill one with millions
 _LEADING_COMMENTS = re.compile(r"\A(\s*(--[^\n]*(\n|\Z)|/\*.*?\*/))*\s*", re.S)
 
 
@@ -49,6 +50,13 @@ class SandboxError(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+def _cell(value):
+    """A result value as it may be shown or sent to a model: long text is cut, and says so."""
+    if isinstance(value, (str, bytes)) and len(value) > MAX_CELL:
+        return f"{value[:MAX_CELL]} … [cut, {len(value)} characters in all]"
+    return value
 
 
 def _sqlite_compat(tree: exp.Expression) -> exp.Expression:
@@ -209,7 +217,7 @@ class SandboxDB:
             if obj["name"].lower() == wanted:
                 with closing(self._connect()) as conn:
                     cur = conn.execute(f'SELECT * FROM "{obj["name"]}" LIMIT {int(sample)}')
-                    obj["sample_rows"] = [list(r) for r in cur.fetchall()]
+                    obj["sample_rows"] = [[_cell(v) for v in r] for r in cur.fetchall()]
                 return obj
         raise SandboxError("not_found", f"No table or view named '{name}' in the sandbox.")
 
@@ -220,7 +228,7 @@ class SandboxDB:
             try:
                 statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
                 break
-            except sqlglot.errors.ParseError as exc:
+            except sqlglot.errors.SqlglotError as exc:  # TokenError too: an unclosed quote
                 error = error or exc
         if statements is None:
             raise SandboxError("invalid_sql", f"The SQL could not be parsed: {str(error).splitlines()[0]}") from error
@@ -267,7 +275,7 @@ class SandboxDB:
             conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
             try:
                 cur = conn.execute(wrapped)
-                rows = [list(r) for r in cur.fetchmany(limit + 1)]
+                rows = [[_cell(v) for v in r] for r in cur.fetchmany(limit + 1)]
             except sqlite3.OperationalError as exc:
                 if "interrupted" in str(exc):
                     raise SandboxError("timeout", f"The query ran longer than {self.timeout_ms} ms and was stopped.") from exc

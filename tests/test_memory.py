@@ -263,3 +263,23 @@ def test_memory_eval_runs_both_sides_without_a_model(api):
     assert [r["id"] for r in report["rows"]] == ["M1", "M6"] and report["summary"]["answer_hit"]["on"] == "-"
     assert report["rows"][0]["memory_used"]["turns"] == 1 and report["rows"][1]["memory_used"]["profile"]
     assert len(load_scenarios()) == 7
+
+
+def test_every_question_memory_keeps_reaches_the_prompt():
+    """The fourth question of a conversation asked "What did I ask you first?" and got the second question."""
+    from eai.answer.planning import build_assistant_messages
+    from eai.config import MemoryConfig
+
+    class Template:
+        reminder = ""
+
+        def system(self):
+            return "system"
+
+    turns = range(MemoryConfig().window_turns)
+    history = [m for n in turns for m in ({"role": "user", "content": f"question {n}"},
+                                          {"role": "assistant", "content": f"answer {n}"})]
+    short = build_messages(Template(), "What did I ask you first?", {}, history, 8000)
+    long = build_assistant_messages(Template(), "What did I ask you first?", {}, history, 32000, 3072, "", {}, {})
+    for messages in (short, long):
+        assert [m["content"] for m in messages if m["content"].startswith("question")] == [f"question {n}" for n in turns]

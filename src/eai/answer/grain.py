@@ -6,7 +6,7 @@ import re
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import SqlglotError
 
 from eai.models import Passage
 
@@ -46,7 +46,7 @@ def render_grain(question: str, handles: dict[str, Passage], systems: dict[str, 
     for dialect in ('tsql', 'postgres', 'sqlite'):
         try:
             statement = sqlglot.parse_one(source, read=dialect)
-        except ParseError:
+        except SqlglotError:
             continue
         if isinstance(statement, exp.Create) and isinstance(statement.this, exp.Schema):
             schema = statement.this

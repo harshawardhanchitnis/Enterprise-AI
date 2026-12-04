@@ -122,7 +122,7 @@ def build(cfgs: SandboxConfig | list[SandboxConfig] | dict[str, SandboxConfig]) 
                 tree = sqlglot.parse_one(sql, read=d)
                 ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
                 return [t.name for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in ctes]
-            except sqlglot.errors.ParseError:
+            except sqlglot.errors.SqlglotError:
                 continue
         return []
 

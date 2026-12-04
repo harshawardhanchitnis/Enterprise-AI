@@ -105,3 +105,9 @@ def test_transactional_tables_join_only_on_declared_keys(tmp_path):
         with pytest.raises(SandboxError, match="declares"):
             validate(db, bad, "", joins)
     validate(db, "SELECT v.id, x.last_name FROM visits v, vets x", "", [])  # nothing declared: not judged
+
+
+def test_tie_check_skips_sql_with_an_unclosed_quote():
+    from eai.query_semantics import tie_probe
+
+    assert tie_probe("SELECT name FROM Places WHERE name = 'O'Brien' ORDER BY 1 LIMIT 1", "Which place has the most?") is None

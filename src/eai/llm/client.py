@@ -246,8 +246,9 @@ class _GuardedLLM:
 
     @staticmethod
     def _ending(finish: str | None) -> dict:
-        """finish_reason 'length' means the answer was cut off by max_tokens (hidden reasoning counts too)."""
-        return {"finish_reason": finish, "truncated": finish == "length"}
+        """finish_reason 'length' means the answer was cut off by max_tokens (hidden reasoning counts too); a reply
+        that ends with no finish_reason at all stopped early on the provider's side."""
+        return {"finish_reason": finish, "truncated": finish in (None, "length", "error")}
 
     def _plan(self):
         for model in self.models:

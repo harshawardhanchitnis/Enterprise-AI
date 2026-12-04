@@ -24,6 +24,9 @@ def test_column_impact_reaches_report_fields_and_page(indexed):
         assert any(i["kind"] == "page" and "Contacts" in i["name"] for i in items)
         assert any(i["kind"] == "visual" and i["file"].endswith("visual.json") and i["line"] == 1 for i in items)
         assert all(i["evidence"] and i["confidence"] in {"possible", "verified"} for i in items)
+        unclosed = client.post("/api/graph/column-impact",
+                               json={"proposal": "ALTER TABLE customers ADD COLUMN note TEXT DEFAULT 'x"})
+        assert unclosed.status_code == 200 and not unclosed.json()["changes"] and unclosed.json()["messages"]
         chat = client.post("/api/chat", json={"query": "What breaks if I drop reporting.v_customer_phones.phone?"})
         assert "column_impact" in chat.text and "Contacts" in chat.text and "[S1]" in chat.text
 
@@ -39,6 +42,12 @@ SELECT c.full_name, COALESCE(c.phone, '') AS phone FROM customers c""", None)
     finally:
         rt.close()
 
+
+
+def test_stored_sql_with_an_unclosed_quote_is_not_a_reference():
+    from eai.column_impact import parsed_statement_reference
+
+    assert not parsed_statement_reference("SELECT phone FROM customers WHERE full_name = 'O'Brien'", ("customers",), "phone")
 
 
 def test_dictionary_entries_are_kept_only_for_real_dependents():
