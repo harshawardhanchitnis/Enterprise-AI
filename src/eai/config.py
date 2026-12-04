@@ -10,8 +10,6 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
-
 
 def _project_root() -> Path:
     """The project folder holding config/, prompts/ and demo-estate/.
@@ -308,6 +306,8 @@ def _checks(raw: dict, data_dir: Path) -> ChecksConfig:
 
 
 def load_settings(path: str | Path | None = None) -> Settings:
+    import yaml
+
     load_dotenv()
     config_path = Path(path or os.environ.get("EAI_CONFIG", DEFAULT_CONFIG))
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))

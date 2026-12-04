@@ -329,4 +329,30 @@ def human_labels(items: list[dict], path: Path = HUMAN) -> dict[str, dict]:
     return out
 
 
-__all__ = ["agreement", "cohen_kappa", "human_labels", "judge_items", "run_items", "sample_items", "write_page", "html"]
+def run_calibration(*, items_path: Path, label_path: Path, judge_path: Path, report_path: Path) -> int:
+    """Compare a saved export with existing judge scores without calling a model."""
+    if not label_path.exists():
+        print(f"No labels yet: open {PAGE}, label the answers and save the download as {label_path}.")
+        return 2
+    items = json.loads(items_path.read_text(encoding="utf-8"))
+    try:
+        human = human_labels(items, label_path)
+    except (OSError, ValueError) as exc:
+        print(f"Could not read labels from {label_path}: {exc}")
+        return 2
+    judged = json.loads(judge_path.read_text(encoding="utf-8")) if judge_path.exists() else {}
+    comparison = agreement(human, judged)
+    if not comparison["items"]:
+        print("There are no items with both human and judge scores. Check the label files before calculating agreement.")
+        return 2
+    report = {"sample": len(items), "human_labelled": len(human), "judge_labelled": len(judged), **comparison}
+    report_path.write_text(json.dumps(report, indent=1), encoding="utf-8", newline="\n")
+    print(json.dumps(report, indent=1))
+    print(f"Written to {report_path}")
+    return 0
+
+
+__all__ = [
+    "agreement", "cohen_kappa", "human_labels", "judge_items", "run_calibration",
+    "run_items", "sample_items", "write_page", "html",
+]
