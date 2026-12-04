@@ -1,6 +1,6 @@
 """Builds eval/golden/heldout-v2.jsonl: a second held-out set for the accuracy work after Phase 5.
 
-Written by AI reviewer A on 16 November 2026 from the source files and the sample databases, before
+Written by reviewer A on 16 November 2026 from the source files and the sample databases, before
 any accuracy change was made, and frozen in its own commit. The Phase 5 cases (eval/golden/cases.jsonl)
 become development material for the accuracy work; these cases are run only at the end.
 
