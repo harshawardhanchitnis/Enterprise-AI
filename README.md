@@ -16,7 +16,7 @@
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="#evaluation">Evaluation</a> ·
-  <a href="docs/Enterprise_AI_Assistant_Project_Documentation.pdf">Project report (PDF)</a>
+  <a href="Project%20Report%20-%20Enterprise%20AI%20-%20IIT%20Bombay%20Capstone%20Project.pdf">Project report (PDF)</a>
 </p>
 
 ![Enterprise AI Assistant answering a Cedarline warehouse question and showing the cited source excerpt](docs/screenshots/cedarline-cited-answer.jpg)
@@ -186,10 +186,11 @@ Stop the API before rebuilding the embedded Qdrant index with `eai ingest`. Use 
 
 ## Evaluation
 
-These are recorded runs on public and synthetic samples. These runs used local Qwen 3.5 9B. Grading was done by an AI reviewer, as described in the project report.
+These are recorded runs on public and synthetic samples. Unless a row says otherwise, they used local Qwen 3.5 9B. Grading was done by an reviewer, as described in the project report.
 
 | Measure | Enterprise AI | Reference |
 | --- | --- | --- |
+| 79 held-out questions in Chat, free Nemotron 3 Ultra (2 Dec 2026) | 66 correct (84%); 55 also passed the strict code check (70%) | One run, on questions looked at before. [Limits of these numbers](docs/evaluation-report.md#10-december-2026-results-the-free-hosted-model-on-held-out-v3) |
 | Six mixed Cedarline questions | 6/6 full answers in each of three runs; median answer time 16.1 s | |
 | SQL and Power BI, 30 frozen questions | 28/30 full answers in each of three runs | |
 | Evidence retrieval on 63 labelled queries (24 Nov 2026) | Recall@5 of 0.865 and MRR 0.653 with the default (hybrid, fused reranking, rewriting) | BM25 alone 0.667; hybrid with rewriting but no reranker 0.889 recall, 0.601 MRR. On the first 32 queries the default scored 0.906 |
@@ -198,7 +199,7 @@ The E1–E4 reports document agent performance, safety, lessons and graph ablati
 
 ### Capstone status and limitations
 
-The project report preserves the earlier audit. Since that audit, the Compose deployment has added four separate MCP services, an operations dashboard, model and tool traces and an API-down alert exercised locally. The development CI gate uses 20 scored cases. The local validation recorded 8 passes and exercised the gate’s failure path with a higher threshold. [Deployment evidence](docs/deployment.md) · [Submission checklist](docs/capstone-submission.md) · [Project report (PDF)](docs/Enterprise_AI_Assistant_Project_Documentation.pdf)
+The project report shows how each IIT Bombay requirement is met, with its evidence. The Compose deployment runs four separate MCP services, an operations dashboard, model and tool traces and an API-down alert. The CI gate scores 20 development questions, and a recorded run with a higher threshold shows it failing. [Deployment evidence](docs/deployment.md) · [Submission checklist](docs/capstone-submission.md) · [Project report (PDF)](Project%20Report%20-%20Enterprise%20AI%20-%20IIT%20Bombay%20Capstone%20Project.pdf)
 
 Lineage coverage depends on indexed evidence and supported expressions. Live Power BI tenant access and Desktop refresh remain separate checks. The demo uses a mock tracker for approved writes. The safety evaluation recorded both an attack that passed the defences and clean questions that were blocked. [Operations verification](docs/estate-operations.md) · [Threat model](docs/threat-model.md) · [Memory policy](docs/memory-policy.md)
 
@@ -252,7 +253,7 @@ See FastAPI’s [local OpenAPI interface](http://127.0.0.1:8000/docs) for reques
 
 ## Documentation
 
-- [Project and capstone report (PDF)](docs/Enterprise_AI_Assistant_Project_Documentation.pdf)
+- [Project and capstone report (PDF)](Project%20Report%20-%20Enterprise%20AI%20-%20IIT%20Bombay%20Capstone%20Project.pdf)
 - [Web workspace](docs/frontend.md) and [answers and citations](docs/answers-and-chat.md)
 - [SQL and Power BI tools](docs/sql-and-powerbi.md) and [estate operations](docs/estate-operations.md)
 - [Evaluation report](docs/evaluation-report.md) and [experiment log](docs/experiment-log.md)
