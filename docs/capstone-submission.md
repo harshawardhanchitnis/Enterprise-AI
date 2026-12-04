@@ -39,10 +39,8 @@ flowchart TD
 | README and startup | [README](../README.md) |
 | Clean-machine install | [MacBook result and evidence](deployment.md#clean-install-on-a-macbook-23-november-2026) · [failed and replayed CI gate](deployment.md#development-evaluation-gate) |
 | Architecture and numbered walkthrough | This page and [agent workflow](agent-graph.md) |
-| Threat model and memory policy | [One-page threat model](submission/threat-model.pdf) · [one-page memory policy](submission/memory-policy.pdf) |
-| Evaluation report and experiment log | [Evaluation report](submission/evaluation-report.pdf) · [configuration results](evaluation-report.md#6-held-out-results) · [Gemini results](gemini-flash-lite-evaluation.md) · [experiment log](experiment-log.md) |
+| Threat model and memory policy | [One-page threat model](../Threat%20Model%20-%20Enterprise%20AI%20-%20IIT%20Bombay%20Capstone%20Project.pdf) · [one-page memory policy](../Memory%20Policy%20-%20Enterprise%20AI%20-%20IIT%20Bombay%20Capstone%20Project.pdf) |
+| Evaluation report and experiment log | [Evaluation report](../Evaluation%20Report%20-%20Enterprise%20AI%20-%20IIT%20Bombay%20Capstone%20Project.pdf) · [configuration results](evaluation-report.md#6-held-out-results) · [Gemini results](gemini-flash-lite-evaluation.md) · [experiment log](experiment-log.md) |
 | Contributions | [Contribution log](submission/contribution-log.md) |
-| Viva slides | [Review slides](submission/viva-slides.pdf) |
-| Backup recording | `Enterprise AI - Backup Demo.mp4` in the delivery folder. This earlier app recording covers the core demonstration through the security section. |
 
 Each team member should be ready to explain their part, redraw the architecture and distinguish the decisions made by models, code and people.
