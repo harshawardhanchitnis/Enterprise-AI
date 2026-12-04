@@ -15,14 +15,14 @@ changed file can be told apart.
 
 ## Who wrote it
 
-**No person wrote or approved these cases.** Two AI models wrote them and AI reviewer A reviewed them, and
+**No person wrote or approved these cases.** Two AI models wrote them and reviewer A reviewed them, and
 reports say so wherever these results appear.
 
 | Writer | Cases | Systems |
 |---|---|---|
 | Writer A, an AI model (`writer-a`) | A01–A40, 39 kept | Cedarline 14, PetClinic 10, Shopizer 8, Dagster 7 |
 | Writer B, an AI model (`writer-b`) | B01–B40, 39 kept | WideWorldImporters 13, sales warehouse 10, CommerceOps 8, dbt-codegen 4, WWI wiki 4 |
-| AI reviewer A (`reviewer-a`) | C01 | Dagster 1 (replaces A37) |
+| Reviewer A (`reviewer-a`) | C01 | Dagster 1 (replaces A37) |
 
 Kinds: bi 12, data 15, etl 14, impact 11, code 12, api 5, unanswerable 10.
 
@@ -36,7 +36,7 @@ Kinds: bi 12, data 15, etl 14, impact 11, code 12, api 5, unanswerable 10.
   from a read-only query on the sample database.
 - Each handed in a JSONL file and a report with its working for every case.
 
-## How AI reviewer A reviewed it
+## How Reviewer A reviewed it
 
 - **Form.** `scripts/check_cases.py` checks fields, IDs, systems, file paths and repeats of earlier sets.
   Both files passed.
