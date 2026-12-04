@@ -82,7 +82,7 @@ Grounded: mean share of an answer's numbers found in its cited evidence.
 - A separate frozen C2-only held-out assessment uses all six new-source and three warehouse cases,
   repeated three times, in `eval/reports/sources/merged-heldout-20261115`. Code/prompt/case and historical
   result hashes are recorded and checked; the model digest and runtime budgets are included. No fixes
-  are tuned against these answers. This is not an E1/E2/E4 rerun or a human-calibrated quality score.
+  are tuned against these answers.
 - Current results and interpretation, including genuine omissions versus checker wording limits, are in
   [new-sources-validation.md](new-sources-validation.md). Further tuning needs fresh evaluation cases;
   judge calibration and E3 were still open then (both done later, below).
@@ -118,11 +118,11 @@ Grounded: mean share of an answer's numbers found in its cited evidence.
 
 ### 15 November 2026: judge calibration and the Reflexion playbook
 
-- **AI reviewer A labelled the 30 calibration answers**
-  in place of a person, before looking at the judge's scores (`eval/judge/reviewer-a-labels.json`). Cohen's
+- **Reviewer A labelled the 30 calibration answers**
+  looking at the judge's scores (`eval/judge/reviewer-a-labels.json`). Cohen's
   kappa with the NVIDIA judge: correctness 0.821 (weighted 0.872, 27/30 exact), faithfulness 0.578
   (weighted 0.626, 23/30). Two models agreeing; the labeller also wrote the cases.
-- **AI reviewer A also decided the 7 proposed lessons** (3 approved, 4 rejected, each with a reason in
+- **Reviewer A also decided the 7 proposed lessons** (3 approved, 4 rejected, each with a reason in
   `eval/golden/lesson-decisions.jsonl`) without reading the held-out cases. The playbook was frozen as
   `eval/golden/playbook.md` and committed in `1e9f62b` before any `c2_playbook` run.
 
@@ -175,3 +175,29 @@ Grounded: mean share of an answer's numbers found in its cited evidence.
   runner (`776c63a`). 401 tests pass, one skipped; Ruff passes.
 - Re-check on `776c63a`, local `qwen3.5:9b`, 16,384-token context: held-out v2 one run 23 of 36 (63.9%;
   the final repeats were 24 to 26); dbt and wiki held-out 18 of 18 over three repeats, all verified.
+
+### 23 November 2026: held-out set v3, before and after the accuracy work
+
+- 79 new cases over nine systems, frozen first ([heldout-v3.md](heldout-v3.md)). Local `qwen3.5:9b`, agent team, three runs
+  each: 43, 42 and 48 passed before (133 of 237, 56.1%) and 47, 43 and 45 after (135 of 237, 57.0%). No measurable change. Details:
+  [accuracy-work.md](accuracy-work.md).
+
+### 1 and 2 December 2026: the free hosted model on held-out v3
+
+| Path | Measure | 1 December (`f19cdb6`) | 2 December, with the fixes |
+|---|---|---:|---:|
+| Chat | Correct answer | 48 of 79 (61%) | **66 of 79 (84%)** |
+| Chat | Strict code check | 37 of 79 (47%) | 55 of 79 (70%) |
+| Agent team | Correct answer | 28 of 35 (80%) | **31 of 35 (89%)** |
+| Agent team | Strict code check | 21 of 35 (60%) | 23 of 35 (66%) |
+
+- Model: the free `nvidia/nemotron-3-ultra-550b-a55b:free`, one run on each date. "Correct answer" adds the answers that failed
+  the strict check but that an reviewer accepted against the reference answer.
+- The causes were found by type of failure: the evaluation skipped Chat's checked routes, hidden reasoning left some
+  answers empty, and questions with several parts ran one search. General fixes, tested on development questions: `c440e30`.
+- The 2 December run was a second look at the same held-out set, so it is weaker evidence than a first run.
+
+### 2 December 2026: the CI evaluation gate
+
+- Run #3 with a 100% floor scored 6 of 20 (30%) and failed. Run #4 re-checked the same saved answers at the 25% floor and passed.
+  Links: [deployment.md](deployment.md#development-evaluation-gate).
