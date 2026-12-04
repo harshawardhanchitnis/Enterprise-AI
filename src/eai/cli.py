@@ -762,10 +762,17 @@ def cmd_judge(args) -> int:
     if not J.HUMAN.exists():
         print(f"No labels yet: open {J.PAGE}, label the answers and save the download as {J.HUMAN}.")
         return 2
-    human = J.human_labels(items)
+    try:
+        human = J.human_labels(items, J.HUMAN)
+    except (OSError, ValueError) as exc:
+        print(f"Could not read labels from {J.HUMAN}: {exc}")
+        return 2
     judged = json.loads(J.JUDGED.read_text(encoding="utf-8")) if J.JUDGED.exists() else {}
-    report = {"sample": len(items), "human_labelled": len(human), "judge_labelled": len(judged),
-              **J.agreement(human, judged)}
+    agreement = J.agreement(human, judged)
+    if not agreement["items"]:
+        print("There are no items with both human and judge scores. Check the label files before calculating agreement.")
+        return 2
+    report = {"sample": len(items), "human_labelled": len(human), "judge_labelled": len(judged), **agreement}
     out = J.JUDGE_DIR / "kappa.json"
     out.write_text(json.dumps(report, indent=1), encoding="utf-8", newline="\n")
     print(json.dumps(report, indent=1))

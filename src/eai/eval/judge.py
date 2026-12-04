@@ -11,6 +11,7 @@ Agreement is Cohen's kappa, plain and linearly weighted (the scale is ordered).
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -230,6 +231,7 @@ and save the file as <code>eval/judge/human_labels.json</code> in the project fo
 <div id="items"></div>
 <script>
 const ITEMS = __ITEMS__;
+const SAMPLE_ID = "__SAMPLE_ID__";
 const KEY = "eai-phase5-labels-__HASH__";
 let labels = {};
 try { labels = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
@@ -270,7 +272,7 @@ function store() {
 document.getElementById("save").addEventListener("click", () => {
   const out = {}; ITEMS.forEach(i => { out[i.key] = labels[i.key]; });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], {type: "application/json"}));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({sample_id: SAMPLE_ID, labels: out}, null, 1)], {type: "application/json"}));
   a.download = "human_labels.json"; a.click();
 });
 store();
@@ -278,29 +280,52 @@ store();
 """
 
 
+def _sample_id(items: list[dict]) -> str:
+    """Identify the exact sample, including the order used to assign neutral item numbers."""
+    return hashlib.sha256(json.dumps(items, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
 def write_page(items: list[dict], path: Path = PAGE) -> Path:
     """The labelling page: the sampled answers without their arm, model or the judge's scores."""
-    import hashlib
-
     shown = [{k: i[k] for k in ("key", "question", "reference", "text", "cited_paths", "cited_text")} for i in items]
     for n, s in enumerate(shown):  # the key names the arm; the page gets a neutral one, mapped back on import
         s["key"] = f"item-{n + 1:02d}"
     blob = json.dumps(shown, ensure_ascii=False).replace("</", "<\\/")
-    page = (_PAGE.replace("__N__", str(len(shown))).replace("__ITEMS__", blob)
-            .replace("__HASH__", hashlib.sha256(blob.encode()).hexdigest()[:10]))
+    page = (_PAGE.replace("__N__", str(len(shown)))
+            .replace("__HASH__", hashlib.sha256(blob.encode()).hexdigest()[:10])
+            .replace("__SAMPLE_ID__", _sample_id(items)).replace("__ITEMS__", blob))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8", newline="\n")
     return path
 
 
 def human_labels(items: list[dict], path: Path = HUMAN) -> dict[str, dict]:
-    """The person's labels, keyed like the items (the page's neutral keys follow the items' order)."""
+    """Import scores keyed by their neutral item numbers. Older flat exports remain readable."""
     raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("The labels file must contain a JSON object.")
+    sample_bound = "sample_id" in raw or "labels" in raw
+    if sample_bound:
+        if raw.get("sample_id") != _sample_id(items):
+            raise ValueError("The labels belong to a different sample. Download them from the current labelling page.")
+        raw = raw.get("labels")
+        if not isinstance(raw, dict):
+            raise ValueError("The export must contain a labels object.")
+    item_keys = {f"item-{n:02d}": item["key"] for n, item in enumerate(items, 1)}
+    if unknown := raw.keys() - item_keys.keys():
+        raise ValueError(f"Unknown item numbers in labels: {', '.join(sorted(unknown))}.")
     out = {}
-    for n, item in enumerate(items):
-        label = raw.get(f"item-{n + 1:02d}")
-        if label and all(label.get(s) in (0, 1, 2) for s in SCALES):
-            out[item["key"]] = {s: label[s] for s in SCALES}
+    for number, label in raw.items():
+        if not isinstance(label, dict):
+            raise ValueError(f"{number}: expected a score object.")
+        scores = {scale: label[scale] for scale in SCALES if scale in label}
+        for scale, value in scores.items():
+            if type(value) is not int or value not in (0, 1, 2):
+                raise ValueError(f"{number}: {scale} must be the integer 0, 1, or 2.")
+        if len(scores) == len(SCALES):
+            out[item_keys[number]] = scores
+    if sample_bound and len(out) != len(items):
+        raise ValueError(f"The export has scores for {len(out)} of {len(items)} items. Score both scales on every item.")
     return out
 
 
