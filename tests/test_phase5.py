@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from eai.cli import cmd_judge
+from eai.config import PROJECT_ROOT
 from eai.eval import golden_run, judge, reflexion
 
 
@@ -63,6 +65,78 @@ def test_sample_is_fixed_and_spread_and_the_page_hides_the_arm(tmp_path):
     (tmp_path / "h.json").write_text(json.dumps(labels), encoding="utf-8")
     human = judge.human_labels(picked, tmp_path / "h.json")
     assert len(human) == 7 and human[picked[1]["key"]] == {"correctness": 2, "faithfulness": 1}
+
+
+def test_current_label_export_checks_sample_order_and_requires_all_scores(tmp_path):
+    items = _items(1)
+    items[0]["question"] = "What does __SAMPLE_ID__ mean?"
+    page = judge.write_page(items, tmp_path / "label.html").read_text(encoding="utf-8")
+    assert "What does __SAMPLE_ID__ mean?" in page
+    assert "JSON.stringify({sample_id: SAMPLE_ID, labels: out}" in page
+    sample_id = page.split('const SAMPLE_ID = "', 1)[1].split('"', 1)[0]
+    scores = {"item-01": {"correctness": 0, "faithfulness": 1}, "item-02": {"correctness": 1, "faithfulness": 2}}
+    path = tmp_path / "human_labels.json"
+    path.write_text(json.dumps({"sample_id": sample_id, "labels": scores}), encoding="utf-8")
+    assert judge.human_labels(items, path) == {item["key"]: score for item, score in zip(items, scores.values(), strict=True)}
+    with pytest.raises(ValueError, match="different sample"):
+        judge.human_labels(items[::-1], path)
+    with pytest.raises(ValueError, match="different sample"):
+        judge.human_labels([{**items[0], "reference": "new reference"}, items[1]], path)
+    del scores["item-02"]["faithfulness"]
+    path.write_text(json.dumps({"sample_id": sample_id, "labels": scores}), encoding="utf-8")
+    with pytest.raises(ValueError, match="scores for 1 of 2"):
+        judge.human_labels(items, path)
+
+
+@pytest.mark.parametrize(("body", "message"), [
+    ([], "JSON object"),
+    ({"item-09": {"correctness": 0, "faithfulness": 2}}, "Unknown item numbers"),
+    ({"item-01": 0}, "score object"),
+    ({"item-01": {"correctness": True, "faithfulness": 2}}, "correctness must be the integer"),
+    ({"item-01": {"correctness": 0, "faithfulness": 1.0}}, "faithfulness must be the integer"),
+    ({"item-01": {"correctness": 3, "faithfulness": 1}}, "correctness must be the integer"),
+])
+def test_human_label_import_rejects_malformed_scores(tmp_path, body, message):
+    path = tmp_path / "human_labels.json"
+    path.write_text(json.dumps(body), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        judge.human_labels(_items(1), path)
+
+
+def test_frozen_label_page_matches_current_generator(tmp_path):
+    folder = PROJECT_ROOT / "eval" / "judge"
+    items = json.loads((folder / "items.json").read_text(encoding="utf-8"))
+    assert judge.write_page(items, tmp_path / "label.html").read_bytes() == (folder / "label.html").read_bytes()
+
+
+def test_kappa_command_only_replaces_report_when_there_are_matching_scores(tmp_path, monkeypatch, capsys):
+    items = _items(1)
+    label_path = tmp_path / "human_labels.json"
+    items_path = tmp_path / "items.json"
+    judged_path = tmp_path / "judge_labels.json"
+    report_path = tmp_path / "kappa.json"
+    monkeypatch.setattr(judge, "ITEMS", items_path)
+    monkeypatch.setattr(judge, "HUMAN", label_path)
+    monkeypatch.setattr(judge, "JUDGED", judged_path)
+    monkeypatch.setattr(judge, "JUDGE_DIR", tmp_path)
+    items_path.write_text(json.dumps(items), encoding="utf-8")
+    report_path.write_text("existing report", encoding="utf-8")
+    args = SimpleNamespace(config=None, action="kappa")
+
+    label_path.write_text("{", encoding="utf-8")
+    assert cmd_judge(args) == 2
+    assert "Could not read labels" in capsys.readouterr().out
+    assert report_path.read_text(encoding="utf-8") == "existing report"
+
+    scores = {"correctness": 0, "faithfulness": 1}
+    label_path.write_text(json.dumps({"item-01": scores}), encoding="utf-8")
+    assert cmd_judge(args) == 2
+    assert "no items with both human and judge scores" in capsys.readouterr().out
+    assert report_path.read_text(encoding="utf-8") == "existing report"
+
+    judged_path.write_text(json.dumps({items[0]["key"]: scores}), encoding="utf-8")
+    assert cmd_judge(args) == 0
+    assert json.loads(report_path.read_text(encoding="utf-8"))["items"] == 1
 
 
 def _row(cid, kind, passed, arm, run):

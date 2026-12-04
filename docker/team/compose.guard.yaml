@@ -1,0 +1,11 @@
+# Optional classifier for the team image. From the repo root, run `eai guard download` first.
+# Use with docker/team/compose.yaml to reuse the downloaded weights without rebuilding the image.
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ../../data/models/prompt-injection
+        target: /app/data/models/prompt-injection
+        read_only: true
+        bind:
+          create_host_path: false

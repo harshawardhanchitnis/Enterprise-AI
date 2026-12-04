@@ -98,6 +98,8 @@ model on OpenRouter (another family), which allows 50 free requests a day.
 | Experiment reports | `eai golden report --experiment E1` (to E4) | no |
 | Experiment log | `eai golden log` (writes `docs/experiment-log.md`) | no |
 
+The labelling page includes the sample identifier in each new download. The scorer checks that identifier and requires both scores on every item in the export. Use a fresh download from the current page to get that check. Older flat label files remain readable. If the human and judge files share zero scored items, `eai judge kappa` reports the problem and preserves the existing report.
+
 Rules the code keeps:
 - A held-out run needs `--final`, and the `c2_playbook` arm needs the frozen playbook.
 - A run is resumable. An answer made while no free model could reply is not saved; the run stops after

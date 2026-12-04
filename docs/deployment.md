@@ -17,6 +17,16 @@ For full model-generated answers, configure a free model using the [environment 
 
 Stop the stack with `docker compose down`. The named volumes retain the databases, index, demo users, and logs. To rebuild the source index after a dataset or settings change, stop the stack, set `EAI_REINDEX=1` for the next start and run `docker compose up --build`. Clear the variable after that run.
 
+## Use the classifier with the Docker team image
+
+From the repo root, use the native Python environment to run `eai guard download`. This downloads the pinned classifier into `data/models/prompt-injection/`. For a local team image already downloaded, run the following from Git Bash.
+
+```bash
+docker compose -f docker/team/compose.yaml -f docker/team/compose.guard.yaml up -d --pull never
+```
+
+The second Compose file mounts the classifier read-only at the path the team image expects. Include it when recreating the team container after a configuration change. [Team image configuration](../docker/team/compose.yaml) · [Classifier mount](../docker/team/compose.guard.yaml)
+
 ## Monitoring and tracing
 
 The dashboard shows API availability, requests, errors and response latency, along with model and tool outcomes and latency. Prometheus raises `EnterpriseAIApiDown` when the API target stays unreachable for 15 seconds. In a test stack, stop only the API with `docker compose stop api`. Wait for the alert to fire, then use `docker compose start api` to restore it and check that the alert clears. The stack shows alert state in Prometheus. An external notification destination is optional infrastructure.

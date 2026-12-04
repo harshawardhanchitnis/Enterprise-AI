@@ -1,16 +1,33 @@
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from subprocess import run
 from sys import executable
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from eai.agents.state import SpecialistFinding
 from eai.api.main import create_app
+from eai.config import PROJECT_ROOT, load_settings
 from eai.observability import operation
 from eai.runtime import build_runtime
+
+
+def test_team_classifier_overlay_mounts_the_download_at_the_configured_path():
+    team = PROJECT_ROOT / "docker" / "team"
+    overlay = yaml.safe_load((team / "compose.guard.yaml").read_text(encoding="utf-8"))
+    app = overlay["services"]["app"]
+    assert set(app) == {"volumes"}
+    mount, = app["volumes"]
+    settings = load_settings()
+    assert settings.guard.enabled and settings.guard.classifier
+    assert (team / mount["source"]).resolve() == settings.guard.model_dir
+    relative = settings.guard.model_dir.relative_to(PROJECT_ROOT)
+    assert PurePosixPath(mount["target"]) == PurePosixPath("/app", relative.as_posix())
+    assert mount["type"] == "bind" and mount["read_only"]
+    assert mount["bind"]["create_host_path"] is False
 
 
 def test_metrics_record_api_and_denied_operation(indexed):

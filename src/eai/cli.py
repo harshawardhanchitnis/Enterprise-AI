@@ -733,10 +733,14 @@ def cmd_golden(args) -> int:
 
 
 def cmd_judge(args) -> int:
-    from eai.eval import golden, golden_run
     from eai.eval import judge as J
 
-    settings = load_settings(args.config)
+    if args.action == "kappa":
+        return J.run_calibration(items_path=J.ITEMS, label_path=J.HUMAN, judge_path=J.JUDGED,
+                                 report_path=J.JUDGE_DIR / "kappa.json")
+
+    from eai.eval import golden, golden_run
+
     cases = {c["id"]: c for c in golden.load_cases()}
     if args.action == "sample":  # the calibration sample: development answers only
         if J.ITEMS.exists() and not args.force:
@@ -748,29 +752,15 @@ def cmd_judge(args) -> int:
         J.ITEMS.write_text(json.dumps(items, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
         print(f"{len(items)} answers sampled into {J.ITEMS}; labelling page: {J.write_page(items)}")
         return 0
-    if args.action == "run":
-        if args.split:  # judge an arm's answers of one run
-            rows = golden_run.read_rows(golden_run.run_file(args.split, args.arm, args.run))
-            items = J.run_items(rows, cases)
-            out = golden_run.REPORTS / args.split / args.arm / f"run{args.run}-judged.json"
-        else:  # judge the calibration sample
-            items, out = json.loads(J.ITEMS.read_text(encoding="utf-8")), J.JUDGED
-        report = J.judge_items(settings, items, out, args.limit or None)
-        print(json.dumps(report, indent=1))
-        return 1 if report["stopped"] else 0
-    items = json.loads(J.ITEMS.read_text(encoding="utf-8"))
-    if not J.HUMAN.exists():
-        print(f"No labels yet: open {J.PAGE}, label the answers and save the download as {J.HUMAN}.")
-        return 2
-    human = J.human_labels(items)
-    judged = json.loads(J.JUDGED.read_text(encoding="utf-8")) if J.JUDGED.exists() else {}
-    report = {"sample": len(items), "human_labelled": len(human), "judge_labelled": len(judged),
-              **J.agreement(human, judged)}
-    out = J.JUDGE_DIR / "kappa.json"
-    out.write_text(json.dumps(report, indent=1), encoding="utf-8", newline="\n")
+    if args.split:  # judge an arm's answers of one run
+        rows = golden_run.read_rows(golden_run.run_file(args.split, args.arm, args.run))
+        items = J.run_items(rows, cases)
+        out = golden_run.REPORTS / args.split / args.arm / f"run{args.run}-judged.json"
+    else:  # judge the calibration sample
+        items, out = json.loads(J.ITEMS.read_text(encoding="utf-8")), J.JUDGED
+    report = J.judge_items(load_settings(args.config), items, out, args.limit or None)
     print(json.dumps(report, indent=1))
-    print(f"Written to {out}")
-    return 0
+    return 1 if report["stopped"] else 0
 
 
 def cmd_reflexion(args) -> int:

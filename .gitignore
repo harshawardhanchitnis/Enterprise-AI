@@ -28,4 +28,7 @@ apps/web/out-tsc/
 Enterprise_AI_Assistant_Capstone_Presentation.pptx
 *_Capstone_Proposal.pdf
 
+#IDE
+.idea
+
 # Local assistant launch settings
